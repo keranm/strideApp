@@ -1130,9 +1130,51 @@ function nf(n) {
   return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** Metres to km. Two decimals by default: at walking pace one decimal sits
- *  still for two minutes at a time, which reads as a frozen display. */
-function km(m, dp) { return ((m || 0) / 1000).toFixed(dp == null ? 2 : dp); }
+/* ---- Units (Settings > Display > Units, "km" by default) -------------------
+   The board is metric underneath; this only changes what is shown and the size
+   of a SPEED +/- step. Labels marked class u-spd / u-dst / u-clm are rewritten
+   by applyUnits(), keeping the original's leading space and capitals. */
+var KM_PER_MI = 1.609344, FT_PER_M = 3.28084, unitsMi = false;
+function readUnits() {
+  try { unitsMi = (JSON.parse(global.Stride.settingsJson()).units || 'km') === 'mi'; } catch (e) {}
+  return unitsMi;
+}
+function mi() { return unitsMi; }
+/* What this board says it can do (Stride.boardLimits), with NordicTrack defaults
+   until the board has answered. Refreshed with the units. */
+var boardLim = { minKph: 0, maxKph: 19, minGrade: -3, maxGrade: 12 };
+function limits() { return boardLim; }
+function readLimits() {
+  try { var l = JSON.parse(global.Stride.boardLimits()); if (l && l.maxKph > 0) boardLim = l; } catch (e) {}
+}
+function spd(kph) { return unitsMi ? (kph || 0) / KM_PER_MI : (kph || 0); }
+function spdU() { return unitsMi ? 'mph' : 'km/h'; }
+function distU() { return unitsMi ? 'mi' : 'km'; }
+function climb(m) { return Math.round(unitsMi ? (m || 0) * FT_PER_M : (m || 0)); }
+function climbU() { return unitsMi ? 'ft' : 'm'; }
+/** A SPEED +/- step as the km/h delta the bridge takes: 0.1 mph in miles mode. */
+function speedStep(d) { return unitsMi ? d * KM_PER_MI : d; }
+function applyUnits() {
+  readUnits();
+  readLimits();
+  var sets = [['u-spd', spdU()], ['u-dst', distU()], ['u-clm', climbU()]];
+  for (var i = 0; i < sets.length; i++) {
+    var els = document.querySelectorAll('.' + sets[i][0]);
+    for (var j = 0; j < els.length; j++) {
+      var old = els[j].textContent, lead = old.charAt(0) === ' ' ? ' ' : '';
+      var up = old.trim() !== '' && old.trim() === old.trim().toUpperCase();
+      els[j].textContent = lead + (up ? sets[i][1].toUpperCase() : sets[i][1]);
+    }
+  }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', applyUnits);
+  setInterval(applyUnits, 2000);   // picks up a change made on the settings page
+}
+
+/** Metres to the distance unit (km or miles). Two decimals by default: at walking
+ *  pace one decimal sits still for minutes at a time, which reads as frozen. */
+function km(m, dp) { return ((m || 0) / (unitsMi ? 1609.344 : 1000)).toFixed(dp == null ? 2 : dp); }
 
 var FAN_NAMES = ['OFF', 'LOW', 'MEDIUM', 'HIGH', 'AUTO'];
 function fanName(n) { return FAN_NAMES[n] || 'OFF'; }
@@ -1570,6 +1612,8 @@ global.STRIDE = {
   mmss: mmss,
   nf: nf,
   km: km,
+  mi: mi, spd: spd, spdU: spdU, distU: distU, climb: climb, climbU: climbU,
+  speedStep: speedStep, applyUnits: applyUnits, limits: limits,
   durationLabel: durationLabel,
   fanName: fanName,
   fanLabel: fanLabel,
