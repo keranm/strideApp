@@ -1069,7 +1069,7 @@ function renderSummary(s){
       : 'That’s ' + hills + ' hills, ' + (s.profile || 'you');
   $('sumCoach').textContent = s.summaryLine || '';
   $('sumTime').textContent  = mmss(s.session.elapsed);
-  $('sumDist').textContent  = STRIDE.km(s.session.distance);
+  $('sumDist').textContent  = STRIDE.km(s.session.distance) + ' ' + STRIDE.distU();
   $('sumCals').textContent  = nf(s.session.calories);
   $('sumClimb').textContent = STRIDE.climb(s.session.climb) + ' ' + STRIDE.climbU();
   $('sumNote').textContent  = s.session.climb > 60 ? 'A proper hill’s worth of climbing.' : '';

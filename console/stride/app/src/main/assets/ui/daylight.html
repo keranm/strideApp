@@ -919,7 +919,7 @@ function renderSummary(s){
     d.toLocaleDateString([], {weekday:'long', day:'numeric', month:'long'}).toUpperCase()
   ].join(' · ');
   $('sumTime').textContent  = mmss(s.session.elapsed);
-  $('sumDist').textContent  = STRIDE.km(s.session.distance);
+  $('sumDist').textContent  = STRIDE.km(s.session.distance) + ' ' + STRIDE.distU();
   $('sumCals').textContent  = nf(s.session.calories);
   $('sumAvg').textContent   = STRIDE.spd(s.session.avgSpeed).toFixed(1);
   $('sumClimb').textContent = STRIDE.climb(s.session.climb) + ' ' + STRIDE.climbU();
