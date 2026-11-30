@@ -283,6 +283,27 @@
     return s;
   }
 
+  /* A speed setting: stored in km/h (what the treadmill code uses), shown and
+     stepped in mph when Units is Miles — 0.1 mph a press. */
+  function speedStepper(key, kph, minKph, maxKph) {
+    var KM_PER_MI = 1.609344;
+    if ((S.units || 'km') !== 'mi') return stepper(key, kph, minKph, maxKph, 0.5, 'km/h', 1);
+    var s = el('div', 'sx-step'), v = el('div', 'sx-v');
+    var mph = Math.round(kph / KM_PER_MI * 10) / 10;
+    var lo = Math.ceil(minKph / KM_PER_MI * 10) / 10, hi = Math.floor(maxKph / KM_PER_MI * 10) / 10;
+    var draw = function () { v.innerHTML = mph.toFixed(1) + '<small>mph</small>'; };
+    var bump = function (d) {
+      mph = Math.round(Math.min(hi, Math.max(lo, mph + d * 0.1)) * 10) / 10;
+      draw();
+      save(key, Math.round(mph * KM_PER_MI * 100) / 100);
+    };
+    s.appendChild(press(el('button', '', '&minus;'), function () { bump(-1); }));
+    s.appendChild(v);
+    s.appendChild(press(el('button', '', '+'), function () { bump(1); }));
+    draw();
+    return s;
+  }
+
   /* Somebody's age, which saves through setPersonAge rather than the global
      store the ordinary stepper writes to — it belongs to a person, not to the
      console.
@@ -848,7 +869,7 @@
     g2.appendChild(row('Cool-down', '',
       stepper('cooldown_min', S.cooldown_min || 0, 0, 10, 1, 'min')));
     g2.appendChild(row('Warm-up speed', 'Also the speed a cool-down eases back to.',
-      stepper('warmup_kph', S.warmup_kph || 2, 1, 6, 0.5, 'km/h', 1)));
+      speedStepper('warmup_kph', S.warmup_kph || 2, 1, 6)));
     sc.appendChild(g2);
 
     var g3 = group('Guided walks');
@@ -869,8 +890,11 @@
       el('div', 'sx-ro', '<b>' + lim.minGrade.toFixed(1) + '</b> to <b>+' +
         lim.maxGrade.toFixed(1) + '</b> %')));
     g4.appendChild(row('Speed range', '',
-      el('div', 'sx-ro', '<b>' + lim.minKph.toFixed(1) + '</b> to <b>' +
-        lim.maxKph.toFixed(1) + '</b> km/h')));
+      (S.units || 'km') === 'mi'
+        ? el('div', 'sx-ro', '<b>' + (lim.minKph / 1.609344).toFixed(1) + '</b> to <b>' +
+            (lim.maxKph / 1.609344).toFixed(1) + '</b> mph')
+        : el('div', 'sx-ro', '<b>' + lim.minKph.toFixed(1) + '</b> to <b>' +
+            lim.maxKph.toFixed(1) + '</b> km/h')));
     sc.appendChild(g4);
   }
 
@@ -1114,6 +1138,29 @@
    * falls back to appending in the light DOM, which is the old broken-looking
    * behaviour rather than no settings screen at all.
    */
+  /*
+   * No shadow root (Chromium 51 on the ProForm MP10-ARGON console): every rule
+   * is prefixed with #stride-settings so it outranks the page's bare element
+   * selectors, and a button reset undoes what those selectors leak in
+   * (original.html's max-width:160px / height:76px / border-radius:30px pills).
+   */
+  function scopedCss() {
+    var P = '#stride-settings ';
+    var out = CSS.replace(/(^|\})([^{}@]+)\{/g, function (m, close, sel) {
+      if (/^\s*(from|to|[\d.%,\s]+)\s*$/.test(sel)) return m;     // keyframe steps
+      return close + sel.split(',').map(function (x) {
+        x = x.trim();
+        return x === ':host' ? P.trim() : P + x;
+      }).join(',') + '{';
+    });
+    return P + 'button{flex:none;max-width:none;min-width:0;height:auto;margin:0;' +
+      'border-radius:0;letter-spacing:normal;text-transform:none;font-size:inherit;' +
+      'color:inherit;transition:none;touch-action:manipulation;animation:none}' +
+      P + 'button:active{transform:none}' +
+      P + '.sx-root{letter-spacing:normal;text-transform:none;line-height:normal;' +
+      'font-size:16px;text-align:left}' + out;
+  }
+
   function build() {
     if (root) return;
 
@@ -1128,7 +1175,7 @@
     if (host.attachShadow) mount = host.attachShadow({ mode: 'open' });
 
     var style = document.createElement('style');
-    style.textContent = CSS;
+    style.textContent = mount === host ? scopedCss() : CSS;
     mount.appendChild(style);
 
     shadowHost = host;

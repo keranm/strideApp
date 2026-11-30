@@ -187,6 +187,10 @@ data class Snapshot(
      *  one is "the board is not answering", the other is "the board wants us to
      *  authenticate and we are doing it". */
     val boardLocked: Boolean = false,
+    /** A start is held until the console's physical START key is pressed. */
+    val awaitingStart: Boolean = false,
+    /** Seconds left on the start countdown (0 when none). */
+    val startIn: Int = 0,
 ) {
     val mode: String get() = Session.name(session)
 
@@ -260,6 +264,8 @@ data class Snapshot(
         append("\"boardMode\":$boardMode,")
         append("\"boardOk\":$boardOk,")
         append("\"boardLocked\":$boardLocked,")
+        append("\"awaitingStart\":$awaitingStart,")
+        append("\"startIn\":$startIn,")
         append("\"avgSpeed\":${"%.1f".format(avgSpeed)},")
         append("\"maxSpeed\":${"%.1f".format(maxSpeed)},")
         append("\"avgIncline\":${"%.1f".format(avgIncline)},")

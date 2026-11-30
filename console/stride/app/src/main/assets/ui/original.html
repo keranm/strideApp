@@ -255,7 +255,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 .pick .glyph{font-size:66px;line-height:1}
 .pick .name{margin-top:18px;font-size:26px;letter-spacing:.22em;text-transform:uppercase}
 .pick .hint{margin-top:8px;font-size:15px;color:var(--ink-faint)}
-.welcome .foot{position:absolute;bottom:44px;color:var(--ink-faint);font-size:16px}
+.welcome .foot{position:absolute;bottom:44px;left:200px;right:200px;text-align:center;color:var(--ink-faint);font-size:16px}
 
 /* ---- summary ------------------------------------------------------------ */
 .summary{
@@ -470,7 +470,7 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="plans" id="plans"></div>
     </div>
 
-    <div class="foot" id="wFoot">Clip the safety key on first — the belt eases up to 2 km/h as soon as you choose.</div>
+    <div class="foot" id="wFoot">Clip the safety key on first — the belt starts at <span class="u-warm">1.6 km/h</span> 3 seconds after you choose (STOP cancels).</div>
     <button id="btnBack" class="back" style="display:none">← BACK</button>
     <button id="btnBegin" class="back begin" style="display:none">BEGIN →</button>
     <button id="btnSettings" class="gear">SETTINGS</button>
@@ -498,7 +498,7 @@ button.pulse{animation:pulse .9s ease-out 2}
   <div class="side right">
     <div class="label">Speed</div>
     <div class="value" id="speed">0.0</div>
-    <div class="unit">km/h</div>
+    <div class="unit u-spd">km/h</div>
     <div class="target">target <b id="speedTarget">0.0</b></div>
     <div class="ticks" id="speedTicks"></div>
   </div>
@@ -509,7 +509,7 @@ button.pulse{animation:pulse .9s ease-out 2}
   <div class="phase" id="phase">
     <div class="pname" id="phaseName">Warm up</div>
     <div class="pclock" id="phaseClock">2:00</div>
-    <div class="pnote" id="phaseNote">easing in at 2 km/h</div>
+    <div class="pnote" id="phaseNote">easing in</div>
     <div class="pprev" id="phasePrev"></div>
     <div class="pbar"><i id="phaseBar"></i></div>
   </div>
@@ -563,7 +563,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 
   <div class="strip">
     <div class="metric"><div class="k">Elapsed</div><div class="v" id="elapsed">0:00</div></div>
-    <div class="metric"><div class="k">Distance</div><div class="v"><span id="distance">0</span><small>m</small></div></div>
+    <div class="metric"><div class="k">Distance</div><div class="v"><span id="distance">0</span><small class="u-dst">m</small></div></div>
     <div class="metric"><div class="k">Calories</div><div class="v"><span id="calories">0</span><small>kcal</small></div></div>
     <div class="metric"><div class="k">Heart rate</div><div class="v"><span id="pulse">—</span><small>bpm</small></div></div>
   </div>
@@ -598,10 +598,10 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div class="sumcoach" id="sumCoach"></div>
     <div class="cards">
       <div class="card"><div class="k">Time</div><div class="v" id="sumTime">0:00</div></div>
-      <div class="card"><div class="k">Distance</div><div class="v"><span id="sumDist">0</span><small>m</small></div></div>
+      <div class="card"><div class="k">Distance</div><div class="v"><span id="sumDist">0</span><small class="u-dst">m</small></div></div>
       <div class="card"><div class="k">Calories</div><div class="v"><span id="sumCal">0</span><small>kcal</small></div></div>
-      <div class="card"><div class="k">Avg speed</div><div class="v"><span id="sumAvg">0.0</span><small>km/h</small></div></div>
-      <div class="card"><div class="k">Max speed</div><div class="v"><span id="sumMax">0.0</span><small>km/h</small></div></div>
+      <div class="card"><div class="k">Avg speed</div><div class="v"><span id="sumAvg">0.0</span><small class="u-spd">km/h</small></div></div>
+      <div class="card"><div class="k">Max speed</div><div class="v"><span id="sumMax">0.0</span><small class="u-spd">km/h</small></div></div>
       <div class="card"><div class="k">Avg incline</div><div class="v"><span id="sumInc">0.0</span><small>%</small></div></div>
     </div>
     <div class="done"><button class="primary" id="btnDone">DONE</button></div>
@@ -653,6 +653,21 @@ button.pulse{animation:pulse .9s ease-out 2}
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
 <script>
+/* Android 7 WebView (Chromium 51) has no ?? operator: nz(v) is v ?? 0. */
+function nz(v) { return v === null || v === undefined ? 0 : v; }
+/* Units (Settings > Display > Units). The board stays metric: these only change
+   what is shown, and the size of a SPEED +/- step. */
+const KM_PER_MI = 1.609344;
+let MI = false;
+function readUnits() {
+  try { MI = (JSON.parse(Stride.settingsJson()).units || 'km') === 'mi'; } catch (e) {}
+  document.querySelectorAll('.u-spd').forEach(el => el.textContent = MI ? 'mph' : 'km/h');
+  document.querySelectorAll('.u-dst').forEach(el => el.textContent = MI ? 'mi' : 'm');
+  document.querySelectorAll('.u-warm').forEach(el => el.textContent = MI ? '1.0 mph' : '1.6 km/h');
+}
+function spd(kph) { return MI ? kph / KM_PER_MI : kph; }          // km/h -> shown unit
+function dst(m)   { return MI ? (m / 1609.344).toFixed(2) : nf(m); } // metres -> shown text
+function spdU()   { return MI ? 'mph' : 'km/h'; }
 /* The Kotlin side calls window.render(state) at ~5 Hz. `Stride` is the
    @JavascriptInterface bridge; stride-core stubs it so this page can be opened
    in a desktop browser for design work without the treadmill.
@@ -663,6 +678,7 @@ const standalone = STRIDE.stub();
 
 /* The coach's suggested pace, so tapping it can take it. */
 let suggestKph = 0;
+let countingDown = false;
 
 const LAP_M = 400;
 const $ = STRIDE.$;
@@ -808,7 +824,7 @@ function sparkline(cv, pts){
   const c = cv.getContext('2d'), w = cv.width, h = cv.height;
   c.clearRect(0,0,w,h);
   // Room for the descents as well as the climbs.
-  const max = 12, min = -3;
+  const L = STRIDE.limits(), max = L.maxGrade, min = Math.min(0, L.minGrade);
   const y = v => h - ((v - min)/(max - min))*(h-6) - 3;
   c.beginPath();
   c.moveTo(0, h);
@@ -958,6 +974,8 @@ tap($('btnStop'),  () => {
   closeFan();
   // Halt the belt first, ask second. Never the other way round.
   Stride.pause();
+  // During the start countdown STOP simply cancels: nothing moved, nothing to confirm.
+  if (countingDown) return;
   $('confirm').classList.add('show');
 });
 tap($('btnResume'), () => { $('confirm').classList.remove('show'); Stride.resume(); });
@@ -967,8 +985,11 @@ tap($('btnDone'),   () => Stride.home());
 // back — you tell us. If it is still out, the next poll raises this again.
 tap($('btnDmkOk'),  () => Stride.ackDmk());
 
-stepper($('btnSpeedUp'),    d => Stride.speed(d),   0.1, 0.5);
-stepper($('btnSpeedDown'),  d => Stride.speed(-d),  0.1, 0.5);
+// In miles mode a step is 0.1 / 0.5 mph; the board is sent the km/h equivalent.
+stepper($('btnSpeedUp'),    d => Stride.speed(MI ? d * KM_PER_MI : d),   0.1, 0.5);
+stepper($('btnSpeedDown'),  d => Stride.speed(-(MI ? d * KM_PER_MI : d)),  0.1, 0.5);
+readUnits();
+setInterval(readUnits, 2000);   // picks up a change made on the settings page
 stepper($('btnInclineUp'),  d => Stride.incline(d), 0.5, 0.5);
 stepper($('btnInclineDown'),d => Stride.incline(-d),0.5, 0.5);
 
@@ -1515,6 +1536,7 @@ window.coach = function(c){
 
 /* --- render -------------------------------------------------------------- */
 window.render = function(s){
+  countingDown = !!s.awaitingStart;
   const mode = (s.mode || 'welcome').toLowerCase();
   showScreen(mode);
   $('dmk').classList.toggle('show', !!s.dmk);
@@ -1522,19 +1544,20 @@ window.render = function(s){
   if (mode === 'summary'){ renderSummary(s); return; }
   if (mode === 'welcome') return;
 
-  $('speed').textContent   = (s.speed ?? 0).toFixed(1);
-  $('incline').textContent = (s.incline ?? 0).toFixed(1);
-  $('speedTarget').textContent   = (s.targetSpeed ?? 0).toFixed(1);
-  $('inclineTarget').textContent = (s.targetIncline ?? 0).toFixed(1);
+  $('speed').textContent   = spd(nz(s.speed)).toFixed(1);
+  $('incline').textContent = (nz(s.incline)).toFixed(1);
+  $('speedTarget').textContent   = spd(nz(s.targetSpeed)).toFixed(1);
+  $('inclineTarget').textContent = (nz(s.targetIncline)).toFixed(1);
 
-  $('elapsed').textContent  = mmss(s.elapsed ?? 0);
-  $('distance').textContent = nf(s.distance ?? 0);
-  $('calories').textContent = nf(s.calories ?? 0);
+  $('elapsed').textContent  = mmss(nz(s.elapsed));
+  $('distance').textContent = dst(nz(s.distance));
+  $('calories').textContent = nf(nz(s.calories));
   $('pulse').textContent    = s.pulse ? s.pulse : '—';
 
-  // 0..19 km/h and -3..+12 % mapped onto 10 ticks each
-  ticks($('speedTicks'),   10, Math.round((s.speed ?? 0) / 19 * 10));
-  ticks($('inclineTicks'), 10, Math.round((((s.incline ?? 0) + 3) / 15) * 10));
+  // This board's own speed and incline range, mapped onto 10 ticks each
+  const L = STRIDE.limits(), gMin = Math.min(0, L.minGrade);
+  ticks($('speedTicks'),   10, Math.round(nz(s.speed) / L.maxKph * 10));
+  ticks($('inclineTicks'), 10, Math.round((nz(s.incline) - gMin) / (L.maxGrade - gMin) * 10));
 
   // The chip says what you're *doing*. "running" is the internal name of the
   // active session state, which read as wrong on every walk. Colour still keys
@@ -1547,15 +1570,15 @@ window.render = function(s){
     : mode;
   modeEl.dataset.mode = mode;
 
-  const fan = s.fan ?? 0;
+  const fan = nz(s.fan);
   $('btnFan').textContent = fan ? 'FAN ' + ['','I','II','III','A'][fan] : 'FAN';
   [...$('fanmenu').querySelectorAll('button')]
     .forEach(b => b.classList.toggle('on', parseInt(b.dataset.fan, 10) === fan));
 
   if (mode === 'paused'){
-    const where = [mmss(s.elapsed ?? 0) + ' in'];
+    const where = [mmss(nz(s.elapsed)) + ' in'];
     if (s.segments) where.push(`${s.segmentLabel || 'segment ' + s.segment} · ${s.segment} of ${s.segments}`);
-    else where.push(nf(s.distance ?? 0) + ' m');
+    else where.push(dst(nz(s.distance)) + (MI ? ' mi' : ' m'));
     where.push('the belt has stopped');
     $('pausedWhere').textContent = where.join(' · ');
   }
@@ -1589,7 +1612,7 @@ window.render = function(s){
   if (!timed && !guided) {
     // Dot travels the current lap; the arc behind it is the lap just finished,
     // shrinking as the new one grows, so the line is never absent.
-    const dist = s.distance ?? 0;
+    const dist = nz(s.distance);
     const laps = TRACK.laps(dist);
     const frac = TRACK.lapFraction(dist);
     $('lap').textContent = laps;
@@ -1640,8 +1663,8 @@ window.render = function(s){
       const delta = (s.suggestPace - (s.targetSpeed || 0));
       const verb = delta > 0.15 ? 'lift to' : delta < -0.15 ? 'ease to' : 'hold';
       el.innerHTML = verb === 'hold'
-        ? `hold <b>${s.suggestPace.toFixed(1)}</b> km/h`
-        : `${verb} <b>${s.suggestPace.toFixed(1)}</b> km/h`;
+        ? `hold <b>${spd(s.suggestPace).toFixed(1)}</b> ${spdU()}`
+        : `${verb} <b>${spd(s.suggestPace).toFixed(1)}</b> ${spdU()}`;
       el.classList.toggle('hand', !s.inclineAuto);
       if (!s.inclineAuto) el.innerHTML += ' · incline yours until the next stretch';
     } else {
@@ -1651,11 +1674,13 @@ window.render = function(s){
   }
   if (timed){
     const total = 120;                       // WARMUP_MS / COOLDOWN_MS
-    const left = s.phaseLeft ?? 0;
+    const left = nz(s.phaseLeft);
     $('phase').dataset.kind = mode;
     $('phaseName').textContent  = mode === 'warmup' ? 'Warm up' : 'Cool down';
     $('phaseClock').textContent = mmss(left);
-    $('phaseNote').textContent  = mode === 'warmup'
+    $('phaseNote').textContent  = s.awaitingStart
+      ? `starting the belt in ${nz(s.startIn)}… tap STOP to cancel`
+      : mode === 'warmup'
       ? 'easing in — skip whenever you’re ready'
       : 'easing down — skip to finish';
     $('phaseBar').style.width = Math.max(0, Math.min(100, (1 - left/total) * 100)) + '%';
@@ -1678,21 +1703,21 @@ function renderSummary(s){
   $('sumHead').textContent = walker ? ('Nice work, ' + walker) : 'Nice work';
   $('sumCoach').textContent = s.summaryLine || '';
   $('sumSub').textContent  = kind + ' complete';
-  $('sumTime').textContent = mmss(s.elapsed ?? 0);
-  $('sumDist').textContent = nf(s.distance ?? 0);
-  $('sumCal').textContent  = nf(s.calories ?? 0);
-  $('sumAvg').textContent  = (s.avgSpeed ?? 0).toFixed(1);
-  $('sumMax').textContent  = (s.maxSpeed ?? 0).toFixed(1);
-  $('sumInc').textContent  = (s.avgIncline ?? 0).toFixed(1);
+  $('sumTime').textContent = mmss(nz(s.elapsed));
+  $('sumDist').textContent = dst(nz(s.distance));
+  $('sumCal').textContent  = nf(nz(s.calories));
+  $('sumAvg').textContent  = spd(nz(s.avgSpeed)).toFixed(1);
+  $('sumMax').textContent  = spd(nz(s.maxSpeed)).toFixed(1);
+  $('sumInc').textContent  = (nz(s.avgIncline)).toFixed(1);
 }
 
 /* --- clock --------------------------------------------------------------- */
 /* No name here: this screen is the question "who is walking", and answering it
    with a name before it has been asked is just wrong. */
 function greet(h){
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 12) return 'Good Morning';
+  if (h < 18) return 'Good Afternoon';
+  return 'Good Evening';
 }
 setInterval(() => {
   const d = new Date();

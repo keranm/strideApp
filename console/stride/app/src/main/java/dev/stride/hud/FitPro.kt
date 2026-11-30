@@ -153,10 +153,18 @@ object FitPro {
            for. Read once at startup and logged — see MainActivity's
            readSleepConfig. */
         IDLE_TIMEOUT(34, 2, 1.0, false, false, "Idle timeout", "s"),
-        IDLE_MODE_LOCKOUT(95, 1, 1.0, false, false, "Idle lockout", ""),
+        /* Writable: iFit clears this (writes 0) at connect on belt machines, and a
+           board left at 1 refuses every mode change out of Idle (ProForm MP10-ARGON).
+           Only ever written to 0 — see MainActivity.readStartConfig. */
+        IDLE_MODE_LOCKOUT(95, 1, 1.0, false, true, "Idle lockout", ""),
+        /* Start gating, read-only here. Some boards set REQUIRE_START_REQUESTED
+           and then refuse Running from Idle until the physical START key sets
+           START_REQUESTED. See MainActivity's poll loop. */
+        START_REQUESTED(96, 1, 1.0, false, false, "Start requested", ""),
         // FanState: 0 Off, 1 Low, 2 Medium, 3 High, 4 Auto
         FAN_STATE(98, 1, 1.0, false, true, "Fan", ""),
         SLEEP_TIMER_STATE(107, 1, 1.0, false, false, "Sleep timer", ""),
+        REQUIRE_START_REQUESTED(108, 1, 1.0, false, false, "Start key required", ""),
         ;
 
         /** Decode this field's raw bytes into a scaled value. */

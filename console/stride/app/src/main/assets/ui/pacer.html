@@ -432,7 +432,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <div class="fig l">
     <div class="k">SPEED</div>
     <div class="v" id="speed">0.0</div>
-    <div class="u">km/h</div>
+    <div class="u u-spd">km/h</div>
   </div>
   <div class="fig r">
     <div class="k">INCLINE</div>
@@ -505,9 +505,9 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
   <div class="tele">
     <div class="cell"><div class="k">TIME</div><div class="v" id="elapsed">0:00</div></div>
-    <div class="cell"><div class="k">DISTANCE</div><div class="v"><span id="dist">0.00</span><span class="u"> km</span></div></div>
+    <div class="cell"><div class="k">DISTANCE</div><div class="v"><span id="dist">0.00</span><span class="u u-dst"> km</span></div></div>
     <div class="cell"><div class="k">BURNED</div><div class="v"><span id="cals">0</span><span class="u"> kcal</span></div></div>
-    <div class="cell"><div class="k">CLIMBED</div><div class="v"><span id="climb">0</span><span class="u"> m</span></div></div>
+    <div class="cell"><div class="k">CLIMBED</div><div class="v"><span id="climb">0</span><span class="u u-clm"> m</span></div></div>
   </div>
 
   <div class="controls">
@@ -755,7 +755,7 @@ function renderPlan() {
       const km = (r.distance_m || 0) / 1000 * (on ? 2 : 1);
       const up = on ? STRIDE.loopedClimb(r) : (r.climb_m || 0);
       lane(r.name || 'Route',
-           km.toFixed(2) + ' km · ' + Math.round(up) + ' m of climb' +
+           STRIDE.km(km * 1000) + ' ' + STRIDE.distU() + ' · ' + STRIDE.climb(up) + ' ' + STRIDE.climbU() + ' of climb' +
              (on ? ' · there and back' : ''),
            STRIDE.routePoints(r), r.id === flow.route,
            () => flow.setRoute(r.id), r.id);
@@ -836,8 +836,8 @@ tap($('btnEnd'),    () => { $('paused').classList.remove('on'); Stride.end(); })
 tap($('btnDone'),   () => Stride.home());
 tap($('btnFan'),    () => Stride.fan());
 
-STRIDE.stepper($('btnSpeedUp'),     d => Stride.speed(d),    0.1, 0.5);
-STRIDE.stepper($('btnSpeedDown'),   d => Stride.speed(-d),   0.1, 0.5);
+STRIDE.stepper($('btnSpeedUp'),     d => Stride.speed(STRIDE.speedStep(d)),    0.1, 0.5);
+STRIDE.stepper($('btnSpeedDown'),   d => Stride.speed(-STRIDE.speedStep(d)),   0.1, 0.5);
 STRIDE.stepper($('btnInclineUp'),   d => Stride.incline(d),  0.5, 0.5);
 STRIDE.stepper($('btnInclineDown'), d => Stride.incline(-d), 0.5, 0.5);
 STRIDE.hold($('btnKeyBack'), 2000, () => Stride.ackDmk(),
@@ -949,7 +949,7 @@ window.render = function(raw){
     : s.ramping === 'resuming' ? 'RESUMING'
     : 'WORKING OUT';
 
-  $('speed').textContent   = s.belt.speed.toFixed(1);
+  $('speed').textContent   = STRIDE.spd(s.belt.speed).toFixed(1);
   $('incline').textContent = s.belt.incline.toFixed(1);
   $('inclineNote').textContent = !guided ? 'yours'
                                : s.targets.inclineAuto ? 'auto' : 'yours for now';
@@ -957,7 +957,7 @@ window.render = function(raw){
   $('elapsed').textContent = mmss(s.session.elapsed);
   $('dist').textContent    = STRIDE.km(s.session.distance);
   $('cals').textContent    = nf(s.session.calories);
-  $('climb').textContent   = Math.round(s.session.climb);
+  $('climb').textContent   = STRIDE.climb(s.session.climb);
 
   $('fanLab').textContent  = STRIDE.fanLabel(s.fan);
   $('leadLab').textContent = timed ? 'SKIP' : s.phase === 'paused' ? 'RESUME' : 'PAUSE';
@@ -978,7 +978,7 @@ window.render = function(raw){
     $('suggest').classList.toggle('off', !suggesting);
     suggestKph = suggesting ? s.targets.suggest : 0;
     if (suggesting) $('suggest').textContent =
-      'try ' + s.targets.suggest.toFixed(1) + ' km/h';
+      'try ' + STRIDE.spd(s.targets.suggest).toFixed(1) + ' ' + STRIDE.spdU();
   }
   if (guided && timed){
     /* A preview. Not "2 of 9, 1:36 left" — the plan has not started, so it has
@@ -1002,7 +1002,7 @@ window.render = function(raw){
     const left = guided ? s.segment.count - s.segment.index : 0;
     $('pausedWhere').textContent = guided && s.segment.count
       ? (s.segment.index - 1) + ' down, ' + (left + 1) + ' waiting. No rush.'
-      : STRIDE.km(s.session.distance) + ' km banked. No rush.';
+      : STRIDE.km(s.session.distance) + ' ' + STRIDE.distU() + ' banked. No rush.';
   }
 };
 
@@ -1069,9 +1069,9 @@ function renderSummary(s){
       : 'That’s ' + hills + ' hills, ' + (s.profile || 'you');
   $('sumCoach').textContent = s.summaryLine || '';
   $('sumTime').textContent  = mmss(s.session.elapsed);
-  $('sumDist').textContent  = STRIDE.km(s.session.distance);
+  $('sumDist').textContent  = STRIDE.km(s.session.distance) + ' ' + STRIDE.distU();
   $('sumCals').textContent  = nf(s.session.calories);
-  $('sumClimb').textContent = Math.round(s.session.climb) + ' m';
+  $('sumClimb').textContent = STRIDE.climb(s.session.climb) + ' ' + STRIDE.climbU();
   $('sumNote').textContent  = s.session.climb > 60 ? 'A proper hill’s worth of climbing.' : '';
 }
 
