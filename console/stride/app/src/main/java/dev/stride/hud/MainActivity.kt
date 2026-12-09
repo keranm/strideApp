@@ -38,6 +38,11 @@ class MainActivity : Activity() {
         const val ACTION_USB_PERMISSION = "dev.stride.hud.USB_PERMISSION"
         const val POLL_MS = 200L
 
+        /** Where treadmill fields may live, in the order they are tried. */
+        val DEVICE_CANDIDATES = listOf(
+            FitPro.Dev.TREADMILL, FitPro.Dev.INCLINE_TRAINER, FitPro.Dev.MAIN,
+        )
+
         /** Request code for the location permission a BLE scan needs. */
         const val SCAN_PERMISSION = 1
 
@@ -2440,7 +2445,7 @@ class MainActivity : Activity() {
     }
 
     private fun pollLoop() {
-        if (!resolveDeviceId()) { Log.e(TAG, "board did not answer on 4 or 2"); return }
+        if (!resolveDeviceId()) { Log.e(TAG, "board did not answer on any of $DEVICE_CANDIDATES"); return }
         // Before anything else. A locked board refuses reads too, so limits,
         // telemetry and every workout command all depend on this.
         unlockWithRetries()
@@ -3109,7 +3114,7 @@ class MainActivity : Activity() {
      */
     private fun probeSpeed() {
         Log.i(TAG, "--- speed probe: ActualKph reads 0 while the belt is moving ---")
-        for (dev in listOf(FitPro.Dev.TREADMILL, FitPro.Dev.MAIN, FitPro.Dev.SPEED)) {
+        for (dev in DEVICE_CANDIDATES + FitPro.Dev.SPEED) {
             val reply = conn.exchange(FitPro.readWrite(dev, SPEED_PROBE))
             if (reply == null) { Log.i(TAG, "  dev $dev: no reply"); continue }
             val why = FitPro.rejectReason(reply, SPEED_PROBE)
@@ -3181,13 +3186,49 @@ class MainActivity : Activity() {
         ))
     }
 
+    /**
+     * Find the device address the board answers treadmill fields on.
+     *
+     * TREADMILL (4) on the C1750; INCLINE_TRAINER (5) on the X22i, which
+     * answers 4 with devNotSupported. MAIN (2) is the last resort.
+     *
+     * Runs before [unlockWithRetries], and a locked board answers every read
+     * with securityBlock — so a well-formed securityBlock counts as "this is
+     * the device". An address the board does not serve says devNotSupported
+     * instead, so this cannot pick the wrong one.
+     *
+     * Two things learned on the X22i:
+     *  - Right after the board appears on USB the first writes can fail
+     *    outright. That once skipped 4 and 5 and settled on 2, so a candidate
+     *    with no reply gets one more try before it is passed over.
+     *  - MAIN (2) is an alias there: a request to 2 is answered with device
+     *    byte 5. A good reply names the device that actually answered, and
+     *    that is the one adopted.
+     */
     private fun resolveDeviceId(): Boolean {
         val probe = listOf(FitPro.Field.ACTUAL_KPH)
-        for (candidate in listOf(FitPro.Dev.TREADMILL, FitPro.Dev.MAIN)) {
-            val reply = conn.exchange(FitPro.readWrite(candidate, probe))
-            if (reply != null && FitPro.rejectReason(reply, probe) == null) {
-                deviceId = candidate
-                return true
+        for (candidate in DEVICE_CANDIDATES) {
+            var reply = conn.exchange(FitPro.readWrite(candidate, probe))
+            if (reply == null) {
+                Log.i(TAG, "device $candidate: no reply — retrying once")
+                Thread.sleep(500)
+                reply = conn.exchange(FitPro.readWrite(candidate, probe))
+            }
+            if (reply != null) {
+                val why = FitPro.rejectReason(reply, probe)
+                val locked = FitPro.isValid(reply) &&
+                    (reply[3].toInt() and 0xFF) == FitPro.Status.SECURITY_BLOCK
+                if (why == null || locked) {
+                    val answered = reply[0]
+                    deviceId = if (answered in DEVICE_CANDIDATES) answered else candidate
+                    Log.i(TAG, "board answers on device $deviceId" +
+                            (if (deviceId != candidate) " (asked $candidate)" else "") +
+                            if (locked) " (locked: securityBlock)" else "")
+                    return true
+                }
+                Log.i(TAG, "device $candidate: rejected ($why)")
+            } else {
+                Log.i(TAG, "device $candidate: no reply")
             }
             Thread.sleep(200)
         }
@@ -3406,7 +3447,7 @@ class MainActivity : Activity() {
         val err = conn.open(device)
         if (err != null) { Log.w(TAG, "board silent — reopen failed: $err"); return false }
         if (!resolveDeviceId()) {
-            Log.w(TAG, "board silent — reopened, but it answers on neither 4 nor 2")
+            Log.w(TAG, "board silent — reopened, but it answers on none of $DEVICE_CANDIDATES")
             return false
         }
         Log.i(TAG, "board is answering again on device $deviceId")

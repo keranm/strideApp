@@ -30,6 +30,9 @@ object FitPro {
     object Dev {
         const val MAIN: Byte = 2
         const val TREADMILL: Byte = 4
+        /** NordicTrack X22i (Android 7.1.2 console) answers DeviceInfo as 5,
+         *  and as devNotSupported on TREADMILL. */
+        const val INCLINE_TRAINER: Byte = 5
         const val SPEED: Byte = 65
         const val GRADE: Byte = 66
     }

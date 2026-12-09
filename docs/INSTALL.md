@@ -34,20 +34,22 @@ subscription.
 
 ## Step 0. Check your treadmill
 
-STRIDE is confirmed on one machine:
+Machines STRIDE has run on:
 
-| | |
-|---|---|
-| Model | NordicTrack C 1750 |
-| Generation | Gen 6, the "CLASSIC" embedded console |
-| GlassOS | 8.51.7.1070 |
-| System version | EKA2_20221110 |
-| Firmware | 84.121 |
-| Motor board | FitPro, device id `0x04` |
-| Ranges reported | incline -3 to +12 %, speed 1.6 to 20 km/h |
+| Machine | Android | iFit | Board device id | Ranges reported | Status |
+|---|---|---|---|---|---|
+| NordicTrack C 1750 | 9 | (embedded, Gen 6) | FitPro, `0x04` treadmill | incline -3 to +12 %, speed 1.6 to 20 km/h | Works |
+| NordicTrack X22i (NTL29019.0) | 7.1.2 | 2.0, upgraded from 1.x | FitPro, `0x05` incline trainer | incline -6 to +40 %, speed 0.8 to 19.31 km/h | Works. Android 7.1 needs minSdk 25 or lower. A paused board refuses Idle, so a walk ends Pause → Results → Idle |
+
+The C 1750 is a Gen 6 "CLASSIC" embedded console: GlassOS 8.51.7.1070, system
+version `EKA2_20221110`, firmware 84.121.
+
+The device id is the FitPro address the board answers on. STRIDE tries
+`0x04`, then `0x05`, then `0x02`, so a machine on any of those needs no
+configuration. [Step 1.6](#16-identify-the-motor-board) shows how to read yours.
 
 - **Likely to work:** other Gen 6 NordicTrack and ProForm consoles on a FitPro board.
-- **Unknown:** Gen 7 / iFit 2.0. Reported not to work, untested here.
+- **iFit 2.0:** reported not to work on some machines, but works on the X22i above.
 - **Required:** an Android console you can reach with `adb`.
 
 What you can check right now, on the console's own screen:
@@ -88,6 +90,9 @@ On the iFit welcome screen:
    project).
 5. Enter the response code.
 6. The console opens the default Android apps screen. Tap **Settings**.
+
+The same sequence works on an X22i running iFit 2.0, using a third-party
+calculator for the response code.
 
 ### 1.3 Stop iFit locking you out again
 
