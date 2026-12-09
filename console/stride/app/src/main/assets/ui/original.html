@@ -1101,6 +1101,9 @@ setInterval(() => {
   const idle = performance.now() - lastTouch;
   const restful = shownMode === 'welcome' || shownMode === 'summary' || shownMode === null;
   if (!asleep && restful && idle > SLEEP_AFTER_MS){
+    // Settings sits above the sleep screen. Sleeping underneath it left a
+    // dimmed panel that taps on Settings could never wake, so close it first.
+    if (window.STRIDE_SETTINGS && STRIDE_SETTINGS.isOpen()) STRIDE_SETTINGS.close();
     asleep = true;
     $('sleep').classList.add('show');
     Stride.dim(true);
