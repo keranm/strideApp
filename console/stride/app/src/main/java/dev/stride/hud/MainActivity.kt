@@ -1412,8 +1412,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun dim(on: Boolean) {
             runOnUiThread {
                 window.attributes = window.attributes.apply {
-                    screenBrightness = if (on) 0.02f else
-                        WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    // Waking goes back to STRIDE's own Brightness, not to "no
+                    // override": that hands the panel to the system setting,
+                    // which STRIDE never sets and which can be 0, leaving the
+                    // screen near-black after every sleep.
+                    screenBrightness = if (on) 0.02f else cfg.brightness()
                 }
             }
         }
