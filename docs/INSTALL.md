@@ -39,7 +39,7 @@ Machines STRIDE has run on:
 | Machine | Android | iFit | Board device id | Ranges reported | Status |
 |---|---|---|---|---|---|
 | NordicTrack C 1750 | 9 | (embedded, Gen 6) | FitPro, `0x04` treadmill | incline -3 to +12 %, speed 1.6 to 20 km/h | Works |
-| NordicTrack X22i (NTL29019.0) | 7.1.2 | 2.0, upgraded from 1.x | FitPro, `0x05` incline trainer | incline -6 to +40 %, speed 0.8 to 19.31 km/h | Works. Board refuses some end-of-walk mode writes; harmless, being looked at |
+| NordicTrack X22i (NTL29019.0) | 7.1.2 | 2.0, upgraded from 1.x | FitPro, `0x05` incline trainer | incline -6 to +40 %, speed 0.8 to 19.31 km/h | Works. Android 7.1 needs minSdk 25 or lower. A paused board refuses Idle, so a walk ends Pause → Results → Idle |
 
 The C 1750 is a Gen 6 "CLASSIC" embedded console: GlassOS 8.51.7.1070, system
 version `EKA2_20221110`, firmware 84.121.
