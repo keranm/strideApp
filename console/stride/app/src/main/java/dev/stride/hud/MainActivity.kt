@@ -3196,18 +3196,33 @@ class MainActivity : Activity() {
      * with securityBlock — so a well-formed securityBlock counts as "this is
      * the device". An address the board does not serve says devNotSupported
      * instead, so this cannot pick the wrong one.
+     *
+     * Two things learned on the X22i:
+     *  - Right after the board appears on USB the first writes can fail
+     *    outright. That once skipped 4 and 5 and settled on 2, so a candidate
+     *    with no reply gets one more try before it is passed over.
+     *  - MAIN (2) is an alias there: a request to 2 is answered with device
+     *    byte 5. A good reply names the device that actually answered, and
+     *    that is the one adopted.
      */
     private fun resolveDeviceId(): Boolean {
         val probe = listOf(FitPro.Field.ACTUAL_KPH)
         for (candidate in DEVICE_CANDIDATES) {
-            val reply = conn.exchange(FitPro.readWrite(candidate, probe))
+            var reply = conn.exchange(FitPro.readWrite(candidate, probe))
+            if (reply == null) {
+                Log.i(TAG, "device $candidate: no reply — retrying once")
+                Thread.sleep(500)
+                reply = conn.exchange(FitPro.readWrite(candidate, probe))
+            }
             if (reply != null) {
                 val why = FitPro.rejectReason(reply, probe)
                 val locked = FitPro.isValid(reply) &&
                     (reply[3].toInt() and 0xFF) == FitPro.Status.SECURITY_BLOCK
                 if (why == null || locked) {
-                    deviceId = candidate
-                    Log.i(TAG, "board answers on device $candidate" +
+                    val answered = reply[0]
+                    deviceId = if (answered in DEVICE_CANDIDATES) answered else candidate
+                    Log.i(TAG, "board answers on device $deviceId" +
+                            (if (deviceId != candidate) " (asked $candidate)" else "") +
                             if (locked) " (locked: securityBlock)" else "")
                     return true
                 }
