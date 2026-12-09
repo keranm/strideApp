@@ -430,6 +430,8 @@ class MainActivity : Activity() {
     private val coach = Coach()
 
     @Volatile private var running = false
+    /** A usb-wait thread is alive. See [acquireBoard]. */
+    @Volatile private var acquiring = false
     @Volatile private var deviceId: Byte = FitPro.Dev.TREADMILL
     @Volatile private var targetKph = 0.0
     @Volatile private var targetGrade = 0.0
@@ -807,7 +809,8 @@ class MainActivity : Activity() {
             if (intent.action != ACTION_USB_PERMISSION) return
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
             val device: UsbDevice? = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-            if (granted && device != null) start(device) else Log.w(TAG, "usb permission denied")
+            if (granted && device != null) { if (!running) start(device) }
+            else Log.w(TAG, "usb permission denied — will ask again when STRIDE is next on screen")
         }
     }
 
@@ -2269,41 +2272,78 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Wait for the control board to show up on the USB bus.
+     * Wait for the control board to show up on the USB bus, and for permission
+     * to use it.
      *
      * It is not always there: it has been seen to drop off the bus entirely and
      * only re-enumerate after a console reboot. Failing once and giving up left
      * the HUD looking alive but permanently disconnected, so keep looking.
+     *
+     * The permission question can also go unanswered. At boot the board is
+     * often already attached, STRIDE asks, and a second later BootReceiver
+     * brings this activity to the front again, which takes the dialog away
+     * without a result. Asking once then meant never connecting until STRIDE
+     * was restarted. So: one waiter at a time, and a question that vanished
+     * without an answer is asked again.
      */
     private fun acquireBoard() {
+        if (acquiring || running) return
+        acquiring = true
         thread(name = "usb-wait") {
-            var announced = false
-            while (running.not() && !isFinishing) {
-                val device = conn.findDevice()
-                if (device == null) {
-                    if (!announced) {
-                        Log.e(TAG, "control board not on the USB bus — waiting. " +
-                                "(is com.ifit.eru enabled again? does the console need a reboot?)")
-                        announced = true
+            try {
+                var announced = false
+                while (!running && !isFinishing) {
+                    val device = conn.findDevice()
+                    if (device == null) {
+                        if (!announced) {
+                            Log.e(TAG, "control board not on the USB bus — waiting. " +
+                                    "(is com.ifit.eru enabled again? does the console need a reboot?)")
+                            announced = true
+                        }
+                        Thread.sleep(5000)
+                        continue
                     }
-                    Thread.sleep(5000)
-                    continue
+                    if (conn.hasPermission(device)) {
+                        runOnUiThread { if (!running) start(device) }
+                        return@thread
+                    }
+                    val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_IMMUTABLE else 0
+                    val pi = PendingIntent.getBroadcast(
+                        this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags
+                    )
+                    Log.i(TAG, "usb: asking for permission to use the board")
+                    runOnUiThread {
+                        (getSystemService(Context.USB_SERVICE) as UsbManager)
+                            .requestPermission(device, pi)
+                    }
+                    // A grant arrives through permissionReceiver; this loop only
+                    // notices it, or notices that nothing happened. While the
+                    // dialog is up this activity has no window focus, so keep
+                    // waiting then and questions never stack. Focus also comes
+                    // back a moment before a grant lands, so only ask again once
+                    // focus has been held for a few seconds with still no answer.
+                    var waited = 0
+                    var focusedFor = 0
+                    while (!running && !conn.hasPermission(device) &&
+                           (waited < 20 || focusedFor < 4)) {
+                        Thread.sleep(1000); waited++
+                        focusedFor = if (hasWindowFocus()) focusedFor + 1 else 0
+                    }
+                    if (conn.hasPermission(device)) {
+                        runOnUiThread { if (!running) start(device) }
+                        return@thread
+                    }
                 }
-                if (conn.hasPermission(device)) {
-                    runOnUiThread { start(device) }
-                    return@thread
-                }
-                val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_IMMUTABLE else 0
-                val pi = PendingIntent.getBroadcast(
-                    this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags
-                )
-                runOnUiThread {
-                    (getSystemService(Context.USB_SERVICE) as UsbManager)
-                        .requestPermission(device, pi)
-                }
-                return@thread
+            } finally {
+                acquiring = false
             }
         }
+    }
+
+    /** Coming back on screen re-checks the board, in case a question was lost. */
+    override fun onResume() {
+        super.onResume()
+        if (!running) acquireBoard()
     }
 
     private fun start(device: UsbDevice) {
