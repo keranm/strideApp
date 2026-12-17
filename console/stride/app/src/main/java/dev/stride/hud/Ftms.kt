@@ -1,5 +1,6 @@
 package dev.stride.hud
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
@@ -48,6 +49,10 @@ import java.util.UUID
  * different decision that nobody has asked for yet. Reading is safe. Driving
  * is not the same thing.
  */
+/* With minSdk 24 and targetSdk 28, lint flags API 31 BLUETOOTH_ADVERTISE /
+   BLUETOOTH_CONNECT calls here; targetSdk 28 uses the pre-31 permissions and
+   start() catches SecurityException on Android 12+ consoles without them. */
+@SuppressLint("MissingPermission")
 class Ftms(private val context: Context) {
 
     companion object {

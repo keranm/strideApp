@@ -663,6 +663,9 @@ button.pulse{animation:pulse .9s ease-out 2}
    see the header there for why. This file owns the look and nothing else. */
 const standalone = STRIDE.stub();
 
+/* Android 7/9 WebViews (Chromium 51 & 74) have no ?? operator. */
+function nz(v) { return v === null || v === undefined ? 0 : v; }
+
 /* The coach's suggested pace, so tapping it can take it. */
 let suggestKph = 0;
 
@@ -1529,21 +1532,21 @@ window.render = function(s){
   if (mode === 'summary'){ renderSummary(s); return; }
   if (mode === 'welcome') return;
 
-  $('speed').textContent   = STRIDE.spd(s.speed ?? 0);
-  $('incline').textContent = (s.incline ?? 0).toFixed(1);
-  $('speedTarget').textContent   = STRIDE.spd(s.targetSpeed ?? 0);
-  $('inclineTarget').textContent = (s.targetIncline ?? 0).toFixed(1);
+  $('speed').textContent   = STRIDE.spd(nz(s.speed));
+  $('incline').textContent = nz(s.incline).toFixed(1);
+  $('speedTarget').textContent   = STRIDE.spd(nz(s.targetSpeed));
+  $('inclineTarget').textContent = nz(s.targetIncline).toFixed(1);
 
-  $('elapsed').textContent  = mmss(s.elapsed ?? 0);
-  $('distance').textContent = STRIDE.mi() ? STRIDE.miles(s.distance ?? 0) : nf(s.distance ?? 0);
-  $('calories').textContent = nf(s.calories ?? 0);
+  $('elapsed').textContent  = mmss(nz(s.elapsed));
+  $('distance').textContent = STRIDE.mi() ? STRIDE.miles(nz(s.distance)) : nf(nz(s.distance));
+  $('calories').textContent = nf(nz(s.calories));
   $('pulse').textContent    = s.pulse ? s.pulse : '—';
 
   // This board's reported speed and incline range, mapped onto 10 ticks each
   const lim = STRIDE.limits();
   const gMin = Math.min(0, lim.minGrade || 0), gSpan = Math.max(1, (lim.maxGrade || 12) - gMin);
-  ticks($('speedTicks'),   10, Math.round((s.speed ?? 0) / (lim.maxKph || 19) * 10));
-  ticks($('inclineTicks'), 10, Math.round((((s.incline ?? 0) - gMin) / gSpan) * 10));
+  ticks($('speedTicks'),   10, Math.round(nz(s.speed) / (lim.maxKph || 19) * 10));
+  ticks($('inclineTicks'), 10, Math.round(((nz(s.incline) - gMin) / gSpan) * 10));
 
   // The chip says what you're *doing*. "running" is the internal name of the
   // active session state, which read as wrong on every walk. Colour still keys
@@ -1556,15 +1559,15 @@ window.render = function(s){
     : mode;
   modeEl.dataset.mode = mode;
 
-  const fan = s.fan ?? 0;
+  const fan = nz(s.fan);
   $('btnFan').textContent = fan ? 'FAN ' + ['','I','II','III','A'][fan] : 'FAN';
   [...$('fanmenu').querySelectorAll('button')]
     .forEach(b => b.classList.toggle('on', parseInt(b.dataset.fan, 10) === fan));
 
   if (mode === 'paused'){
-    const where = [mmss(s.elapsed ?? 0) + ' in'];
+    const where = [mmss(nz(s.elapsed)) + ' in'];
     if (s.segments) where.push(`${s.segmentLabel || 'segment ' + s.segment} · ${s.segment} of ${s.segments}`);
-    else where.push(STRIDE.mi() ? STRIDE.miles(s.distance ?? 0) + ' mi' : nf(s.distance ?? 0) + ' m');
+    else where.push(STRIDE.mi() ? STRIDE.miles(nz(s.distance)) + ' mi' : nf(nz(s.distance)) + ' m');
     where.push('the belt has stopped');
     $('pausedWhere').textContent = where.join(' · ');
   }
@@ -1598,7 +1601,7 @@ window.render = function(s){
   if (!timed && !guided) {
     // Dot travels the current lap; the arc behind it is the lap just finished,
     // shrinking as the new one grows, so the line is never absent.
-    const dist = s.distance ?? 0;
+    const dist = nz(s.distance);
     const laps = TRACK.laps(dist);
     const frac = TRACK.lapFraction(dist);
     $('lap').textContent = laps;
@@ -1661,7 +1664,7 @@ window.render = function(s){
   }
   if (timed){
     const total = 120;                       // WARMUP_MS / COOLDOWN_MS
-    const left = s.phaseLeft ?? 0;
+    const left = nz(s.phaseLeft);
     $('phase').dataset.kind = mode;
     $('phaseName').textContent  = mode === 'warmup' ? 'Warm up' : 'Cool down';
     $('phaseClock').textContent = mmss(left);
@@ -1688,12 +1691,12 @@ function renderSummary(s){
   $('sumHead').textContent = walker ? ('Nice work, ' + walker) : 'Nice work';
   $('sumCoach').textContent = s.summaryLine || '';
   $('sumSub').textContent  = kind + ' complete';
-  $('sumTime').textContent = mmss(s.elapsed ?? 0);
-  $('sumDist').textContent = STRIDE.mi() ? STRIDE.miles(s.distance ?? 0) : nf(s.distance ?? 0);
-  $('sumCal').textContent  = nf(s.calories ?? 0);
-  $('sumAvg').textContent  = STRIDE.spd(s.avgSpeed ?? 0);
-  $('sumMax').textContent  = STRIDE.spd(s.maxSpeed ?? 0);
-  $('sumInc').textContent  = (s.avgIncline ?? 0).toFixed(1);
+  $('sumTime').textContent = mmss(nz(s.elapsed));
+  $('sumDist').textContent = STRIDE.mi() ? STRIDE.miles(nz(s.distance)) : nf(nz(s.distance));
+  $('sumCal').textContent  = nf(nz(s.calories));
+  $('sumAvg').textContent  = STRIDE.spd(nz(s.avgSpeed));
+  $('sumMax').textContent  = STRIDE.spd(nz(s.maxSpeed));
+  $('sumInc').textContent  = nz(s.avgIncline).toFixed(1);
 }
 
 /* --- clock --------------------------------------------------------------- */

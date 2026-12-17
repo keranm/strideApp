@@ -2534,6 +2534,24 @@ class MainActivity : Activity() {
              * not act on a speed write while the console is IDLE. Mode first,
              * then the speed it enables — and if the mode is refused, the
              * speed is still queued rather than lost with it. */
+            // Clear the belt's cold-start interlock before a write that puts a
+            // FitPro 1 board into a running state (see FitPro.Field.IDLE_MODE_LOCKOUT).
+            // Some boards (Elite 900, ProForm MP10-ARGON) raise this after
+            // IDLE_TIMEOUT and refuse WorkoutMode=running until cleared. Fired
+            // once per start attempt (writeTries == 0), harmless no-op on C1750.
+            if (writeTries == 0) {
+                pendingWrite?.get(FitPro.Field.WORKOUT_MODE)?.toInt()?.let { m ->
+                    if (m == FitPro.Mode.RUNNING || m == FitPro.Mode.WARM_UP || m == FitPro.Mode.RESUME) {
+                        val lr = conn.exchange(
+                            FitPro.readWrite(deviceId, emptyList(),
+                                mapOf(FitPro.Field.IDLE_MODE_LOCKOUT to 0.0))
+                        )
+                        Log.i(TAG, "belt start: cleared IDLE_MODE_LOCKOUT -> " +
+                                (lr?.let { FitPro.rejectReason(it, emptyList()) ?: "ok" } ?: "no reply"))
+                    }
+                }
+            }
+
             var queued = pendingWrite
             var rest: Map<FitPro.Field, Double>? = null
             if (queued != null && queued.size > 1 &&

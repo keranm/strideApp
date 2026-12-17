@@ -1143,6 +1143,26 @@
    * falls back to appending in the light DOM, which is the old broken-looking
    * behaviour rather than no settings screen at all.
    */
+  /* No shadow root (Chromium 51 on Android 7 consoles): prefix every rule with
+     #stride-settings so it outranks bare element selectors from the host UI,
+     and reset leaked button styles (e.g. original.html's pill rules). */
+  function scopedCss() {
+    var P = '#stride-settings ';
+    var out = CSS.replace(/(^|\})([^{}@]+)\{/g, function (m, close, sel) {
+      if (/^\s*(from|to|[\d.%,\s]+)\s*$/.test(sel)) return m;
+      return close + sel.split(',').map(function (x) {
+        x = x.trim();
+        return x === ':host' ? P.trim() : P + x;
+      }).join(',') + '{';
+    });
+    return P + 'button{flex:none;max-width:none;min-width:0;height:auto;margin:0;' +
+      'border-radius:0;letter-spacing:normal;text-transform:none;font-size:inherit;' +
+      'color:inherit;transition:none;touch-action:manipulation;animation:none}' +
+      P + 'button:active{transform:none}' +
+      P + '.sx-root{letter-spacing:normal;text-transform:none;line-height:normal;' +
+      'font-size:16px;text-align:left}' + out;
+  }
+
   function build() {
     if (root) return;
 
@@ -1157,7 +1177,7 @@
     if (host.attachShadow) mount = host.attachShadow({ mode: 'open' });
 
     var style = document.createElement('style');
-    style.textContent = CSS;
+    style.textContent = mount === host ? scopedCss() : CSS;
     mount.appendChild(style);
 
     shadowHost = host;

@@ -26,7 +26,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.stride.hud"
-        minSdk = 28
+        minSdk = 24
         targetSdk = 28
         // Bumped per release, because the About screen is the only place
         // anyone can see which build is on a console, and "0.1-spike · build 1"
@@ -111,4 +111,8 @@ dependencies {
     // Plain Java Paho client — the Android "service" variant needs AndroidX,
     // which this app deliberately avoids.
     implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
+
+    // Local JVM unit tests. FitPro is pure framing/encoding with no Android or
+    // I/O deps, so its contract is testable off-device with plain JUnit.
+    testImplementation("junit:junit:4.13.2")
 }
