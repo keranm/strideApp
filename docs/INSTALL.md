@@ -1,7 +1,8 @@
 # Installing STRIDE
 
-> 🚧 **DRAFT.** Nobody has followed this page end to end on a factory-reset
-> machine. [Report anything that does not match](https://github.com/keranm/strideApp/issues).
+> 🚧 **Living guide.** Community members have followed these steps on Gen 6,
+> Android 7, and Gen 7 consoles, though details still vary by model and build.
+> [Report anything that does not match](https://github.com/keranm/strideApp/issues).
 
 **Read [SAFETY.md](../SAFETY.md) before you start.** This software drives a
 motorised treadmill.
@@ -37,7 +38,12 @@ subscription.
 
 ## Step 0. Check your treadmill
 
-STRIDE is confirmed on one machine:
+STRIDE runs on **Gen 6** (Android 9), **older Android 7** consoles (`minSdk 24`),
+and **Gen 7** (Android 13, FitPro 2) NordicTrack and ProForm machines. Every
+confirmed generation and model is tracked in
+[`treadmills/`](../treadmills/README.md).
+
+Reference Gen 6 machine (built and tested here):
 
 | | |
 |---|---|
@@ -46,16 +52,16 @@ STRIDE is confirmed on one machine:
 | GlassOS | 8.51.7.1070 |
 | System version | EKA2_20221110 |
 | Firmware | 84.121 |
-| Motor board | FitPro, device id `0x04` |
+| Motor board | FitPro, device id `0x04` (STRIDE also auto-probes `0x05` incline trainers and `0x02`) |
 | Ranges reported | incline -3 to +12 %, speed 1.6 to 20 km/h |
 
-- **Likely to work:** other Gen 6 NordicTrack and ProForm consoles on a FitPro board.
-- **New:** Gen 7, on the FitPro 2 board. One machine, walked on.
-- **Required:** an Android console you can reach with `adb`.
+- **Confirmed on FitPro 1 (Android 7 & 9):** NordicTrack C 1750, T 8.5 S, Elite
+  1000, Elite 900, Commercial X22i (`0x05`); ProForm City T7, 600i, PFTL79720.
+- **Confirmed on FitPro 2 (Gen 7, Android 13):** NordicTrack X22i (`ETNT39225-INT`).
+- **Required:** an Android console you can reach with `adb` (and JDK 17 if
+  building from source — newer JDKs like 25 will fail Gradle).
 
-One Gen 7 machine, a NordicTrack X22i, has been through Part 1 and is walked
-on under STRIDE. Every machine and generation known so far is in
-[treadmills/](../treadmills/README.md).
+Reference Gen 7 machine (walked on under STRIDE):
 
 | | |
 |---|---|

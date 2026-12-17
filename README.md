@@ -4,17 +4,19 @@
 
 **Please note**: This is a hobby project by one person and Claude Code, please don't get upset at that. Claude Code is enabling me to be able to do something I've dreamed of doing for a few years but didn't have the ability. Now I'm able to walk/run on my own physical hardware that I bought without it having someone else's subscription software on it. If you don't like that 90% of this was coded with AI tools like Claude Code - then this isn't the project for you. If you want to fork this, put your fingerprints all over it ... please do, I'd welcome that!
 
-> ### 🚧 Early days and factory reset has saved me more than once
+> ### 🚧 Hobby project — factory reset has saved me more than once
 >
-> It works, and I walk on it most days, but it works on *my* machine. Nobody
-> else has installed it yet and I've no idea how it behaves on other hardware.
+> STRIDE is in daily use on my own treadmill and has now been run by community
+> members on several NordicTrack and ProForm models across Android 7, 9 and 13.
+> Even so, hardware varies a lot between years and firmware builds.
 >
 > Nothing here is supported, so use it at your own risk. If it goes wrong a
 > factory reset puts the original software back, and I've done that plenty of
 > times while building this.
 >
-> Read the code, take the [protocol notes](protocol/FITPRO_PROTOCOL.md), and
-> tell me what board your treadmill has.
+> Read the code, check [treadmills/](treadmills/README.md) and the
+> [protocol notes](protocol/FITPRO_PROTOCOL.md), and tell us what board your
+> treadmill has.
 
 > ⚠️ **This drives a motorised treadmill.** Read [SAFETY.md](SAFETY.md) before
 > you install anything. Your physical safety key is still the stop that matters
@@ -39,8 +41,9 @@ ordinary entities. I built it with Claude Code alongside me, and there's a
 [full write-up of how the jailbreak works](https://theidea.works/blog/jailbreak-nordictrack-treadmill/)
 if you'd rather read the story than the steps.
 
-**[v0.8](https://github.com/keranm/strideApp/releases/latest)**, in daily use,
-and it now pairs with Zwift over Bluetooth FTMS.
+**[v0.9.0](https://github.com/keranm/strideApp/releases/latest)** — in daily use,
+pairs with Zwift over Bluetooth FTMS, and now runs on Android 7 consoles,
+incline trainers (`0x05`), and Gen 7 / FitPro 2 boards (Android 13).
 
 ![STRIDE on a NordicTrack console](docs/screenshots/oval-original.png)
 
@@ -55,6 +58,7 @@ and it now pairs with Zwift over Bluetooth FTMS.
 | **`console/`** | The Android app that replaces iFit on the treadmill's own screen. Talks to the motor board over USB, drives the incline, runs guided walks, and gives you five completely different interfaces to pick from. |
 | **`homeassistant/`** | Optional scripts for the coach, the reminders and a health dashboard. The treadmill shows up in Home Assistant without any of them. |
 | **`protocol/`** | The [FitPro serial protocol](protocol/FITPRO_PROTOCOL.md), decoded and written down, and its Gen 7 successor [FitPro 2](protocol/FITPRO2_PROTOCOL.md). If you're working on a different machine, start here. |
+| **`treadmills/`** | Confirmed hardware pages by generation and model — boards, quirks, ranges, and what has been tested. |
 
 There used to be an `ios/` folder. That's now its own thing,
 **[AH for HA](https://github.com/keranm/ah-for-ha)**, which pushes Apple Health
@@ -86,43 +90,38 @@ an opinionated health dashboard if you want a starting point.
 
 ## Will it work on my treadmill?
 
-Honestly, maybe. It's proven on one machine, mine:
+A good chance if it's a NordicTrack or ProForm with an Android console you can
+reach over `adb` and a FitPro 1 or FitPro 2 USB motor board.
 
-| | |
-|---|---|
-| Model | NordicTrack C 1750 |
-| Generation | Gen 6, the embedded "CLASSIC" console |
-| Motor board | FitPro, device id `0x04` |
-| Reported ranges | incline −3 to +12 %, speed 1.6 to 20 km/h |
+STRIDE was built on my **Gen 6 NordicTrack C 1750** (Android 9, FitPro `0x04`,
+−3 to +12 %, 1.6 to 20 km/h), and community members have now run and walked on
+it across **Android 7, 9 and 13** — including:
 
-Other Gen 6 NordicTrack and ProForm consoles on the same board are probably
-fine, because the protocol looks like a family rather than a single model, but
-nobody has tried.
+- **Gen 6 / Android 9 (FitPro 1):** NordicTrack C 1750, T 8.5 S, Elite 1000, Commercial X22i
+- **Android 7 consoles (FitPro 1, `minSdk 24`):** NordicTrack Elite 900, X22i (`0x05` incline trainer, −6 to +40 %), ProForm City T7, SMART Performance 600i, PFTL79720
+- **Gen 7 / Android 13 (FitPro 2):** NordicTrack X22i (`ETNT39225-INT`, −6 to +40 %, 1.5 to 20 km/h)
 
-A second machine, a **Gen 7** NordicTrack X22i incline trainer (Android 13,
-FitPro 2 board, incline −6 to +40 %, speed 1.5 to 20 km/h), is walked on with
-STRIDE driving its belt and deck.
+**[treadmills/](treadmills/README.md)** tracks every confirmed generation and
+model: board, protocol, quirks, and exactly what was tested. Add yours. You also
+need a console you can reach with `adb`, and that's the part that varies most by
+model and year.
 
-**[treadmills/](treadmills/README.md)** has a page per generation and per
-machine: board, protocol, quirks, and exactly what was tested. Add yours. You also need a console you can reach with `adb`, and that's
-the part that varies most by model and year.
+[`console/usbprobe`](console/usbprobe) asks your board what it is (both FitPro 1
+and FitPro 2) and changes nothing. It's an app you install on the console, so it
+needs ADB and the iFit software out of the way first, which makes it step 6
+below rather than something you can run today.
 
-[`console/usbprobe`](console/usbprobe) asks your board what it is and changes
-nothing. It's an app you install on the console, so it needs ADB and the iFit
-software out of the way first, which makes it step 6 below rather than
-something you can run today.
-
-**Please open an issue with whatever it tells you,** working or not. A list of
-known-good boards would be the most useful thing this project could have and it
-doesn't exist yet. I'm not buying more treadmills to build one.
+**Please open an issue or PR in `treadmills/` with whatever it tells you,**
+working or not. Every new machine report makes STRIDE more reliable for the next
+person.
 
 ---
 
 ## Installing
 
-**[docs/INSTALL.md](docs/INSTALL.md)** has the full step by step, but read the
-banner at the top of this page first. Nobody who didn't already know the
-answers has followed that guide yet, and it marks its own weak spots.
+**[docs/INSTALL.md](docs/INSTALL.md)** has the full step by step (covering both
+Gen 6 / Android 7–9 and Gen 7 / Android 13), but read the safety banner at the
+top of this page first.
 
 In outline:
 
@@ -210,9 +209,10 @@ it and build something else out of it without asking me. There's no CLA and you
 keep the copyright on whatever you write.
 
 The thing I'd most like back is **what board your treadmill has**, working or
-not. That list is one machine long today and it can only grow from other
-people's treadmills. There's an
-[issue template](https://github.com/keranm/strideApp/issues/new/choose) for it.
+not. Community reports have already taken the list from one machine to nine, and
+every new model helps. There's an
+[issue template](https://github.com/keranm/strideApp/issues/new/choose) and a
+[`treadmills/` template](treadmills/TEMPLATE.md) for it.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers getting set up, where things live,
 how to redesign an interface in a browser without touching a treadmill, and the
@@ -234,6 +234,20 @@ gets built from the spec.
 
 The install guide's [own credit](docs/INSTALL.md#credit) covers the community
 Gen 6 modding guide that steps 1.1 to 1.4 follow.
+
+Huge thanks as well to the community contributors whose hardware reports,
+protocol digging, safety catches, and PRs shaped v0.9.0 — especially
+@[foolishsailor](https://github.com/foolishsailor),
+@[AdamJWood](https://github.com/AdamJWood),
+@[jaydeebee](https://github.com/jaydeebee),
+@[alez0101](https://github.com/alez0101),
+@[briancnolan](https://github.com/briancnolan),
+@[alecplumb](https://github.com/alecplumb),
+@[mikelboi87](https://github.com/mikelboi87),
+@[SpencerBaker](https://github.com/SpencerBaker),
+@[jackxuhong](https://github.com/jackxuhong),
+@[ivanbusquets](https://github.com/ivanbusquets), and
+@[gregaiello](https://github.com/gregaiello).
 
 ---
 

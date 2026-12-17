@@ -83,9 +83,9 @@ jobs:
           fi
           echo "ok: no broker credentials in this build"
 
-      - name: Build
+      - name: Test & Build
         working-directory: console/stride
-        run: ./gradlew --no-daemon --console=plain assembleRelease
+        run: ./gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease
 
       # An unsigned APK is what the build produces when the signing config did
       # not take, and adb refuses to install it. Catch that here, where it is a
