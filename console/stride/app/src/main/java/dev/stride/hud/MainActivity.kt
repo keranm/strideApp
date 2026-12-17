@@ -445,6 +445,7 @@ class MainActivity : Activity() {
     private val ftms by lazy { Ftms(this) }
     private val voice by lazy { CoachVoice(this) }
     private val coach = Coach()
+    private val coachLog by lazy { CoachLog(this) }
 
     @Volatile private var running = false
     /** A usb-wait thread is alive. See [acquireBoard]. */
@@ -874,6 +875,7 @@ class MainActivity : Activity() {
             workout = WORKOUT
             clearPlan()
             resetSession()
+            prepareCoachForSession()
             session = Session.WARMUP
             activeSince = SystemClock.elapsedRealtime()
             phaseEndsAt = activeSince + cfg.warmupMs()
@@ -920,6 +922,7 @@ class MainActivity : Activity() {
 
             workout = WORKOUT
             resetSession()
+            prepareCoachForSession()
             session = Session.ACTIVE
             activeSince = SystemClock.elapsedRealtime()
             phaseEndsAt = 0L
@@ -991,6 +994,7 @@ class MainActivity : Activity() {
 
             workout = WORKOUT
             resetSession()
+            prepareCoachForSession()
             session = Session.ACTIVE
             activeSince = SystemClock.elapsedRealtime()
             phaseEndsAt = 0L
@@ -1159,6 +1163,7 @@ class MainActivity : Activity() {
             summaryLine = ""
             summaryUrl = ""
             summarySpoken = false
+            coachLog.discard()
             clearPlan()
             resetSession()
             // Leaving the summary ends any easing still in flight. The console
@@ -1602,11 +1607,15 @@ class MainActivity : Activity() {
 
             Settings.HR_SOURCE, Settings.HR_ADDR -> applyStrap()
 
+            Settings.COACH_ON, Settings.COACH_TALK, Settings.COACH_VOICE,
+            Settings.COACH_MILESTONES, Settings.UNITS -> applyCoachSettings()
+
             // A reset changes everything at once.
             "" -> {
                 Thread { applyMqttSettings() }.start()
                 applyBrightness()
                 applyStrap()
+                applyCoachSettings()
             }
         }
     }
@@ -1619,6 +1628,30 @@ class MainActivity : Activity() {
     private fun applyStrap() {
         if (cfg.hrSource() == "grips" || cfg.hrAddr().isBlank()) strap.disconnect()
         else strap.connect(cfg.hrAddr())
+    }
+
+    /** Push current settings into the local coach engine. */
+    private fun applyCoachSettings() {
+        coach.config = Coach.Config(
+            enabled = cfg.coachOn(),
+            talk = cfg.coachTalk(),
+            voice = cfg.coachVoice(),
+            milestones = cfg.coachMilestones(),
+            imperial = cfg.units() == "mi",
+        )
+    }
+
+    /** Seed the coach with this walker's recent history and open a fresh coach log. */
+    private fun prepareCoachForSession() {
+        applyCoachSettings()
+        val planTotal = planSteps.lastOrNull()?.endSec ?: 0.0
+        coach.baseline = Coach.Baseline.from(
+            walks = history.recent(walker, 50),
+            plan = planName,
+            planTotalSec = planTotal,
+            nowEpochMs = System.currentTimeMillis(),
+        )
+        coachLog.begin(walker, planName, coach.config.voice, coach.config.talk, cfg.units())
     }
 
     /**
@@ -2011,6 +2044,26 @@ class MainActivity : Activity() {
             plan = planName,
         ))
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
+        // If no 98% plan summary ran (free run or early finish), generate a local closing line now.
+        if (summaryLine.isEmpty()) {
+            lastSnap?.copy(
+                elapsed = accumulatedMs / 1000.0,
+                distance = sessionDistance,
+                avgSpeed = avgPace(),
+                avgPulse = avgPulseNow(),
+                maxPulse = maxPulse,
+                maxIncline = maxIncline,
+                session = Session.SUMMARY,
+                plan = planName,
+            )?.let { endSnap ->
+                val closed = coach.closingLine(endSnap)
+                if (closed.isNotEmpty()) {
+                    summaryLine = closed
+                    coachLog.record(endSnap, "summary", closed, "local")
+                }
+            }
+        }
+        coachLog.finish(sessionStartWall(), accumulatedMs / 1000.0, sessionDistance)
         if (stopping) return          // the wind-down parks the machine after it
         rampReason = ""
         targetKph = 0.0
@@ -2305,6 +2358,7 @@ class MainActivity : Activity() {
         refreshWalkerHrMax()
         applyBrightness()
         applyStrap()
+        applyCoachSettings()
 
         val ui = chosenUi()
         Log.i(TAG, "ui: $ui (available: ${available().joinToString(", ")})")
@@ -2506,31 +2560,42 @@ class MainActivity : Activity() {
     private fun onCoachLine(payload: String) {
         val obj = org.json.JSONObject(payload)
         val line = obj.optString("line").trim()
+        val kind = obj.optString("kind")
+        val url = obj.optString("url")
+        val ttsOnly = obj.optBoolean("tts_only", false)
+
+        // Direct-TTS mode: console already displayed its local line at 0 ms;
+        // Home Assistant just synthesised audio for it.
+        if (ttsOnly) {
+            if (url.isEmpty()) return
+            val took = coach.heard(line)
+            Log.i(TAG, "coach: voice ready in ${took} ms ($kind)")
+            if (kind == "summary") {
+                summaryUrl = url
+            } else {
+                voice.play(url)
+            }
+            return
+        }
+
         if (line.isEmpty()) return
         val safe = org.json.JSONObject()
             .put("line", line)
-            .put("kind", obj.optString("kind"))
+            .put("kind", kind)
             .toString()
-        // The round trip, every time. The fallback firing is the only symptom
-        // slow coaching has, and it looks identical whether Home Assistant took
-        // nine seconds or never answered at all. `grep "round trip"` over a
-        // walk's logcat says which, and how close to the wire the good ones are.
         val took = coach.heard(line)
         if (took >= 0) Log.i(TAG, "coach: round trip ${took} ms — \"$line\"")
         else Log.i(TAG, "coach: \"$line\" (nothing was waiting on it)")
-        if (obj.optString("kind") == "summary") {
-            // Held, both the words and the audio. This was asked for at 98% of
-            // the plan, so it arrives while there is still walking to do —
-            // showing or speaking it then would be the opposite of the point.
-            // `speakSummary` releases it once the summary is actually up.
+        lastSnap?.let { coachLog.record(it, kind.ifEmpty { "ha" }, line, "ha", url.isNotEmpty()) }
+        if (kind == "summary") {
             summaryLine = line
-            summaryUrl = obj.optString("url")
+            summaryUrl = url
             Log.i(TAG, "coach: closing line ready" +
                     if (summaryUrl.isEmpty()) " (no audio)" else "")
             return
         }
         showCoach(safe)
-        obj.optString("url").takeIf { it.isNotEmpty() }?.let { voice.play(it) }
+        url.takeIf { it.isNotEmpty() }?.let { voice.play(it) }
     }
 
     /**
@@ -2563,63 +2628,32 @@ class MainActivity : Activity() {
     }
 
     /**
-     * One frame through the coach: emit a moment if there is one, and fall back
-     * to the canned line if Home Assistant does not answer in time.
+     * One frame through the local-first coach.
      *
-     * The workout never waits on any of this — a moment that cannot be sent is
-     * simply lost, which is the correct outcome for a thing that was only ever
-     * going to be a sentence.
+     * Every moment shows its console-generated line immediately (0 ms latency,
+     * zero network dependency) and logs it to `coach_log.json`. If Home
+     * Assistant voice/remote coaching is enabled and connected, the event —
+     * including the console's own line — is also published on MQTT so HA can
+     * speak it aloud via TTS (or optionally rewrite it).
      */
     private fun coachTick(snap: Snapshot) {
         coach.observe(snap)?.let { moment ->
-            Log.i(TAG, "coach moment: ${moment.kind} — ${moment.detail}")
-            // The live-coach prompt in Home Assistant carries one person's
-            // weight, blood pressure and target. Sending somebody else's walk
-            // to it would put those numbers in front of whoever is on the belt,
-            // so this has always been gated — but it was gated on the walker
-            // being *named Sam*, which meant a second person in the same
-            // house silently got a different product and no way to change it.
-            //
-            // It is now a property of the person, set in Settings, and an
-            // unknown walker gets nothing rather than falling through to "not
-            // Sam". Everyone else still gets the local canned lines, which
-            // are generic and name nobody.
-            //
-            // Whether the question actually left the building decides how long
-            // it is worth waiting for an answer. If it did not — no broker, or
-            // a walker with no coaching set up — there is nothing in flight and
-            // the eight-second wait is eight seconds of silence for nothing.
-            // Take the local line now.
-            val asked = if (cfg.coachedFor(walker)) {
-                mqtt.publishEvent(coach.payload(moment, snap))
-                mqtt.connected
+            Log.i(TAG, "coach [${moment.kind}]: \"${moment.line}\" (${moment.detail})")
+            coachLog.record(snap, moment.kind, moment.line, "local")
+            if (moment.kind == "summary") {
+                summaryLine = moment.line
             } else {
-                Log.i(TAG, "coach: $walker is not set up for coaching, keeping it local")
-                false
+                showCoach(
+                    org.json.JSONObject()
+                        .put("line", moment.line)
+                        .put("kind", moment.kind)
+                        .toString()
+                )
             }
-            if (!asked) coach.giveUp()?.let { showLocalCoach(it, "nobody to ask") }
+            if (cfg.coachRemote() && cfg.coachedFor(walker) && mqtt.connected) {
+                mqtt.publishEvent(coach.payload(moment, snap))
+            }
         }
-        coach.timedOut()?.let {
-            showLocalCoach(it, "no answer from HA in ${Coach.FALLBACK_MS / 1000}s")
-        }
-    }
-
-    /**
-     * A line the console wrote itself.
-     *
-     * The closing line is held rather than shown, exactly as it is when Home
-     * Assistant answers — it is asked for at 98% of the plan, so a walk with no
-     * coaching used to put "That is another one done" over the belt with a
-     * minute still to walk, and then show a blank summary.
-     */
-    private fun showLocalCoach(local: Coach.Local, why: String) {
-        Log.i(TAG, "coach: $why, using \"${local.text}\"")
-        if (local.kind == "summary") {
-            summaryLine = local.text
-            return
-        }
-        showCoach(org.json.JSONObject()
-            .put("line", local.text).put("kind", "local").toString())
     }
 
     private fun pollLoop() {
@@ -3218,6 +3252,11 @@ class MainActivity : Activity() {
             // one again, because the ground comes round rather than running out.
             nextLabel = nextStep(stepIndex)?.label ?: "",
             nextIncline = nextStep(stepIndex)?.incline ?: 0.0,
+            nextDuration = nextStep(stepIndex)?.seconds ?: 0.0,
+            remainingSteepClimbs = if (stepIndex >= 0 && stepIndex + 1 < planSteps.size) {
+                planSteps.subList(stepIndex + 1, planSteps.size)
+                    .count { it.incline >= Coach.STEEP_GRADE }
+            } else 0,
             planTotalSec = planSteps.lastOrNull()?.endSec ?: 0.0,
             // A route's steps are in metres, so its ascent is real and
             // measurable. A template's are in seconds and its climb depends on

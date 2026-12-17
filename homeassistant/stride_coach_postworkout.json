@@ -26,11 +26,11 @@
   "km": "{{ (dist_m / 1000) | round(2) }}",
   "mins": "{{ (secs / 60) | round(0) | int }}",
   "pace": "{{ (dist_m / secs * 3.6) | round(1) if secs > 0 else 0 }}",
-  "headline": "{{ km }} km {{ kind }} in {{ mins }} min",
-  "body": "{{ kcal | round(0) | int }} kcal at {{ pace }} km/h average.{{ hr_bit }} That's {{ week_km | round(1) }} km across {{ week_n }} session(s) this week.",
   "avg_hr": "{{ states('sensor.treadmill_pulse_average') | int(0) }}",
   "max_hr": "{{ states('sensor.treadmill_pulse_max') | int(0) }}",
-  "hr_bit": "{% if avg_hr | int > 0 %} Heart rate averaged {{ avg_hr }} bpm, peaking at {{ max_hr }}.{% endif %}"
+  "hr_bit": "{% if avg_hr | int > 0 %} Heart rate averaged {{ avg_hr }} bpm, peaking at {{ max_hr }}.{% endif %}",
+  "headline": "{{ km }} km {{ kind }} in {{ mins }} min",
+  "body": "{{ kcal | round(0) | int }} kcal at {{ pace }} km/h average.{{ hr_bit }} That's {{ week_km | round(1) }} km across {{ week_n }} session(s) this week."
  },
  "actions": [
   {

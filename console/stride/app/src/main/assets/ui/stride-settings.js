@@ -921,10 +921,10 @@
         ['Supportive Friend', 'Supportive'], ['Drill Sergeant', 'Drill sergeant'],
         ['Data Nerd', 'Data nerd'], ['Zen Master', 'Zen']
       ], S.coach_voice || 'Supportive Friend')));
-    g.appendChild(row('Written by Home Assistant',
-      'Off keeps every line on the console — the built-in ones, which are shorter and never late.',
+    g.appendChild(row('Home Assistant voice',
+      'On lets Home Assistant speak the coach\'s lines aloud (or rewrite them). Off keeps coaching 100% on the console.',
       toggle('coach_remote', S.coach_remote !== false)));
-    g.appendChild(row('Announce milestones', 'First mark at 500 m, then every kilometre.',
+    g.appendChild(row('Announce milestones', 'Marks every kilometre (or mile) with split pacing.',
       toggle('coach_milestones', S.coach_milestones !== false)));
     sc.appendChild(g);
   }

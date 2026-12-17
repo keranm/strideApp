@@ -1,0 +1,429 @@
+package dev.stride.hud
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Unit tests and realistic full-workout simulations for the local-first [Coach].
+ *
+ * Uses an injected virtual clock so a 45-minute run executes in milliseconds
+ * and every coaching line can be inspected and verified deterministically.
+ */
+class CoachTest {
+
+    private data class Spoken(val elapsedSec: Int, val kind: String, val line: String)
+
+    /** Simulate a template plan at 1 Hz (or 2 Hz) and return every spoken line. */
+    private fun simulatePlan(
+        templateId: String,
+        minutes: Int,
+        config: Coach.Config = Coach.Config(),
+        baseline: Coach.Baseline = Coach.Baseline(),
+        hrMax: Int = 170,
+        speedFn: (elapsedSec: Double, step: Plan.Step, stepIdx: Int, totalSteps: Int) -> Double,
+        pulseFn: (elapsedSec: Double, step: Plan.Step, speed: Double) -> Int,
+    ): Pair<List<Spoken>, String> {
+        var nowMs = 10_000L
+        val coach = Coach { nowMs }
+        coach.config = config
+        coach.baseline = baseline
+
+        val tpl = Plan.byId(templateId)!!
+        val steps = Plan.resolve(tpl, minutes, -3.0, 12.0)
+        val totalSec = steps.last().endSec
+        val peakIncline = steps.maxOf { it.incline }
+
+        val out = ArrayList<Spoken>()
+        var distance = 0.0
+        var calories = 0.0
+        var maxSpeed = 0.0
+        var maxIncline = 0.0
+        var pulseSum = 0L
+        var pulseSamples = 0
+        var maxPulse = 0
+        var lastSummary = ""
+
+        // Start from WELCOME so reset() runs just like on the console.
+        coach.observe(baseSnap(session = Session.WELCOME))
+
+        val totalSteps = minutes * 60
+        for (sec in 0..totalSteps) {
+            nowMs += 1_000L
+            val elapsed = sec.toDouble()
+            val idx = steps.indexOfLast { elapsed >= it.startSec }.coerceIn(0, steps.lastIndex)
+            val step = steps[idx]
+            val next = steps.getOrNull(idx + 1)
+            val remainingSteep = if (idx + 1 < steps.size) {
+                steps.subList(idx + 1, steps.size).count { it.incline >= Coach.STEEP_GRADE }
+            } else 0
+
+            val speed = speedFn(elapsed, step, idx, steps.size)
+            val incline = step.incline
+            val pulse = pulseFn(elapsed, step, speed)
+
+            if (sec > 0) {
+                distance += speed / 3.6
+                calories += (speed * 0.16 + incline.coerceAtLeast(0.0) * 0.03)
+            }
+            if (speed > maxSpeed) maxSpeed = speed
+            if (incline > maxIncline) maxIncline = incline
+            if (pulse > 0) {
+                pulseSum += pulse
+                pulseSamples++
+                if (pulse > maxPulse) maxPulse = pulse
+            }
+
+            val avgSpeed = if (elapsed > 0) distance / elapsed * 3.6 else speed
+            val avgPulse = if (pulseSamples > 0) (pulseSum / pulseSamples).toInt() else 0
+
+            val snap = baseSnap(
+                session = Session.ACTIVE,
+                speed = speed,
+                incline = incline,
+                targetSpeed = speed,
+                targetIncline = incline,
+                distance = distance,
+                elapsed = elapsed,
+                calories = calories,
+                pulse = pulse,
+                avgSpeed = avgSpeed,
+                maxSpeed = maxSpeed,
+                maxIncline = maxIncline,
+                avgPulse = avgPulse,
+                maxPulse = maxPulse,
+                hrMax = hrMax,
+                who = "Keran",
+                plan = tpl.name,
+                segment = idx + 1,
+                segments = steps.size,
+                segmentLabel = step.label,
+                segmentLeft = (step.endSec - elapsed).coerceAtLeast(0.0),
+                nextLabel = next?.label ?: "",
+                nextIncline = next?.incline ?: 0.0,
+                nextDuration = next?.seconds ?: 0.0,
+                remainingSteepClimbs = remainingSteep,
+                planTotalSec = totalSec,
+                planPeakIncline = peakIncline,
+                planElapsed = elapsed,
+                suggestPace = 8.0 + step.paceDelta,
+            )
+
+            coach.observe(snap)?.let { m ->
+                out.add(Spoken(sec, m.kind, m.line))
+                if (m.kind == "summary") lastSummary = m.line
+            }
+        }
+        return Pair(out, lastSummary)
+    }
+
+    private fun baseSnap(
+        session: Int = Session.ACTIVE,
+        speed: Double = 0.0,
+        incline: Double = 0.0,
+        targetSpeed: Double = speed,
+        targetIncline: Double = incline,
+        distance: Double = 0.0,
+        elapsed: Double = 0.0,
+        calories: Double = 0.0,
+        pulse: Int = 0,
+        avgSpeed: Double = speed,
+        maxSpeed: Double = speed,
+        maxIncline: Double = incline,
+        avgPulse: Int = pulse,
+        maxPulse: Int = pulse,
+        hrMax: Int = 170,
+        who: String = "Keran",
+        plan: String = "",
+        segment: Int = 0,
+        segments: Int = 0,
+        segmentLabel: String = "",
+        segmentLeft: Double = 0.0,
+        nextLabel: String = "",
+        nextIncline: Double = 0.0,
+        nextDuration: Double = 0.0,
+        remainingSteepClimbs: Int = 0,
+        planTotalSec: Double = 0.0,
+        planPeakIncline: Double = 0.0,
+        planElapsed: Double = elapsed,
+        suggestPace: Double = 0.0,
+        ramping: String = "",
+    ) = Snapshot(
+        speed = speed,
+        incline = incline,
+        targetSpeed = targetSpeed,
+        targetIncline = targetIncline,
+        distance = distance,
+        elapsed = elapsed,
+        calories = calories,
+        pulse = pulse,
+        fan = 0,
+        session = session,
+        workout = "workout",
+        dmk = false,
+        ramping = ramping,
+        phaseLeft = 0.0,
+        boardMode = 2,
+        avgSpeed = avgSpeed,
+        maxSpeed = maxSpeed,
+        avgIncline = incline,
+        maxIncline = maxIncline,
+        avgPulse = avgPulse,
+        maxPulse = maxPulse,
+        hrMax = hrMax,
+        who = who,
+        plan = plan,
+        segment = segment,
+        segments = segments,
+        segmentLabel = segmentLabel,
+        segmentLeft = segmentLeft,
+        nextLabel = nextLabel,
+        nextIncline = nextIncline,
+        nextDuration = nextDuration,
+        remainingSteepClimbs = remainingSteepClimbs,
+        planTotalSec = planTotalSec,
+        planPeakIncline = planPeakIncline,
+        planElapsed = planElapsed,
+        suggestPace = suggestPace,
+    )
+
+    private fun printTranscript(title: String, lines: List<Spoken>) {
+        println("\n========== $title (${lines.size} lines) ==========")
+        for (s in lines) {
+            val m = s.elapsedSec / 60
+            val sec = s.elapsedSec % 60
+            println("  [%02d:%02d] %-14s | %s".format(m, sec, s.kind, s.line))
+        }
+    }
+
+    @Test
+    fun steady45MinSimulation_matchesRealRunAndEliminatesNoise() {
+        // Prior 45-min Steady from history.json (5729 m, 7.6 avg, 145 avg HR)
+        val prevWalk = History.Walk(
+            who = "Keran", startedAt = 1_797_476_296_996L,
+            elapsed = 2700.0, distance = 5729.0, calories = 582.0, climbM = 120.0,
+            avgSpeed = 7.6, maxSpeed = 8.0, maxIncline = 5.0,
+            avgPulse = 145, maxPulse = 167, plan = "Steady",
+        )
+        val baseline = Coach.Baseline.from(
+            walks = listOf(prevWalk), plan = "Steady",
+            planTotalSec = 2700.0, nowEpochMs = 1_797_562_696_996L,
+        )
+
+        val (lines, summary) = simulatePlan(
+            templateId = "steady",
+            minutes = 45,
+            config = Coach.Config(talk = Coach.TALK_NORMAL, voice = Coach.VOICE_SUPPORTIVE),
+            baseline = baseline,
+            hrMax = 170,
+            speedFn = { elapsed, step, _, _ ->
+                when {
+                    elapsed < 60 -> 6.5
+                    step.label == "Cool down" -> 6.0
+                    elapsed > 1800 -> 8.2 // strong negative-split finish!
+                    else -> 8.0
+                }
+            },
+            pulseFn = { elapsed, step, _ ->
+                when {
+                    elapsed < 120 -> 115 + (elapsed / 6).toInt()
+                    step.incline >= 5.0 -> 163
+                    step.label == "Back to steady" && elapsed - step.startSec < 40 -> 158
+                    step.label == "Back to steady" -> 148
+                    step.label == "Cool down" -> 134
+                    else -> 142 + (step.incline * 2.5).toInt()
+                }
+            },
+        )
+
+        printTranscript("45-MIN STEADY (Supportive, Normal)", lines)
+
+        val kinds = lines.map { it.kind }
+        assertTrue("Expected opening briefing", "opening" in kinds)
+        assertTrue("Expected terrain lookaheads", "segment" in kinds)
+        assertTrue("Expected halfway callout", "halfway" in kinds)
+        assertTrue("Expected hill_conquered after 5% climb", "hill_conquered" in kinds)
+        assertTrue("Expected hr_recovery after 5% climb", "hr_recovery" in kinds)
+        assertTrue("Expected summary line", summary.isNotEmpty())
+
+        // Regression assertions against v1's worst annoyances:
+        assertFalse("Must never emit 'steady' spam", "steady" in kinds)
+        assertFalse("Must never emit empty 'checkin' filler", "checkin" in kinds)
+        assertFalse("Must never nag pace_drop during Cool down", "pace_drop" in kinds)
+        assertFalse("Must not nag runner zone_high at 158-163 on a hill", "zone_high" in kinds)
+
+        // Segment lookaheads must include duration ("min" or "s")
+        val segLines = lines.filter { it.kind == "segment" }
+        assertTrue("Lookaheads should mention duration", segLines.all { it.line.contains("min") || it.line.contains(" s") })
+        // Reasonable total volume for a 45-min guided run (not silent, not chatty spam)
+        assertTrue("Expected 9..17 crisp lines in 45 min, got ${lines.size}", lines.size in 9..17)
+    }
+
+    @Test
+    fun rollingHills30MinSimulation_handlesSteepWallAndDownhills() {
+        val (lines, summary) = simulatePlan(
+            templateId = "rolling",
+            minutes = 30,
+            config = Coach.Config(talk = Coach.TALK_NORMAL, voice = Coach.VOICE_DATA),
+            hrMax = 170,
+            speedFn = { elapsed, step, _, _ ->
+                when {
+                    elapsed < 45 -> 6.5
+                    step.label == "Cool down" -> 5.8
+                    step.incline >= 9.0 -> 7.8
+                    step.incline < 0.0 -> 9.2
+                    else -> 8.2
+                }
+            },
+            pulseFn = { elapsed, step, _ ->
+                when {
+                    elapsed < 90 -> 120
+                    step.incline >= 9.0 -> 172
+                    step.incline >= 6.0 -> 162
+                    step.incline < 0.0 -> 144
+                    step.label == "Cool down" -> 132
+                    else -> 148
+                }
+            },
+        )
+
+        printTranscript("30-MIN ROLLING HILLS (Data Nerd, Normal)", lines)
+
+        val kinds = lines.map { it.kind }
+        assertTrue("Expected opening", "opening" in kinds)
+        assertTrue("Expected steep wall lookahead", lines.any { it.kind == "segment" && it.line.contains("9.5%") })
+        assertTrue("Expected hill_conquered", "hill_conquered" in kinds)
+        assertTrue("Expected summary", summary.isNotEmpty())
+        assertFalse("Must never nag pace_drop during Cool down or climbs", "pace_drop" in kinds)
+    }
+
+    @Test
+    fun cardiacDrift_firesWhenHrCreepsUpAtConstantSpeedAndGrade() {
+        var nowMs = 10_000L
+        val coach = Coach { nowMs }
+        coach.config = Coach.Config(talk = Coach.TALK_NORMAL, milestones = false)
+        coach.observe(baseSnap(session = Session.WELCOME))
+
+        var driftLine = ""
+        var driftCount = 0
+        var dist = 0.0
+        for (sec in 0..1600) {
+            nowMs += 1_000L
+            dist += 8.0 / 3.6
+            // Constant 8.0 km/h at 1.0% grade, HR drifts from 136 bpm to 153 bpm over 20 min
+            val hr = (136 + (sec / 70.0).toInt()).coerceAtMost(155)
+            val snap = baseSnap(
+                session = Session.ACTIVE,
+                speed = 8.0,
+                incline = 1.0,
+                distance = dist,
+                elapsed = sec.toDouble(),
+                pulse = hr,
+                avgSpeed = 8.0,
+                avgPulse = (136 + hr) / 2,
+                hrMax = 175,
+            )
+            coach.observe(snap)?.let { m ->
+                if (m.kind == "cardiac_drift") {
+                    driftCount++
+                    driftLine = m.line
+                }
+            }
+        }
+        println("\n[Cardiac Drift Test] fired=$driftCount -> \"$driftLine\"")
+        assertEquals("Cardiac drift should fire once, not spam", 1, driftCount)
+        assertTrue("Drift line should mention bpm", driftLine.contains("bpm"))
+    }
+
+    @Test
+    fun settings_enabledSparingMilestonesImperialAndVoicesWork() {
+        // 1. Disabled coach stays completely silent.
+        val (silent, silentSum) = simulatePlan(
+            templateId = "steady", minutes = 30,
+            config = Coach.Config(enabled = false),
+            speedFn = { _, _, _, _ -> 7.5 },
+            pulseFn = { _, _, _ -> 140 },
+        )
+        assertTrue("Disabled coach must emit nothing", silent.isEmpty())
+        assertEquals("", silentSum)
+
+        // 2. Sparing mode speaks much less than normal and skips physiological advisories.
+        val (sparing, _) = simulatePlan(
+            templateId = "steady", minutes = 45,
+            config = Coach.Config(talk = Coach.TALK_SPARING),
+            speedFn = { _, step, _, _ -> if (step.label == "Cool down") 6.0 else 8.0 },
+            pulseFn = { _, step, _ -> if (step.incline >= 5.0) 162 else 144 },
+        )
+        printTranscript("45-MIN STEADY (Supportive, SPARING)", sparing)
+        assertTrue("Sparing should stay concise (<= 11 lines), got ${sparing.size}", sparing.size <= 11)
+        assertFalse("Sparing should skip hr_recovery", sparing.any { it.kind == "hr_recovery" })
+
+        // 3. Imperial mode formats in mph and mi.
+        val (imperial, impSum) = simulatePlan(
+            templateId = "steady", minutes = 30,
+            config = Coach.Config(imperial = true, voice = Coach.VOICE_DRILL),
+            speedFn = { _, step, _, _ -> if (step.label == "Cool down") 5.5 else 8.0 },
+            pulseFn = { _, _, _ -> 142 },
+        )
+        printTranscript("30-MIN STEADY (Drill Sergeant, IMPERIAL)", imperial)
+        assertTrue("Imperial summary should use mi", impSum.contains("mi"))
+        assertFalse("Imperial lines should not leak km/h", imperial.any { it.line.contains("km/h") })
+
+        // 4. Milestones toggle off suppresses milestone events.
+        val (noMiles, _) = simulatePlan(
+            templateId = "steady", minutes = 30,
+            config = Coach.Config(milestones = false),
+            speedFn = { _, _, _, _ -> 8.0 },
+            pulseFn = { _, _, _ -> 142 },
+        )
+        assertFalse("Milestones=false must emit no milestone moments", noMiles.any { it.kind == "milestone" })
+    }
+
+    @Test
+    fun walkingZoneGuidance_nudgesEasyWalkerAndProtectsFlatOverexertion() {
+        var nowMs = 10_000L
+        val coach = Coach { nowMs }
+        coach.config = Coach.Config(talk = Coach.TALK_NORMAL, milestones = false)
+        coach.observe(baseSnap(session = Session.WELCOME))
+
+        val kinds = ArrayList<String>()
+        var dist = 0.0
+        for (sec in 0..900) {
+            nowMs += 1_000L
+            // Easy walk at 4.5 km/h with very low HR (90 bpm vs 170 max = 53% < 58%)
+            val speed = 4.5
+            dist += speed / 3.6
+            val hr = if (sec < 500) 90 else 150 // then spikes to 88% on flat ground
+            val snap = baseSnap(
+                session = Session.ACTIVE,
+                speed = speed,
+                incline = 0.0,
+                distance = dist,
+                elapsed = sec.toDouble(),
+                pulse = hr,
+                avgSpeed = speed,
+                avgPulse = hr,
+                hrMax = 170,
+            )
+            coach.observe(snap)?.let { m ->
+                kinds.add(m.kind)
+                println("  [Walk Zone %02d:%02d] %-10s | %s".format(sec / 60, sec % 60, m.kind, m.line))
+            }
+        }
+        assertTrue("Easy walker at 53% max HR should get zone_low", "zone_low" in kinds)
+        assertTrue("Walker at 88% max HR on flat ground should get zone_high", "zone_high" in kinds)
+    }
+
+    @Test
+    fun freeRunClosingLine_handlesShortAndFullSessions() {
+        val coach = Coach { 10_000L }
+        val shortSnap = baseSnap(elapsed = 120.0, distance = 250.0, avgSpeed = 7.5)
+        assertEquals("Too-short run gets no closing line", "", coach.closingLine(shortSnap))
+
+        val fullSnap = baseSnap(elapsed = 1500.0, distance = 3300.0, avgSpeed = 7.9, avgPulse = 148)
+        val line = coach.closingLine(fullSnap)
+        assertTrue("25-min free run should get a closing line", line.contains("3.30 km"))
+        assertTrue("Closing line should mention avg HR", line.contains("148 bpm"))
+    }
+}

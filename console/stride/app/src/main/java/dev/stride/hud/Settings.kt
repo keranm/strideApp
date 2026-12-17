@@ -349,6 +349,7 @@ class Settings(context: Context) {
     // --- coach ----------------------------------------------------------------
 
     fun coachOn(): Boolean = prefs.getBoolean(COACH_ON, true)
+    fun coachTalk(): String = prefs.getString(COACH_TALK, "normal") ?: "normal"
     fun coachRemote(): Boolean = prefs.getBoolean(COACH_REMOTE, true)
     fun coachMilestones(): Boolean = prefs.getBoolean(COACH_MILESTONES, true)
     fun coachVoice(): String = prefs.getString(COACH_VOICE, "Supportive Friend")
