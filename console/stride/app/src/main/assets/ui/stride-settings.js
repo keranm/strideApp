@@ -283,6 +283,35 @@
     return s;
   }
 
+  /* A speed that is stored in km/h whatever the screen says. In miles the
+     stepper counts in whole half-mph (1.0, 1.5, 2.0 ...) and converts on the
+     way out. The range is the km/h one, narrowed to the half-mph values inside
+     it, so a 1–6 km/h range is 1.0–3.5 mph. A value stored off that grid shows
+     as it is until the first tap, which lands on the next step in that
+     direction. */
+  function speedStepper(key, kph, minKph, maxKph) {
+    if (!STRIDE.mi()) return stepper(key, kph, minKph, maxKph, 0.5, 'km/h', 1);
+    var K = 1.609344, STEP = 0.5, EPS = 1e-9;
+    var lo = Math.ceil(minKph / K / STEP - EPS) * STEP;
+    var hi = Math.floor(maxKph / K / STEP + EPS) * STEP;
+    var mph = kph / K;
+    var s = el('div', 'sx-step');
+    var v = el('div', 'sx-v');
+    var draw = function () { v.innerHTML = mph.toFixed(1) + '<small>mph</small>'; };
+    var bump = function (d) {
+      var next = d > 0 ? (Math.floor(mph / STEP + EPS) + 1) * STEP
+                       : (Math.ceil(mph / STEP - EPS) - 1) * STEP;
+      mph = Math.min(hi, Math.max(lo, next));
+      draw();
+      save(key, Math.round(mph * K * 100) / 100);
+    };
+    s.appendChild(press(el('button', '', '&minus;'), function () { bump(-1); }));
+    s.appendChild(v);
+    s.appendChild(press(el('button', '', '+'), function () { bump(1); }));
+    draw();
+    return s;
+  }
+
   /* Somebody's age, which saves through setPersonAge rather than the global
      store the ordinary stepper writes to — it belongs to a person, not to the
      console.
@@ -542,8 +571,8 @@
         // knows? Somebody with no link is not broken — they simply only exist
         // here, and saying so is better than leaving it to be guessed.
         bits.push(p.ha_person ? 'linked' : 'console only');
-        c.innerHTML = '<div class="sx-av">' + p.name.charAt(0).toUpperCase() + '</div>' +
-                      '<div class="sx-pn">' + p.name + '</div>' +
+        c.innerHTML = '<div class="sx-av">' + global.STRIDE.esc(p.name.charAt(0).toUpperCase()) + '</div>' +
+                      '<div class="sx-pn">' + global.STRIDE.esc(p.name) + '</div>' +
                       '<div class="sx-pd">' + bits.join(' · ') + '</div>';
         press(c, function () { editPerson(p); });
         list.appendChild(c);
@@ -603,7 +632,7 @@
        are only three things to change and one of them is "remove". */
     function editPerson(p) {
       detail.innerHTML = '';
-      detail.appendChild(el('div', 'sx-gh', p.name));
+      detail.appendChild(el('div', 'sx-gh', global.STRIDE.esc(p.name)));
       detail.appendChild(row('Home Assistant',
         p.ha_person
           ? 'Linked, so walks recorded here line up with the person Home '
@@ -633,12 +662,12 @@
           try { S = JSON.parse(bridge().setPersonFlag(p.name, 'publish', on)); } catch (e) {}
           p.publish = on; drawPeople();
         })));
-      detail.appendChild(row('Start as ' + p.name,
+      detail.appendChild(row('Start as ' + global.STRIDE.esc(p.name),
         'Assume this person when the belt starts without anyone tapping a name.',
         press(el('button', 'sx-pill', 'MAKE DEFAULT'), function () {
           save('default_walker', p.name); drawPeople(); drawDefault();
         })));
-      detail.appendChild(row('Remove ' + p.name,
+      detail.appendChild(row('Remove ' + global.STRIDE.esc(p.name),
         'Their recorded walks are not deleted.',
         press(el('button', 'sx-pill sx-warn', 'REMOVE'), function () {
           try { S = JSON.parse(bridge().removePerson(p.name)); } catch (e) {}
@@ -664,9 +693,9 @@
       fromHa.style.display = list.length ? '' : 'none';
       list.forEach(function (h) {
         var c = el('button', 'sx-person');
-        c.innerHTML = '<div class="sx-av">' + h.first.charAt(0).toUpperCase() + '</div>' +
-                      '<div class="sx-pn">' + h.first + '</div>' +
-                      '<div class="sx-pd">' + h.name + '</div>';
+        c.innerHTML = '<div class="sx-av">' + global.STRIDE.esc(h.first.charAt(0).toUpperCase()) + '</div>' +
+                      '<div class="sx-pn">' + global.STRIDE.esc(h.first) + '</div>' +
+                      '<div class="sx-pd">' + global.STRIDE.esc(h.name) + '</div>';
         press(c, function () {
           try { S = JSON.parse(bridge().addHaPerson(h.entity_id, h.first)); } catch (e) {}
           drawPeople(); drawDefault(); drawHa();
@@ -687,7 +716,7 @@
     function drawDefault() {
       defRow.innerHTML = '';
       var opts = [['', 'Ask every time']];
-      (S.people || []).forEach(function (p) { opts.push([p.name, p.name]); });
+      (S.people || []).forEach(function (p) { opts.push([p.name, global.STRIDE.esc(p.name)]); });
       defRow.appendChild(row('Start as', 'Who the welcome screen assumes.',
         segment('default_walker', opts, S.default_walker || '', function () { drawPeople(); })));
     }
@@ -848,7 +877,7 @@
     g2.appendChild(row('Cool-down', '',
       stepper('cooldown_min', S.cooldown_min || 0, 0, 10, 1, 'min')));
     g2.appendChild(row('Warm-up speed', 'Also the speed a cool-down eases back to.',
-      stepper('warmup_kph', S.warmup_kph || 2, 1, 6, 0.5, 'km/h', 1)));
+      speedStepper('warmup_kph', S.warmup_kph || 2, 1, 6)));
     sc.appendChild(g2);
 
     var g3 = group('Guided walks');
@@ -869,8 +898,8 @@
       el('div', 'sx-ro', '<b>' + lim.minGrade.toFixed(1) + '</b> to <b>+' +
         lim.maxGrade.toFixed(1) + '</b> %')));
     g4.appendChild(row('Speed range', '',
-      el('div', 'sx-ro', '<b>' + lim.minKph.toFixed(1) + '</b> to <b>' +
-        lim.maxKph.toFixed(1) + '</b> km/h')));
+      el('div', 'sx-ro', '<b>' + STRIDE.spd(lim.minKph) + '</b> to <b>' +
+        STRIDE.spd(lim.maxKph) + '</b> ' + STRIDE.spdUnit())));
     sc.appendChild(g4);
   }
 
@@ -1014,10 +1043,10 @@
 
     var g = group(routes.length + (routes.length === 1 ? ' route' : ' routes'));
     routes.forEach(function (r) {
-      var km = ((r.distance_m || 0) / 1000).toFixed(2);
+      var km = STRIDE.kmText((r.distance_m || 0) / 1000);
       var climb = Math.round(r.climb_m || 0);
       var changes = (r.segments || []).length;
-      var desc = km + ' km · ' + climb + ' m of climb · ' + changes +
+      var desc = km + ' · ' + climb + ' m of climb · ' + changes +
                  ' incline changes';
       if (r.difficulty && r.difficulty !== 1) {
         desc += ' · at ' + Math.round(r.difficulty * 100) + '%';

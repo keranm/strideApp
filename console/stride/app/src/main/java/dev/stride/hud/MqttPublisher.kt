@@ -159,6 +159,13 @@ class MqttPublisher(
     @Volatile var connected = false
         private set
 
+    /**
+     * Board model string reported by hardware (e.g. FitPro 2 product info), or
+     * blank when unknown. Omitted from discovery when blank rather than
+     * claiming every treadmill is a C1750.
+     */
+    @Volatile var deviceModel: String = ""
+
     /** topic -> what to do with a payload that arrives on it. */
     private val handlers = LinkedHashMap<String, (String) -> Unit>()
 
@@ -260,10 +267,11 @@ class MqttPublisher(
 
     /** One retained discovery config per sensor, all under a single HA device. */
     private fun publishDiscovery() {
-        val device = """
-            "device":{"identifiers":["$DEVICE_ID"],"name":"Treadmill",
-            "manufacturer":"NordicTrack","model":"C1750","sw_version":"STRIDE"}
-        """.trimIndent().replace("\n", "")
+        val modelField = deviceModel.trim()
+            .replace("\\", "\\\\").replace("\"", "\\\"")
+            .let { if (it.isNotEmpty()) ",\"model\":\"$it\"" else "" }
+        val device = "\"device\":{\"identifiers\":[\"$DEVICE_ID\"],\"name\":\"Treadmill\"," +
+            "\"manufacturer\":\"STRIDE\"$modelField,\"sw_version\":\"STRIDE\"}"
 
         for (s in SENSORS) {
             val parts = ArrayList<String>()

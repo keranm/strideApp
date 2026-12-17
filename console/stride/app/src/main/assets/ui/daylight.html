@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=1280,height=800,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>/* Fit the fixed 1280x800 canvas to smaller panels, e.g. a 1024x600 console. Never scales up. */
+(function(){function fit(){var w=innerWidth,h=innerHeight;if(!w||!h)return;var z=Math.min(w/1280,h/800,1),r=document.documentElement;r.style.zoom=z;r.style.transform="translateX("+Math.max(0,(w/z-1280)/2)+"px)";}fit();addEventListener("resize",fit);})();</script>
 <title>STRIDE · Daylight</title>
 <style>
 /* ---------------------------------------------------------------------------
@@ -375,7 +377,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <div class="bar"></div>
 
   <div class="figs">
-    <div class="cap">SPEED KM/H</div>
+    <div class="cap">SPEED <span data-u="speedU">KM/H</span></div>
     <div class="speed" id="speed">0.0</div>
     <div class="sug off" id="suggest">&mdash;</div>
     <div class="hr"></div>
@@ -426,7 +428,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <div class="rule"></div>
   <div class="tele">
     <div class="cell"><div class="k">Elapsed</div><div class="v" id="elapsed">0:00</div></div>
-    <div class="cell"><div class="k">Distance</div><div class="v"><span id="dist">0.00</span><span class="u"> km</span></div></div>
+    <div class="cell"><div class="k">Distance</div><div class="v"><span id="dist">0.00</span><span class="u" data-u="dist"> km</span></div></div>
     <div class="cell"><div class="k">Calories</div><div class="v" id="cals">0</div></div>
     <div class="cell"><div class="k">Climbed</div><div class="v"><span id="climb">0</span><span class="u"> m</span></div></div>
     <div class="cell hr" id="hrCell"><div class="k">Heart rate</div><div class="none" id="pulse">no reading</div></div>
@@ -467,7 +469,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <div class="cell"><div class="kk">TIME</div><div class="vv" id="sumTime">0:00</div></div>
     <div class="cell"><div class="kk">DISTANCE</div><div class="vv" id="sumDist">0.00</div></div>
     <div class="cell"><div class="kk">CALORIES</div><div class="vv" id="sumCals">0</div></div>
-    <div class="cell"><div class="kk">AVG KM/H</div><div class="vv" id="sumAvg">0.0</div></div>
+    <div class="cell"><div class="kk">AVG <span data-u="speedU">KM/H</span></div><div class="vv" id="sumAvg">0.0</div></div>
     <div class="cell"><div class="kk">CLIMBED</div><div class="vv" id="sumClimb">0</div></div>
   </div>
   <div class="foot">
@@ -558,7 +560,7 @@ function buildPeople(){
   STRIDE.profiles().forEach(name => {
     const b = document.createElement('button');
     b.className = 'card';
-    b.innerHTML = '<span class="nm">' + name + '</span>';
+    b.innerHTML = '<span class="nm">' + STRIDE.esc(name) + '</span>';
     tap(b, () => flow.setProfile(name));
     $('people').appendChild(b);
   });
@@ -631,7 +633,7 @@ function renderPlan() {
       const km = (r.distance_m || 0) / 1000 * (on ? 2 : 1);
       const up = on ? STRIDE.loopedClimb(r) : (r.climb_m || 0);
       groundCard(r.name || 'Route',
-                 km.toFixed(2) + ' km' + (on ? ' there and back' : '') + ', with ' +
+                 STRIDE.kmText(km) + (on ? ' there and back' : '') + ', with ' +
                    Math.round(up) + ' m of climbing in it.',
                  STRIDE.routePoints(r), r.id === flow.route,
                  () => flow.setRoute(r.id), r.id);
@@ -712,8 +714,8 @@ tap($('btnEnd'),    () => { $('paused').classList.remove('on'); Stride.end(); })
 tap($('btnDone'),   () => Stride.home());
 tap($('btnFan'),    () => Stride.fan());
 
-STRIDE.stepper($('btnSpeedUp'),     d => Stride.speed(d),    0.1, 0.5);
-STRIDE.stepper($('btnSpeedDown'),   d => Stride.speed(-d),   0.1, 0.5);
+STRIDE.stepper($('btnSpeedUp'),     d => Stride.speed(STRIDE.speedStep(d)),    0.1, 0.5);
+STRIDE.stepper($('btnSpeedDown'),   d => Stride.speed(-STRIDE.speedStep(d)),   0.1, 0.5);
 STRIDE.stepper($('btnInclineUp'),   d => Stride.incline(d),  0.5, 0.5);
 STRIDE.stepper($('btnInclineDown'), d => Stride.incline(-d), 0.5, 0.5);
 STRIDE.hold($('btnKeyBack'), 2000, () => Stride.ackDmk(),
@@ -771,6 +773,9 @@ document.addEventListener('mousedown',  () => { lastTouch = performance.now(); }
 setInterval(() => {
   const restful = shownScreen === 'scSetup' || shownScreen === 'scSummary' || shownScreen === null;
   if (!asleep && restful && performance.now() - lastTouch > SLEEP_AFTER_MS){
+    // Settings sits above the sleep screen. Sleeping underneath it left a
+    // dimmed panel that taps on Settings could never wake, so close it first.
+    if (window.STRIDE_SETTINGS && STRIDE_SETTINGS.isOpen()) STRIDE_SETTINGS.close();
     asleep = true;
     $('sleep').classList.add('on');
     Stride.dim(true);
@@ -811,7 +816,7 @@ window.render = function(raw){
     : 'WORKING OUT';
   $('stLeft').textContent = 'STRIDE · ' + (s.profile || '').toUpperCase() + ' · ' + word;
 
-  $('speed').textContent   = s.belt.speed.toFixed(1);
+  $('speed').textContent   = STRIDE.spd(s.belt.speed);
   $('incline').textContent = s.belt.incline.toFixed(1);
   $('inclineNote').textContent = !guided ? 'set by you'
                                : s.targets.inclineAuto ? 'set by the plan'
@@ -830,7 +835,7 @@ window.render = function(raw){
   $('suggest').classList.toggle('off', !suggesting);
   suggestKph = suggesting ? s.targets.suggest : 0;
   if (suggesting) $('suggest').textContent =
-    (suggestDelta > 0 ? 'Lift to ' : 'Ease to ') + s.targets.suggest.toFixed(1) + ' km/h';
+    (suggestDelta > 0 ? 'Lift to ' : 'Ease to ') + STRIDE.spd(s.targets.suggest) + ' ' + STRIDE.spdUnit();
 
   $('elapsed').textContent = mmss(s.session.elapsed);
   $('dist').textContent    = STRIDE.km(s.session.distance);
@@ -882,7 +887,7 @@ function renderPath(s){
     $(id).setAttribute('cx', p.x.toFixed(1));
     $(id).setAttribute('cy', p.y.toFixed(1));
   });
-  $('ftMid').textContent = STRIDE.km(s.session.distance) + ' KM IN';
+  $('ftMid').textContent = STRIDE.km(s.session.distance) + ' ' + STRIDE.distUnit().toUpperCase() + ' IN';
 }
 
 function renderLaps(s){
@@ -921,7 +926,7 @@ function renderSummary(s){
   $('sumTime').textContent  = mmss(s.session.elapsed);
   $('sumDist').textContent  = STRIDE.km(s.session.distance);
   $('sumCals').textContent  = nf(s.session.calories);
-  $('sumAvg').textContent   = s.session.avgSpeed.toFixed(1);
+  $('sumAvg').textContent   = STRIDE.spd(s.session.avgSpeed);
   $('sumClimb').textContent = Math.round(s.session.climb);
   $('sumNote').textContent  = s.session.climb > 60 ? 'A real hill’s worth of climbing.' : '';
 }

@@ -38,6 +38,11 @@ class MainActivity : Activity() {
         const val ACTION_USB_PERMISSION = "dev.stride.hud.USB_PERMISSION"
         const val POLL_MS = 200L
 
+        /** Where treadmill fields may live, in the order they are tried. */
+        val DEVICE_CANDIDATES = listOf(
+            FitPro.Dev.TREADMILL, FitPro.Dev.INCLINE_TRAINER, FitPro.Dev.MAIN,
+        )
+
         /** Request code for the location permission a BLE scan needs. */
         const val SCAN_PERMISSION = 1
 
@@ -72,6 +77,7 @@ class MainActivity : Activity() {
          *  to reach 6.5. Grade is deliberately not quantised — its step size is
          *  not settled here and incline is not what was reported broken. */
         const val KPH_STEP = 0.1
+        const val KM_PER_MI = 1.609344
 
         /**
          * What a session is called, now that there is only one kind.
@@ -430,6 +436,8 @@ class MainActivity : Activity() {
     private val coach = Coach()
 
     @Volatile private var running = false
+    /** A usb-wait thread is alive. See [acquireBoard]. */
+    @Volatile private var acquiring = false
     @Volatile private var deviceId: Byte = FitPro.Dev.TREADMILL
     @Volatile private var targetKph = 0.0
     @Volatile private var targetGrade = 0.0
@@ -469,6 +477,11 @@ class MainActivity : Activity() {
 
     /** Snap to a step grid, killing float drift like 6.500000000000001. */
     private fun quantise(v: Double, step: Double) = Math.round(v / step) * step
+
+    /** In miles mode speeds snap to a 0.1 mph grid; the board still gets km/h. */
+    private fun quantiseKph(kph: Double): Double =
+        if (cfg.metric()) quantise(kph, KPH_STEP)
+        else quantise(kph / KM_PER_MI, 0.1) * KM_PER_MI
 
     /**
      * Average pace for the session, km/h, from distance over time.
@@ -807,7 +820,8 @@ class MainActivity : Activity() {
             if (intent.action != ACTION_USB_PERMISSION) return
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
             val device: UsbDevice? = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-            if (granted && device != null) start(device) else Log.w(TAG, "usb permission denied")
+            if (granted && device != null) { if (!running) start(device) }
+            else Log.w(TAG, "usb permission denied — will ask again when STRIDE is next on screen")
         }
     }
 
@@ -1141,7 +1155,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun speed(delta: Double) {
             if (!Session.isMoving(session) || dmk) return
             rampTo = 0.0; rampReason = ""   // manual control abandons the ramp
-            var next = targetKph + delta
+            // In miles mode step from the shown 0.1 mph value so taps never skip.
+            var next = if (cfg.metric()) targetKph + delta
+                       else (quantise(targetKph / KM_PER_MI, 0.1) + quantise(delta / KM_PER_MI, 0.1)) * KM_PER_MI
             // Below the machine's minimum there is no "slow", only stopped —
             // so stepping down out of the bottom of the range means stop, and
             // stepping up out of zero jumps straight to the minimum.
@@ -1412,8 +1428,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun dim(on: Boolean) {
             runOnUiThread {
                 window.attributes = window.attributes.apply {
-                    screenBrightness = if (on) 0.02f else
-                        WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    // Waking goes back to STRIDE's own Brightness, not to "no
+                    // override": that hands the panel to the system setting,
+                    // which STRIDE never sets and which can be 0, leaving the
+                    // screen near-black after every sleep.
+                    screenBrightness = if (on) 0.02f else cfg.brightness()
                 }
             }
         }
@@ -2269,44 +2288,85 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Wait for the control board to show up on the USB bus.
+     * Wait for the control board to show up on the USB bus, and for permission
+     * to use it.
      *
      * It is not always there: it has been seen to drop off the bus entirely and
      * only re-enumerate after a console reboot. Failing once and giving up left
      * the HUD looking alive but permanently disconnected, so keep looking.
+     *
+     * The permission question can also go unanswered. At boot the board is
+     * often already attached, STRIDE asks, and a second later BootReceiver
+     * brings this activity to the front again, which takes the dialog away
+     * without a result. Asking once then meant never connecting until STRIDE
+     * was restarted. So: one waiter at a time, and a question that vanished
+     * without an answer is asked again.
      */
     private fun acquireBoard() {
+        if (acquiring || running) return
+        acquiring = true
         thread(name = "usb-wait") {
-            var announced = false
-            while (running.not() && !isFinishing) {
-                val device = conn.findDevice()
-                if (device == null) {
-                    if (!announced) {
-                        Log.e(TAG, "control board not on the USB bus — waiting. " +
-                                "(is com.ifit.eru enabled again? does the console need a reboot?)")
-                        announced = true
+            try {
+                var announced = false
+                while (!running && !isFinishing) {
+                    val device = conn.findDevice()
+                    if (device == null) {
+                        if (!announced) {
+                            Log.e(TAG, "control board not on the USB bus — waiting. " +
+                                    "(is com.ifit.eru enabled again? does the console need a reboot?)")
+                            announced = true
+                        }
+                        Thread.sleep(5000)
+                        continue
                     }
-                    Thread.sleep(5000)
-                    continue
+                    if (conn.hasPermission(device)) {
+                        runOnUiThread { if (!running) start(device) }
+                        return@thread
+                    }
+                    // Must be MUTABLE on API 31+: UsbManager fills in EXTRA_DEVICE
+                    // and EXTRA_PERMISSION_GRANTED on reply, and an immutable
+                    // intent arrives with neither (reading as denied).
+                    val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                    val pi = PendingIntent.getBroadcast(
+                        this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags
+                    )
+                    Log.i(TAG, "usb: asking for permission to use the board")
+                    runOnUiThread {
+                        (getSystemService(Context.USB_SERVICE) as UsbManager)
+                            .requestPermission(device, pi)
+                    }
+                    // A grant arrives through permissionReceiver; this loop only
+                    // notices it, or notices that nothing happened. While the
+                    // dialog is up this activity has no window focus, so keep
+                    // waiting then and questions never stack. Focus also comes
+                    // back a moment before a grant lands, so only ask again once
+                    // focus has been held for a few seconds with still no answer.
+                    var waited = 0
+                    var focusedFor = 0
+                    while (!running && !isFinishing && !conn.hasPermission(device) &&
+                           (waited < 20 || focusedFor < 4)) {
+                        Thread.sleep(1000); waited++
+                        focusedFor = if (hasWindowFocus()) focusedFor + 1 else 0
+                    }
+                    if (conn.hasPermission(device)) {
+                        runOnUiThread { if (!running) start(device) }
+                        return@thread
+                    }
                 }
-                if (conn.hasPermission(device)) {
-                    runOnUiThread { start(device) }
-                    return@thread
-                }
-                val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_IMMUTABLE else 0
-                val pi = PendingIntent.getBroadcast(
-                    this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags
-                )
-                runOnUiThread {
-                    (getSystemService(Context.USB_SERVICE) as UsbManager)
-                        .requestPermission(device, pi)
-                }
-                return@thread
+            } finally {
+                acquiring = false
             }
         }
     }
 
+    /** Coming back on screen re-checks the board, in case a question was lost. */
+    override fun onResume() {
+        super.onResume()
+        if (!running) acquireBoard()
+    }
+
     private fun start(device: UsbDevice) {
+        if (running) return
         val err = conn.open(device)
         if (err != null) { Log.e(TAG, "open failed: $err"); return }
         running = true
@@ -2440,7 +2500,7 @@ class MainActivity : Activity() {
     }
 
     private fun pollLoop() {
-        if (!resolveDeviceId()) { Log.e(TAG, "board did not answer on 4 or 2"); return }
+        if (!resolveDeviceId()) { Log.e(TAG, "board did not answer on any of $DEVICE_CANDIDATES"); return }
         // Before anything else. A locked board refuses reads too, so limits,
         // telemetry and every workout command all depend on this.
         unlockWithRetries()
@@ -2616,7 +2676,7 @@ class MainActivity : Activity() {
             // Physical presses still come through: they are not writes of ours,
             // so nothing is holding the window open.
             if (writes == null && SystemClock.elapsedRealtime() - lastWriteMs > FOLLOW_SETTLE_MS) {
-                v[FitPro.Field.KPH]?.let { targetKph = quantise(it, KPH_STEP) }
+                v[FitPro.Field.KPH]?.let { targetKph = quantiseKph(it) }
                 v[FitPro.Field.GRADE]?.let { targetGrade = it }
             }
 
@@ -3109,7 +3169,7 @@ class MainActivity : Activity() {
      */
     private fun probeSpeed() {
         Log.i(TAG, "--- speed probe: ActualKph reads 0 while the belt is moving ---")
-        for (dev in listOf(FitPro.Dev.TREADMILL, FitPro.Dev.MAIN, FitPro.Dev.SPEED)) {
+        for (dev in DEVICE_CANDIDATES + FitPro.Dev.SPEED) {
             val reply = conn.exchange(FitPro.readWrite(dev, SPEED_PROBE))
             if (reply == null) { Log.i(TAG, "  dev $dev: no reply"); continue }
             val why = FitPro.rejectReason(reply, SPEED_PROBE)
@@ -3181,13 +3241,49 @@ class MainActivity : Activity() {
         ))
     }
 
+    /**
+     * Find the device address the board answers treadmill fields on.
+     *
+     * TREADMILL (4) on the C1750; INCLINE_TRAINER (5) on the X22i, which
+     * answers 4 with devNotSupported. MAIN (2) is the last resort.
+     *
+     * Runs before [unlockWithRetries], and a locked board answers every read
+     * with securityBlock — so a well-formed securityBlock counts as "this is
+     * the device". An address the board does not serve says devNotSupported
+     * instead, so this cannot pick the wrong one.
+     *
+     * Two things learned on the X22i:
+     *  - Right after the board appears on USB the first writes can fail
+     *    outright. That once skipped 4 and 5 and settled on 2, so a candidate
+     *    with no reply gets one more try before it is passed over.
+     *  - MAIN (2) is an alias there: a request to 2 is answered with device
+     *    byte 5. A good reply names the device that actually answered, and
+     *    that is the one adopted.
+     */
     private fun resolveDeviceId(): Boolean {
         val probe = listOf(FitPro.Field.ACTUAL_KPH)
-        for (candidate in listOf(FitPro.Dev.TREADMILL, FitPro.Dev.MAIN)) {
-            val reply = conn.exchange(FitPro.readWrite(candidate, probe))
-            if (reply != null && FitPro.rejectReason(reply, probe) == null) {
-                deviceId = candidate
-                return true
+        for (candidate in DEVICE_CANDIDATES) {
+            var reply = conn.exchange(FitPro.readWrite(candidate, probe))
+            if (reply == null) {
+                Log.i(TAG, "device $candidate: no reply — retrying once")
+                Thread.sleep(500)
+                reply = conn.exchange(FitPro.readWrite(candidate, probe))
+            }
+            if (reply != null) {
+                val why = FitPro.rejectReason(reply, probe)
+                val locked = FitPro.isValid(reply) &&
+                    (reply[3].toInt() and 0xFF) == FitPro.Status.SECURITY_BLOCK
+                if (why == null || locked) {
+                    val answered = reply[0]
+                    deviceId = if (answered in DEVICE_CANDIDATES) answered else candidate
+                    Log.i(TAG, "board answers on device $deviceId" +
+                            (if (deviceId != candidate) " (asked $candidate)" else "") +
+                            if (locked) " (locked: securityBlock)" else "")
+                    return true
+                }
+                Log.i(TAG, "device $candidate: rejected ($why)")
+            } else {
+                Log.i(TAG, "device $candidate: no reply")
             }
             Thread.sleep(200)
         }
@@ -3406,7 +3502,7 @@ class MainActivity : Activity() {
         val err = conn.open(device)
         if (err != null) { Log.w(TAG, "board silent — reopen failed: $err"); return false }
         if (!resolveDeviceId()) {
-            Log.w(TAG, "board silent — reopened, but it answers on neither 4 nor 2")
+            Log.w(TAG, "board silent — reopened, but it answers on none of $DEVICE_CANDIDATES")
             return false
         }
         Log.i(TAG, "board is answering again on device $deviceId")
