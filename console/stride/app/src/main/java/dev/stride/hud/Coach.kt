@@ -114,6 +114,12 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         val voice: String = VOICE_SUPPORTIVE,
         val milestones: Boolean = true,
         val imperial: Boolean = false,
+        /**
+         * Seconds of lookahead lead time to add when Home Assistant TTS is
+         * active (e.g. 3 s for Piper), so a terrain cue fires early, arrives
+         * with audio ~2-3 s later, and still states the exact remaining time.
+         */
+        val voiceLeadSec: Double = 0.0,
     )
 
     /** Prior workout context from on-device [History], scoped to the current walker & plan. */
@@ -549,7 +555,12 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
             lastSegment = s.segment
             warnedFor = 0
         }
-        val lookahead = if (s.segmentLeftIsDistance) LOOKAHEAD_M else LOOKAHEAD_S
+        val leadM = if (s.speed > 0.5) (s.speed / 3.6) * config.voiceLeadSec else 0.0
+        val lookahead = if (s.segmentLeftIsDistance) {
+            LOOKAHEAD_M + leadM
+        } else {
+            LOOKAHEAD_S + config.voiceLeadSec
+        }
         val enteringCooldownSeg = s.nextLabel.contains("cool", ignoreCase = true)
         val deltaGrade = abs(s.nextIncline - s.targetIncline)
         val worthSaying = if (s.segmentLeftIsDistance) {
@@ -911,9 +922,12 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
 
     private fun buildSegmentLookahead(s: Snapshot, enteringCooldown: Boolean): Moment {
         val where = if (s.segmentLeftIsDistance) {
-            "in ${s.segmentLeft.roundToInt()} m"
+            val leadM = if (s.speed > 0.5) (s.speed / 3.6) * config.voiceLeadSec else 0.0
+            val adjM = (s.segmentLeft - leadM).roundToInt().coerceAtLeast(10)
+            "in $adjM m"
         } else {
-            "in ${s.segmentLeft.roundToInt()} s"
+            val adjS = (s.segmentLeft - config.voiceLeadSec).roundToInt().coerceAtLeast(5)
+            "in $adjS s"
         }
         val dur = formatNextDuration(s)
         val durClause = if (dur.isNotEmpty()) " for $dur" else ""

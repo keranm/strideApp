@@ -37,24 +37,26 @@ class CoachVoice(private val context: Context) {
     /**
      * Play a synthesised line.
      *
-     * A line arriving while another is still being spoken is **dropped, not
-     * queued**. Coaching that stacks up is worse than coaching that misses one:
-     * by the time a backed-up line is heard it is describing a kilometre that is
-     * already behind you. The rate limiting upstream should mean this never
-     * happens; if it does, the log says so.
-     */
-    /**
+     * @param onStart optional callback fired on the exact instant audio begins
+     *                playing (or immediately if playback fails/is dropped), so
+     *                the HUD ribbon can land in sync with the first word.
      * @return true if playback started. False means something was already
-     *         speaking and this line was dropped — which the caller may need to
-     *         know, because a caller that latches "said it" on a dropped line
-     *         never says it at all.
+     *         speaking and this line was dropped.
      */
-    fun play(url: String): Boolean {
+    fun play(url: String, onStart: (() -> Unit)? = null): Boolean {
         if (speaking) {
             Log.i(TAG, "coach: still speaking, dropped $url")
+            onStart?.invoke()
             return false
         }
         speaking = true
+        var started = false
+        fun fireStart() {
+            if (!started) {
+                started = true
+                onStart?.invoke()
+            }
+        }
         try {
             release()
             val mp = MediaPlayer()
@@ -72,12 +74,14 @@ class CoachVoice(private val context: Context) {
             mp.setDataSource(url)
             mp.setOnPreparedListener {
                 duck(true)
+                fireStart()
                 it.start()
                 Log.i(TAG, "coach: speaking (${it.duration} ms)")
             }
             mp.setOnCompletionListener { done() }
             mp.setOnErrorListener { _, what, extra ->
                 Log.w(TAG, "coach: playback failed what=$what extra=$extra url=$url")
+                fireStart()
                 done()
                 true
             }
@@ -85,6 +89,7 @@ class CoachVoice(private val context: Context) {
             return true
         } catch (e: Exception) {
             Log.w(TAG, "coach: could not play $url — ${e.message}")
+            fireStart()
             done()
             return false
         }

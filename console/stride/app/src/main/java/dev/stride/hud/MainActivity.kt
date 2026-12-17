@@ -37,6 +37,10 @@ class MainActivity : Activity() {
         const val TAG = FitProConnection.TAG
         const val ACTION_USB_PERMISSION = "dev.stride.hud.USB_PERMISSION"
         const val POLL_MS = 200L
+        /** How many seconds earlier terrain lookaheads fire when HA TTS is active. */
+        const val VOICE_LEAD_SEC = 3.0
+        /** Max time to hold the HUD ribbon waiting for HA TTS audio before showing text anyway. */
+        const val VOICE_SYNC_MS = 4_500L
 
         /** Where treadmill fields may live, in the order they are tried. */
         val DEVICE_CANDIDATES = listOf(
@@ -446,6 +450,14 @@ class MainActivity : Activity() {
     private val voice by lazy { CoachVoice(this) }
     private val coach = Coach()
     private val coachLog by lazy { CoachLog(this) }
+
+    /**
+     * When Home Assistant TTS is active, hold the HUD ribbon briefly so the
+     * text lands on screen at the exact instant the speaker starts talking.
+     */
+    private data class PendingCoach(val kind: String, val line: String, val sinceMs: Long)
+    private val pendingCoachLock = Any()
+    private var pendingCoach: PendingCoach? = null
 
     @Volatile private var running = false
     /** A usb-wait thread is alive. See [acquireBoard]. */
@@ -1163,6 +1175,7 @@ class MainActivity : Activity() {
             summaryLine = ""
             summaryUrl = ""
             summarySpoken = false
+            synchronized(pendingCoachLock) { pendingCoach = null }
             coachLog.discard()
             clearPlan()
             resetSession()
@@ -1277,6 +1290,7 @@ class MainActivity : Activity() {
          * words while the audio played on would be the worst of both.
          */
         @JavascriptInterface fun hushCoach() {
+            synchronized(pendingCoachLock) { pendingCoach = null }
             voice.stop()
             coach.hush()
         }
@@ -1608,7 +1622,7 @@ class MainActivity : Activity() {
             Settings.HR_SOURCE, Settings.HR_ADDR -> applyStrap()
 
             Settings.COACH_ON, Settings.COACH_TALK, Settings.COACH_VOICE,
-            Settings.COACH_MILESTONES, Settings.UNITS -> applyCoachSettings()
+            Settings.COACH_REMOTE, Settings.COACH_MILESTONES, Settings.UNITS -> applyCoachSettings()
 
             // A reset changes everything at once.
             "" -> {
@@ -1632,12 +1646,14 @@ class MainActivity : Activity() {
 
     /** Push current settings into the local coach engine. */
     private fun applyCoachSettings() {
+        val wantVoice = cfg.coachRemote() && cfg.coachedFor(walker) && mqtt.connected
         coach.config = Coach.Config(
             enabled = cfg.coachOn(),
             talk = cfg.coachTalk(),
             voice = cfg.coachVoice(),
             milestones = cfg.coachMilestones(),
             imperial = cfg.units() == "mi",
+            voiceLeadSec = if (wantVoice) VOICE_LEAD_SEC else 0.0,
         )
     }
 
@@ -2564,21 +2580,39 @@ class MainActivity : Activity() {
         val url = obj.optString("url")
         val ttsOnly = obj.optBoolean("tts_only", false)
 
-        // Direct-TTS mode: console already displayed its local line at 0 ms;
-        // Home Assistant just synthesised audio for it.
+        // Direct-TTS mode: console staged the ribbon waiting for audio so both
+        // land simultaneously the instant MediaPlayer begins playback.
         if (ttsOnly) {
-            if (url.isEmpty()) return
             val took = coach.heard(line)
-            Log.i(TAG, "coach: voice ready in ${took} ms ($kind)")
             if (kind == "summary") {
-                summaryUrl = url
-            } else {
-                voice.play(url)
+                if (url.isNotEmpty()) {
+                    summaryUrl = url
+                    Log.i(TAG, "coach: summary voice ready in ${took} ms")
+                }
+                return
+            }
+            val pending = synchronized(pendingCoachLock) {
+                val p = pendingCoach
+                pendingCoach = null
+                p
+            }
+            val displayJson = pending?.let {
+                org.json.JSONObject().put("line", it.line).put("kind", it.kind).toString()
+            }
+            Log.i(TAG, "coach: voice ready in ${took} ms ($kind)" +
+                    if (displayJson != null) " — syncing ribbon + audio" else " — ribbon already shown")
+            if (url.isNotEmpty()) {
+                voice.play(url) {
+                    if (displayJson != null) showCoach(displayJson)
+                }
+            } else if (displayJson != null) {
+                showCoach(displayJson)
             }
             return
         }
 
         if (line.isEmpty()) return
+        synchronized(pendingCoachLock) { pendingCoach = null }
         val safe = org.json.JSONObject()
             .put("line", line)
             .put("kind", kind)
@@ -2594,8 +2628,11 @@ class MainActivity : Activity() {
                     if (summaryUrl.isEmpty()) " (no audio)" else "")
             return
         }
-        showCoach(safe)
-        url.takeIf { it.isNotEmpty() }?.let { voice.play(it) }
+        if (url.isNotEmpty()) {
+            voice.play(url) { showCoach(safe) }
+        } else {
+            showCoach(safe)
+        }
     }
 
     /**
@@ -2630,18 +2667,34 @@ class MainActivity : Activity() {
     /**
      * One frame through the local-first coach.
      *
-     * Every moment shows its console-generated line immediately (0 ms latency,
-     * zero network dependency) and logs it to `coach_log.json`. If Home
-     * Assistant voice/remote coaching is enabled and connected, the event —
-     * including the console's own line — is also published on MQTT so HA can
-     * speak it aloud via TTS (or optionally rewrite it).
+     * When Home Assistant voice is active and connected, terrain lookaheads
+     * fire [VOICE_LEAD_SEC] earlier and the HUD ribbon waits up to
+     * [VOICE_SYNC_MS] for Piper's MP3 so ribbon and audio land together.
+     * If HA is disabled, offline, or slow past [VOICE_SYNC_MS], the console
+     * shows its local line on its own with no lost cues.
      */
     private fun coachTick(snap: Snapshot) {
+        val wantVoice = cfg.coachRemote() && cfg.coachedFor(walker) && mqtt.connected
+        val desiredLead = if (wantVoice) VOICE_LEAD_SEC else 0.0
+        if (coach.config.voiceLeadSec != desiredLead) {
+            coach.config = coach.config.copy(voiceLeadSec = desiredLead)
+        }
+
         coach.observe(snap)?.let { moment ->
             Log.i(TAG, "coach [${moment.kind}]: \"${moment.line}\" (${moment.detail})")
             coachLog.record(snap, moment.kind, moment.line, "local")
             if (moment.kind == "summary") {
                 summaryLine = moment.line
+                if (wantVoice) mqtt.publishEvent(coach.payload(moment, snap))
+            } else if (wantVoice) {
+                synchronized(pendingCoachLock) {
+                    pendingCoach = PendingCoach(
+                        moment.kind,
+                        moment.line,
+                        SystemClock.elapsedRealtime(),
+                    )
+                }
+                mqtt.publishEvent(coach.payload(moment, snap))
             } else {
                 showCoach(
                     org.json.JSONObject()
@@ -2650,9 +2703,25 @@ class MainActivity : Activity() {
                         .toString()
                 )
             }
-            if (cfg.coachRemote() && cfg.coachedFor(walker) && mqtt.connected) {
-                mqtt.publishEvent(coach.payload(moment, snap))
-            }
+        }
+
+        // Safety valve: if HA TTS takes longer than VOICE_SYNC_MS, show the
+        // ribbon anyway so a slow or unreachable TTS server never hides a cue.
+        val expired = synchronized(pendingCoachLock) {
+            val p = pendingCoach
+            if (p != null && SystemClock.elapsedRealtime() - p.sinceMs >= VOICE_SYNC_MS) {
+                pendingCoach = null
+                p
+            } else null
+        }
+        if (expired != null) {
+            Log.i(TAG, "coach: voice sync timeout (${VOICE_SYNC_MS} ms), showing ribbon now")
+            showCoach(
+                org.json.JSONObject()
+                    .put("line", expired.line)
+                    .put("kind", expired.kind)
+                    .toString()
+            )
         }
     }
 

@@ -426,4 +426,55 @@ class CoachTest {
         assertTrue("25-min free run should get a closing line", line.contains("3.30 km"))
         assertTrue("Closing line should mention avg HR", line.contains("148 bpm"))
     }
+
+    @Test
+    fun voiceLeadSec_firesLookaheadEarlyAndAdjustsStatedCountdown() {
+        var nowMs = 10_000L
+        val coach = Coach { nowMs }
+        coach.config = Coach.Config(voiceLeadSec = 3.0, milestones = false)
+        coach.observe(baseSnap(session = Session.WELCOME))
+
+        // First frame opens the plan briefing.
+        coach.observe(
+            baseSnap(
+                session = Session.ACTIVE,
+                speed = 8.0,
+                incline = 0.0,
+                elapsed = 5.0,
+                plan = "Steady",
+                segment = 1,
+                segments = 7,
+                segmentLabel = "Settle in",
+                segmentLeft = 300.0,
+                nextLabel = "Gentle rise",
+                nextIncline = 2.0,
+                nextDuration = 300.0,
+                planTotalSec = 2700.0,
+            )
+        )
+
+        // Advance well past opening cooldown; at 18 s left (15 s + 3 s voice lead),
+        // the lookahead should fire early while saying "in 15 s" for when TTS lands.
+        nowMs += 120_000L
+        val moment = coach.observe(
+            baseSnap(
+                session = Session.ACTIVE,
+                speed = 8.0,
+                incline = 0.0,
+                targetIncline = 0.0,
+                elapsed = 360.0,
+                plan = "Steady",
+                segment = 1,
+                segments = 7,
+                segmentLabel = "Settle in",
+                segmentLeft = 18.0,
+                nextLabel = "Gentle rise",
+                nextIncline = 2.0,
+                nextDuration = 300.0,
+                planTotalSec = 2700.0,
+            )
+        )
+        assertTrue("Expected segment lookahead at 18s with 3s voice lead", moment != null && moment.kind == "segment")
+        assertTrue("Line should state adjusted 'in 15 s', got: ${moment?.line}", moment!!.line.contains("in 15 s"))
+    }
 }
