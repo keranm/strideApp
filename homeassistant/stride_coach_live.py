@@ -62,10 +62,10 @@ from stride_coach_llm import HA, PERSONA, VOICES, token
 EVENT_TOPIC = "stride/treadmill/event"
 LIVE_TOPIC = "stride/coach/live"
 
-# Google Translate is a satnav, but it is what works here: `tts.cloud_say` is
-# registered and every synthesis 500s, so that subscription is not active. A
-# Piper add-on would be the upgrade and would change only this line.
-TTS_ENGINE = "tts.google_translate_en_com"
+# Prefer Piper (fast, local neural voice) when installed; override via
+# `coach_tts_engine` in stride.conf, or fall back to Google Translate.
+DEFAULT_TTS_ENGINE = "tts.google_translate_en_com"
+TTS_ENGINE = conf("coach_tts_engine", "")
 
 W = conf("weight_entity", "")
 
@@ -250,7 +250,7 @@ ALREADY SAID THIS SESSION — do not repeat any of these
 )
 
 
-def automation(with_voice: bool) -> dict:
+def automation(with_voice: bool, tts_engine: str) -> dict:
     """
     The TTS step is included only when `rest_command.stride_tts` actually
     exists.
@@ -264,7 +264,7 @@ def automation(with_voice: bool) -> dict:
     """
     speak = [{
         "action": "rest_command.stride_tts",
-        "data": {"engine": TTS_ENGINE, "message": "{{ reply.data.line }}"},
+        "data": {"engine": tts_engine, "message": "{{ reply.data.line }}"},
         "response_variable": "audio",
     }] if with_voice else []
 
@@ -314,7 +314,7 @@ def automation(with_voice: bool) -> dict:
     }
 
 
-def tts_only_automation() -> dict:
+def tts_only_automation(tts_engine: str) -> dict:
     """
     Voice-only live coach: speaks the console's own local-first coaching line
     via Home Assistant TTS, with zero LLM calls and zero API cost.
@@ -339,7 +339,7 @@ def tts_only_automation() -> dict:
             {
                 "action": "rest_command.stride_tts",
                 "data": {
-                    "engine": TTS_ENGINE,
+                    "engine": tts_engine,
                     "message": "{{ trigger.payload_json.line }}",
                 },
                 "response_variable": "audio",
@@ -361,21 +361,31 @@ def tts_only_automation() -> dict:
     }
 
 
+def resolve_tts_engine(tok: str) -> str:
+    if TTS_ENGINE:
+        return TTS_ENGINE
+    states = get("/api/states", tok)
+    if any(s.get("entity_id") == "tts.piper" for s in states):
+        return "tts.piper"
+    return DEFAULT_TTS_ENGINE
+
+
 def main():
     use_llm = "--llm" in sys.argv
     tok = token()
     services = get("/api/services", tok)
     with_voice = any(d["domain"] == "rest_command" and "stride_tts" in d["services"]
                      for d in services)
+    tts_engine = resolve_tts_engine(tok) if with_voice else ""
 
     if use_llm:
-        cfg_payload = automation(with_voice)
+        cfg_payload = automation(with_voice, tts_engine)
     else:
         if not with_voice:
             print("  rest_command.stride_tts is not configured in Home Assistant — "
                   "nothing to install in direct-TTS mode (pass --llm to install LLM mode).")
             return
-        cfg_payload = tts_only_automation()
+        cfg_payload = tts_only_automation(tts_engine)
 
     print(post("/api/config/automation/config/stride_coach_live", cfg_payload, tok))
     post("/api/services/automation/reload", {}, tok)
@@ -385,7 +395,7 @@ def main():
     print(f"  automation installed and reloaded ({mode_label})")
 
     if with_voice:
-        print(f"  rest_command.stride_tts found — the coach speaks, via {TTS_ENGINE}")
+        print(f"  rest_command.stride_tts found — the coach speaks, via {tts_engine}")
     else:
         print("\n  rest_command.stride_tts is NOT configured, so the TTS step was")
         print("  left out. The coach appears on the HUD and stays silent. Add the")
