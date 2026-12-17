@@ -79,6 +79,13 @@ class MainActivity : Activity() {
         const val KPH_STEP = 0.1
         const val KM_PER_MI = 1.609344
 
+        /** How long after the app's own stop the board-mode runaway check stands down. */
+        const val STOP_GRACE_MS = 3_000L
+
+        /** iFit's atomic warm-up start speed (1.0 mph), used as fallback on
+         *  FitPro 1 boards that refuse RUNNING directly from IDLE. */
+        const val IFIT_START_KPH = 1.6
+
         /**
          * What a session is called, now that there is only one kind.
          *
@@ -470,6 +477,14 @@ class MainActivity : Activity() {
      *  that came off a good frame — what the HUD keeps showing while the board
      *  is refusing. */
     private var writeTries = 0
+    /** The board's own speed setpoint (field 0) as last read. */
+    @Volatile private var lastBoardKph = 0.0
+    /** When the app itself last commanded a stop (pause / end / home). */
+    @Volatile private var stopAskedAt = 0L
+    /** Results was sent as a bridge from Pause to Idle; follow with Idle once it lands. */
+    @Volatile private var idleAfterResults = false
+    /** Atomic {KPH, GRADE, WARM_UP} fallback for boards that refuse RUNNING from IDLE. */
+    @Volatile private var startFrame: Map<FitPro.Field, Double>? = null
     @Volatile private var lastSnap: Snapshot? = null
     /** Null until the board has answered a fan read once. Stays null on a board
      *  that does not report fan state, and the HUD keeps its local value. */
@@ -1000,6 +1015,8 @@ class MainActivity : Activity() {
         /** Belt to a halt, timer held. The board's own Pause is the legal exit
          *  from Running — writing Idle while running is silently ignored. */
         @JavascriptInterface fun pause() {
+            stopAskedAt = SystemClock.elapsedRealtime()
+            startFrame = null
             // Pressed again while the belt is still easing down: that is
             // somebody asking a second time, and the answer to asking twice is
             // the stop they would have got before any of this existed.
@@ -1007,7 +1024,6 @@ class MainActivity : Activity() {
                 stopping = false
                 targetKph = 0.0
                 pendingWrite = mapOf(
-                    FitPro.Field.KPH to 0.0,
                     FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
                 )
                 Log.i(TAG, "stop pressed again — stopping the belt outright")
@@ -1035,7 +1051,6 @@ class MainActivity : Activity() {
             }
             targetKph = 0.0
             pendingWrite = mapOf(
-                FitPro.Field.KPH to 0.0,
                 FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
             )
             repaint()
@@ -1121,6 +1136,8 @@ class MainActivity : Activity() {
          * this is the cheap second attempt at the moment the screen changes.
          */
         @JavascriptInterface fun home() {
+            stopAskedAt = SystemClock.elapsedRealtime()
+            startFrame = null
             session = Session.WELCOME
             workout = "none"
             summaryLine = ""
@@ -1758,13 +1775,16 @@ class MainActivity : Activity() {
             // "Commanded zero", not "stopped". The belt takes a moment to come
             // to rest, and the write that tells it to may not even arrive —
             // see enforceStopped, which is what actually finishes the job.
+            stopAskedAt = SystemClock.elapsedRealtime()
             Log.i(TAG, "wind-down complete — commanding stop")
             // A workout that ended while the belt was still easing down left
             // its tidy-up to us — see finishWorkout. It goes out behind the
             // stop, never in front of it.
             if (session == Session.SUMMARY) parkDeckAndFan()
+            // PAUSE travels alone: boards that reject KPH=0 (Elite 900, City T7,
+            // ProForm 600i/PFTL79720, X22i) reject a whole multi-field frame over
+            // one invalid field, which silently dropped PAUSE and left belts moving.
             return mapOf(
-                FitPro.Field.KPH to 0.0,
                 FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
             )
         }
@@ -1810,7 +1830,20 @@ class MainActivity : Activity() {
      * larger means a broken field reading zero can no longer outvote a moving
      * belt, which is exactly how the net came to be dead.
      */
-    private fun beltStillKph(): Double = maxOf(lastActualKph, idleBeltKph)
+    private fun beltStillKph(): Double = maxOf(lastActualKph, idleBeltKph, boardDrivenKph())
+
+    /**
+     * The board's own word that it is driving the belt: a running mode with a
+     * non-zero setpoint. Catches a belt left moving on app relaunch on the very
+     * first poll, even when ActualKph reads 0 and before the odometer ticks 2 m.
+     */
+    private fun boardDrivenKph(): Double {
+        if (SystemClock.elapsedRealtime() - stopAskedAt < STOP_GRACE_MS) return 0.0
+        return when (lastBoardMode) {
+            FitPro.Mode.RUNNING, FitPro.Mode.WARM_UP, FitPro.Mode.COOL_DOWN, FitPro.Mode.RESUME -> lastBoardKph
+            else -> 0.0
+        }
+    }
 
     private fun enforceStopped(actualKph: Double): Map<FitPro.Field, Double>? {
         if (Session.isMoving(session)) return null
@@ -1842,8 +1875,8 @@ class MainActivity : Activity() {
             Log.w(TAG, "belt still moving at ${"%.1f".format(actualKph)} km/h " +
                     "outside a workout — commanding stop again (attempt $stopNags)")
         }
+        // PAUSE travels alone so boards rejecting KPH=0 cannot drop the stop.
         return mapOf(
-            FitPro.Field.KPH to 0.0,
             FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
         )
     }
@@ -1924,6 +1957,8 @@ class MainActivity : Activity() {
      * from it.
      */
     private fun finishWorkout() {
+        stopAskedAt = SystemClock.elapsedRealtime()
+        startFrame = null
         if (Session.isMoving(session)) {
             accumulatedMs += SystemClock.elapsedRealtime() - activeSince
         }
@@ -1960,7 +1995,6 @@ class MainActivity : Activity() {
         // here — and it must not be left out of the write parkDeckAndFan
         // queued, which would drop it.
         pendingWrite = mapOf(
-            FitPro.Field.KPH to 0.0,
             FitPro.Field.GRADE to 0.0,
             FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
         )
@@ -2534,6 +2568,33 @@ class MainActivity : Activity() {
              * not act on a speed write while the console is IDLE. Mode first,
              * then the speed it enables — and if the mode is refused, the
              * speed is still queued rather than lost with it. */
+            // Mode routing cleanup for FitPro 1 boards:
+            //  - Drop a redundant WORKOUT_MODE write matching the board's current mode.
+            //  - Drop KPH=0.0 while paused/results/idle (many boards reject it while
+            //    keeping lone GRADE writes valid so the deck can still level).
+            //  - Finish a Pause → Results → Idle detour once Results has landed.
+            run {
+                val bm = lastBoardMode
+                val pw = pendingWrite
+                if (pw != null && pw !== startFrame && bm != null) {
+                    var w: Map<FitPro.Field, Double> = pw
+                    val want = w[FitPro.Field.WORKOUT_MODE]?.toInt()
+                    if (want != null && want == bm) w = w - FitPro.Field.WORKOUT_MODE
+                    val ending = want == null || want == FitPro.Mode.PAUSE ||
+                        want == FitPro.Mode.RESULTS || want == FitPro.Mode.IDLE
+                    if ((bm == FitPro.Mode.PAUSE || bm == FitPro.Mode.RESULTS || bm == FitPro.Mode.IDLE) &&
+                        ending && w[FitPro.Field.KPH] == 0.0) {
+                        w = w - FitPro.Field.KPH
+                    }
+                    if (w != pw) pendingWrite = if (w.isEmpty()) null else w
+                }
+                if (pendingWrite == null && idleAfterResults && bm == FitPro.Mode.RESULTS) {
+                    pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble())
+                    idleAfterResults = false
+                    Log.i(TAG, "stop: board in Results — sending Idle")
+                }
+            }
+
             // Clear the belt's cold-start interlock before a write that puts a
             // FitPro 1 board into a running state (see FitPro.Field.IDLE_MODE_LOCKOUT).
             // Some boards (Elite 900, ProForm MP10-ARGON) raise this after
@@ -2554,7 +2615,7 @@ class MainActivity : Activity() {
 
             var queued = pendingWrite
             var rest: Map<FitPro.Field, Double>? = null
-            if (queued != null && queued.size > 1 &&
+            if (queued != null && queued.size > 1 && queued !== startFrame &&
                 queued.containsKey(FitPro.Field.WORKOUT_MODE)) {
                 rest = queued.filterKeys { it != FitPro.Field.WORKOUT_MODE }
                 queued = mapOf(FitPro.Field.WORKOUT_MODE to
@@ -2631,13 +2692,47 @@ class MainActivity : Activity() {
                 // console spent twelve minutes retrying it at 5 Hz.
                 if (queued != null && writes === queued) {
                     writeTries++
-                    if (writeTries > WRITE_TRIES) {
+                    val wantMode = queued[FitPro.Field.WORKOUT_MODE]?.toInt()
+                    val bm = lastBoardMode
+                    if (why == "status:failed" && wantMode == FitPro.Mode.IDLE && bm == FitPro.Mode.PAUSE && writeTries == 1) {
+                        // Boards like X22i and ProForm MP10-ARGON refuse Pause -> Idle
+                        // directly and require Pause -> Results -> Idle.
+                        Log.i(TAG, "stop: board refused Idle from Pause — detouring via Results")
+                        pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESULTS.toDouble())
+                        idleAfterResults = true
+                        writeTries = 0
+                    } else if (why == "status:failed" && wantMode == FitPro.Mode.RUNNING && bm == FitPro.Mode.PAUSE && writeTries == 1) {
+                        // Some FitPro 1 boards (ProForm MP10-ARGON) expect Resume(13) from Pause.
+                        Log.i(TAG, "resume: board refused Running from Pause — trying Resume(13)")
+                        pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESUME.toDouble())
+                        writeTries = 0
+                    } else if (why == "status:failed" && wantMode == FitPro.Mode.RUNNING && bm == FitPro.Mode.IDLE &&
+                               startFrame == null && writeTries == 2) {
+                        // Some boards (ProForm MP10-ARGON) refuse Running straight from Idle
+                        // and require iFit's atomic {KPH, GRADE, WARM_UP} start frame first.
+                        val kph = IFIT_START_KPH.coerceIn(minKph, maxKph)
+                        targetKph = kph
+                        startFrame = mapOf(
+                            FitPro.Field.KPH to kph,
+                            FitPro.Field.GRADE to 0.0,
+                            FitPro.Field.WORKOUT_MODE to FitPro.Mode.WARM_UP.toDouble(),
+                        )
+                        pendingWrite = startFrame
+                        writeTries = 0
+                        Log.i(TAG, "start: board refused Running from Idle — trying atomic WarmUp at ${"%.2f".format(kph)} km/h")
+                    } else if (writeTries > WRITE_TRIES) {
                         Log.w(TAG, "giving up on a write the board keeps refusing ($why): " +
                                    queued.keys.joinToString { it.name })
-                        // A refused mode change must not take the rest of the
-                        // command down with it. The speed still wants sending.
-                        pendingWrite = rest
                         writeTries = 0
+                        if (queued === startFrame && bm == FitPro.Mode.IDLE) {
+                            startFrame = null
+                            abortStart("board refused to start ($why)")
+                        } else {
+                            // A refused mode change must not take the rest of the
+                            // command down with it. The speed still wants sending.
+                            if (wantMode == FitPro.Mode.RESULTS) idleAfterResults = false
+                            pendingWrite = rest
+                        }
                     }
                 }
 
@@ -2665,7 +2760,14 @@ class MainActivity : Activity() {
             // the command rather than clearing the queue — the speed that was
             // asked for alongside it still has to be sent, on the very next
             // poll, now that the board is in a state that will accept it.
-            if (queued != null && writes === queued) pendingWrite = rest
+            if (queued != null && writes === queued) {
+                pendingWrite = rest
+                if (queued === startFrame) {
+                    startFrame = null
+                    pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble())
+                    Log.i(TAG, "start: board accepted WarmUp — sending Running")
+                }
+            }
 
             val v = FitPro.parse(reply, READS).filter { (f, value) ->
                 // Reject anything outside what the machine says it can do.
@@ -2771,6 +2873,7 @@ class MainActivity : Activity() {
         // then stays up until acknowledged, and re-arms instantly if 8 recurs.
         val keyOut = boardMode == FitPro.Mode.DMK
         if (keyOut) dmkLatched = true
+        val prevBoardMode = lastBoardMode
         if (boardMode != null && boardMode != lastBoardMode) {
             Log.i(TAG, "board WorkoutMode -> $boardMode (${FitPro.Mode.name(boardMode)})")
             lastBoardMode = boardMode
@@ -2797,6 +2900,23 @@ class MainActivity : Activity() {
             rampTo = 0.0
             rampReason = ""
         }
+        // Physical STOP key on the console pauses the board directly. Follow a
+        // genuine transition into PAUSE (never an already-paused state while a
+        // RESUME write is in flight) so the clock doesn't keep ticking over a
+        // stopped belt.
+        if (!keyOut && boardMode == FitPro.Mode.PAUSE &&
+            prevBoardMode != null && prevBoardMode != FitPro.Mode.PAUSE &&
+            Session.isMoving(session)) {
+            Log.i(TAG, "board paused itself (console STOP key?) — pausing workout to match")
+            accumulatedMs += SystemClock.elapsedRealtime() - activeSince
+            session = Session.PAUSED
+            phaseEndsAt = 0L
+            if (targetKph > 0.0) pausedKph = targetKph
+            targetKph = 0.0
+            stopping = false
+            rampTo = 0.0
+            rampReason = ""
+        }
 
         val rawDistance = v[FitPro.Field.DISTANCE] ?: 0.0
         val rawCalories = v[FitPro.Field.CALORIES] ?: 0.0
@@ -2809,6 +2929,7 @@ class MainActivity : Activity() {
 
         val actual = v[FitPro.Field.ACTUAL_KPH] ?: 0.0
         lastActualKph = actual
+        lastBoardKph = v[FitPro.Field.KPH] ?: 0.0
         // Must come before the "confirmed stopped" check below, which is about
         // the belt rather than about ActualKph and has to see this frame's
         // verdict, not the previous one's.
@@ -3553,6 +3674,21 @@ class MainActivity : Activity() {
             if (why != null) { Log.i(TAG, "sleep: board will not report ${f.name} ($why)"); continue }
             Log.i(TAG, "sleep: ${f.name} = ${FitPro.parse(reply, one)[f]}")
         }
+    }
+
+    /** Abandon a start the board refused, returning cleanly to the welcome screen. */
+    private fun abortStart(why: String) {
+        Log.w(TAG, "start: abandoned — $why")
+        startFrame = null
+        rampTo = 0.0
+        rampReason = ""
+        targetKph = 0.0
+        session = Session.WELCOME
+        workout = "none"
+        clearPlan()
+        resetSession()
+        pendingWrite = null
+        repaint()
     }
 
     private fun readLimits() {
