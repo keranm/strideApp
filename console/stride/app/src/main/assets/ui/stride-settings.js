@@ -1090,7 +1090,7 @@
     var a = {};
     try { a = JSON.parse(bridge().about()); } catch (e) {}
     var g = group('');
-    g.appendChild(row('STRIDE', '', el('div', 'sx-ro', a.version + ' · build ' + a.build)));
+    g.appendChild(row('STRIDE', '', el('div', 'sx-ro', a.version)));
     g.appendChild(row('Treadmill board', 'Detected over USB serial at start-up.',
       el('div', 'sx-ro', a.board || '—')));
     g.appendChild(row('Console', '', el('div', 'sx-ro', 'Android ' + a.android)));
