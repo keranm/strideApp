@@ -41,6 +41,8 @@ class MainActivity : Activity() {
         const val VOICE_LEAD_SEC = 3.0
         /** Max time to hold the HUD ribbon waiting for HA TTS audio before showing text anyway. */
         const val VOICE_SYNC_MS = 4_500L
+        /** Stage 1 (dim clock) lasts this long before Stage 2 turns the backlight off. */
+        const val DEEP_SLEEP_AFTER_DIM_MS = 2 * 60_000L
 
         /** Where treadmill fields may live, in the order they are tried. */
         val DEVICE_CANDIDATES = listOf(
@@ -450,6 +452,16 @@ class MainActivity : Activity() {
     private val voice by lazy { CoachVoice(this) }
     private val coach = Coach()
     private val coachLog by lazy { CoachLog(this) }
+
+    /**
+     * Two-stage screen sleep:
+     *   0 = awake (cfg.brightness())
+     *   1 = Stage 1 dim clock (0.02f)
+     *   2 = Stage 2 backlight off (BRIGHTNESS_OVERRIDE_OFF / 0.0f, WebView renders paused)
+     */
+    @Volatile private var sleepStage = 0
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val deepSleepRunnable = Runnable { enterDeepSleep() }
 
     /**
      * When Home Assistant TTS is active, hold the HUD ribbon briefly so the
@@ -1481,15 +1493,46 @@ class MainActivity : Activity() {
             return cfg.json().toString()
         }
 
-        /** Screen sleep. The panel is the only light in the room at 6am. */
+        /**
+         * Two-stage screen sleep.
+         *
+         * Stage 1 dims to 2% for the clock overlay, then schedules Stage 2
+         * ([DEEP_SLEEP_AFTER_DIM_MS] later) which drives the backlight to 0.0f
+         * (physically off on the panel) and pauses 5 Hz WebView repaints.
+         * Any tap calls `dim(false)`, cancelling Stage 2 and restoring full
+         * brightness immediately.
+         */
         @JavascriptInterface fun dim(on: Boolean) {
             runOnUiThread {
-                window.attributes = window.attributes.apply {
-                    // Waking goes back to STRIDE's own Brightness, not to "no
-                    // override": that hands the panel to the system setting,
-                    // which STRIDE never sets and which can be 0, leaving the
-                    // screen near-black after every sleep.
-                    screenBrightness = if (on) 0.02f else cfg.brightness()
+                mainHandler.removeCallbacks(deepSleepRunnable)
+                if (on) {
+                    if (sleepStage == 0) {
+                        sleepStage = 1
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        window.attributes = window.attributes.apply {
+                            screenBrightness = 0.02f
+                        }
+                        Log.i(TAG, "sleep: stage 1 (dim clock); deep sleep in ${DEEP_SLEEP_AFTER_DIM_MS / 1000}s")
+                    }
+                    if (sleepStage == 1) {
+                        mainHandler.postDelayed(deepSleepRunnable, DEEP_SLEEP_AFTER_DIM_MS)
+                    }
+                } else {
+                    val was = sleepStage
+                    sleepStage = 0
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    window.attributes = window.attributes.apply {
+                        // Waking goes back to STRIDE's own Brightness, not to "no
+                        // override": that hands the panel to the system setting,
+                        // which STRIDE never sets and which can be 0, leaving the
+                        // screen near-black after every sleep.
+                        screenBrightness = cfg.brightness()
+                    }
+                    if (was == 2) {
+                        web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(false)", null)
+                        repaint()
+                    }
+                    if (was > 0) Log.i(TAG, "sleep: awake (stage $was -> 0)")
                 }
             }
         }
@@ -1635,7 +1678,29 @@ class MainActivity : Activity() {
     }
 
     private fun applyBrightness() = runOnUiThread {
-        window.attributes = window.attributes.apply { screenBrightness = cfg.brightness() }
+        if (sleepStage == 0) {
+            window.attributes = window.attributes.apply { screenBrightness = cfg.brightness() }
+        }
+    }
+
+    /**
+     * Stage 2 sleep: drop backlight to the hardware floor (1/255 — note 0.0f
+     * and 0.001f both truncate to 0 on Android 9 MediaTek, which Android treats
+     * as "no override" and snaps back to 192/255!), hide the clock text, pause
+     * 5 Hz WebView repaints, and clear FLAG_KEEP_SCREEN_ON so Android's own
+     * display timeout can power the panel and backlight completely OFF (0/255)
+     * when `screen_off_timeout` is finite.
+     */
+    private fun enterDeepSleep() {
+        if (sleepStage != 1) return
+        if (session != Session.WELCOME && session != Session.SUMMARY) return
+        sleepStage = 2
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.attributes = window.attributes.apply {
+            screenBrightness = 0.004f
+        }
+        web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(true)", null)
+        Log.i(TAG, "sleep: stage 2 (backlight floor + FLAG_KEEP_SCREEN_ON cleared)")
     }
 
     /** Hold a connection only when a strap could actually be used. */
@@ -2491,6 +2556,18 @@ class MainActivity : Activity() {
     /** Coming back on screen re-checks the board, in case a question was lost. */
     override fun onResume() {
         super.onResume()
+        // If Android woke the panel from Stage 2 (Display OFF), land on Stage 1
+        // (readable dim clock + "Tap to wake") and re-arm Stage 2 in case it was
+        // an accidental bump.
+        if (sleepStage == 2) {
+            sleepStage = 1
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            window.attributes = window.attributes.apply { screenBrightness = 0.02f }
+            web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(false)", null)
+            mainHandler.removeCallbacks(deepSleepRunnable)
+            mainHandler.postDelayed(deepSleepRunnable, DEEP_SLEEP_AFTER_DIM_MS)
+            Log.i(TAG, "sleep: panel resumed -> stage 1 (dim clock)")
+        }
         if (!running) acquireBoard()
     }
 
@@ -2523,10 +2600,47 @@ class MainActivity : Activity() {
         if (!BuildConfig.DEBUG || debugHookReceiver != null) return
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                debugStallMs = i.getLongExtra("ms", 8000L).coerceIn(0L, 30_000L)
+                when (i.action) {
+                    "dev.stride.hud.DEBUG_STALL_POLL" ->
+                        debugStallMs = i.getLongExtra("ms", 8000L).coerceIn(0L, 30_000L)
+                    "dev.stride.hud.DEBUG_SLEEP" -> {
+                        val stage = i.getIntExtra("stage", 2)
+                        runOnUiThread {
+                            mainHandler.removeCallbacks(deepSleepRunnable)
+                            when (stage) {
+                                0 -> {
+                                    sleepStage = 0
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                    window.attributes = window.attributes.apply {
+                                        screenBrightness = cfg.brightness()
+                                    }
+                                    web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(false)", null)
+                                    repaint()
+                                    Log.i(TAG, "debug: sleep -> awake")
+                                }
+                                1 -> {
+                                    sleepStage = 1
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                    window.attributes = window.attributes.apply {
+                                        screenBrightness = 0.02f
+                                    }
+                                    web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(false)", null)
+                                    Log.i(TAG, "debug: sleep -> stage 1 (dim)")
+                                }
+                                else -> {
+                                    sleepStage = 1
+                                    enterDeepSleep()
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        val f = IntentFilter("dev.stride.hud.DEBUG_STALL_POLL")
+        val f = IntentFilter().apply {
+            addAction("dev.stride.hud.DEBUG_STALL_POLL")
+            addAction("dev.stride.hud.DEBUG_SLEEP")
+        }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(r, f)
         debugHookReceiver = r
@@ -3567,6 +3681,10 @@ class MainActivity : Activity() {
 
     /** Hand a state snapshot to the page. */
     private fun push(s: Snapshot) {
+        // While the backlight is off at rest, skip 5 Hz WebView repaints to save CPU/GPU.
+        if (sleepStage == 2 && (s.session == Session.WELCOME || s.session == Session.SUMMARY)) {
+            return
+        }
         val json = s.toJson()
         runOnUiThread { web.evaluateJavascript("window.render($json)", null) }
     }
@@ -3984,6 +4102,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         running = false
+        mainHandler.removeCallbacks(deepSleepRunnable)
         ftms.stop()
         voice.close()
         mqtt.close()

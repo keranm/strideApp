@@ -977,7 +977,7 @@
 
     var g = group('');
     g.appendChild(row('Sleep after',
-      'Shows a clock. Any tap wakes it, and the belt never sleeps mid-walk.',
+      'Dims to a clock after this, then turns the backlight off 2 min later. Any tap wakes it.',
       stepper('sleep_min', S.sleep_min || 5, 1, 60, 1, 'min')));
     g.appendChild(row('Clock', '',
       segment('clock_24', [['true', '24 hour'], ['false', '12 hour']],
