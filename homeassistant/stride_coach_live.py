@@ -333,14 +333,14 @@ def tts_only_automation(tts_engine: str) -> dict:
         "triggers": [{"trigger": "mqtt", "topic": EVENT_TOPIC}],
         "conditions": [{
             "condition": "template",
-            "value_template": "{{ trigger.payload_json.line | default('') | trim | length > 0 }}",
+            "value_template": "{{ (trigger.payload_json.spoken | default(trigger.payload_json.line) | default('') | trim | length) > 0 }}",
         }],
         "actions": [
             {
                 "action": "rest_command.stride_tts",
                 "data": {
                     "engine": tts_engine,
-                    "message": "{{ trigger.payload_json.line }}",
+                    "message": "{{ trigger.payload_json.spoken | default(trigger.payload_json.line) }}",
                 },
                 "response_variable": "audio",
             },

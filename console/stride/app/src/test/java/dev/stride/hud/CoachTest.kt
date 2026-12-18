@@ -477,4 +477,36 @@ class CoachTest {
         assertTrue("Expected segment lookahead at 18s with 3s voice lead", moment != null && moment.kind == "segment")
         assertTrue("Line should state adjusted 'in 15 s', got: ${moment?.line}", moment!!.line.contains("in 15 s"))
     }
+
+    @Test
+    fun toSpoken_expandsUnitsAbbreviationsAndFractionsForTts() {
+        val coach = Coach { 0L }
+
+        val cases = listOf(
+            "Held 8.4 km/h right over that 6.5% climb — strong." to
+                "Held 8.4 kilometres an hour right over that 6.5 percent climb, strong.",
+            "6.5% climb in 15 s for 3½ min. Settle your breathing early." to
+                "6.5 percent climb in 15 seconds for 3 and a half minutes. Settle your breathing early.",
+            "Drops downhill to -1% in 15 s for 2 min — shake the legs loose." to
+                "Drops downhill to minus 1 percent in 15 seconds for 2 minutes, shake the legs loose.",
+            "9.5% climb in 15 s — only 90 s. Shorten the stride and stay tall." to
+                "9.5 percent climb in 15 seconds, only 90 seconds. Shorten the stride and stay tall.",
+            "Halfway — 1.99 km down, on pace for 3.9 km (129 m behind last time)." to
+                "Halfway, 1.99 kilometres down, on pace for 3.9 kilometres, 129 metres behind last time.",
+            "2 km — 7:30/km split, 11s faster than the last. Negative split working." to
+                "2 kilometres, 7 30 per kilometre split, 11 seconds faster than the last. Negative split working.",
+            "1-min moving HRR: -14 bpm (now 148 bpm)." to
+                "1-minute moving heart rate recovery: down 14 beats per minute, now 148 beats per minute.",
+            "2.34 mi in 29 min — averaged 5.0 mph at 142 bpm." to
+                "2.34 miles in 29 minutes, averaged 5 miles an hour at 142 beats per minute.",
+            "5.70 km in 44 min on Steady — finished 22s/km faster than you started." to
+                "5.70 kilometres in 44 minutes on Steady, finished 22 seconds per kilometre faster than you started.",
+        )
+
+        for ((raw, expected) in cases) {
+            val actual = coach.toSpoken(raw)
+            println("  [TTS] $raw\n     -> $actual")
+            assertEquals("Mismatch for: $raw", expected, actual)
+        }
+    }
 }

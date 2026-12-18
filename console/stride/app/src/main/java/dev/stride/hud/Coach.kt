@@ -397,6 +397,7 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         return JSONObject()
             .put("kind", m.kind)
             .put("line", m.line)
+            .put("spoken", toSpoken(m.line))
             .put("detail", m.detail)
             .put("voice", config.voice)
             .put("units", if (config.imperial) "mi" else "km")
@@ -1194,9 +1195,9 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
                 "${fmtDistDelta(s.distance - last.distance)} further than last time's ${s.plan}"
             splitPacesSec.size >= 3 && splitPacesSec.last() <= splitPacesSec.first() - 8.0 ->
                 "finished ${(splitPacesSec.first() - splitPacesSec.last()).roundToInt()}s/${unitShort()} faster than you started"
-            s.avgPulse > 0 && baseline.recentAvgPulse > 0 &&
+            s.elapsed >= 1200.0 && s.avgPulse > 0 && baseline.recentAvgPulse > 0 &&
                 abs(s.avgSpeed - baseline.recentAvgSpeed) <= 0.4 &&
-                s.avgPulse <= baseline.recentAvgPulse - 4 ->
+                (baseline.recentAvgPulse - s.avgPulse) in 4..18 ->
                 "same pace as recent runs at ${baseline.recentAvgPulse - s.avgPulse} bpm lower"
             s.maxIncline >= 8.0 ->
                 "handled ${fmtGrade(s.maxIncline)} and averaged ${fmtSpeed(s.avgSpeed)}"
@@ -1385,4 +1386,113 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         if (s.avgPulse > 0) ", avg ${s.avgPulse} bpm" else ""
 
     private fun round1(v: Double): Double = (v * 10.0).roundToInt() / 10.0
+
+    /**
+     * Convert a concise HUD ribbon line into natural spoken English for TTS
+     * engines like Piper, which otherwise read abbreviations literally
+     * ("8.4 km/h" -> "eight point four k m slash h", "15 s" -> "fifteen ess").
+     */
+    fun toSpoken(line: String): String {
+        var t = line
+        fun cleanNum(num: String): String = num.removeSuffix(".0").removeSuffix(".00")
+
+        // Em-dash and parentheses -> natural pauses
+        t = t.replace(" — ", ", ")
+        t = t.replace("—", ", ")
+        t = t.replace(" (", ", ")
+        t = t.replace("(", "")
+        t = t.replace(")", "")
+
+        // Data Nerd summary slash: "3.91 km / 29 min" -> "3.91 km in 29 min"
+        t = Regex("""(\d+(?:\.\d+)?\s*(?:km|mi))\s*/\s*(\d+\s*min)""")
+            .replace(t) { "${it.groupValues[1]} in ${it.groupValues[2]}" }
+
+        // Split paces: "7:30/km" -> "7 30 per kilometre", "7:00/km" -> "7 minutes per kilometre"
+        t = Regex("""(\d+):(\d{2})/(km|mi)\b""").replace(t) { m ->
+            val mins = m.groupValues[1]
+            val secs = m.groupValues[2]
+            val unit = if (m.groupValues[3] == "mi") "mile" else "kilometre"
+            when {
+                secs == "00" -> "$mins minutes per $unit"
+                secs.startsWith("0") -> "$mins oh ${secs[1]} per $unit"
+                else -> "$mins $secs per $unit"
+            }
+        }
+
+        // Split deltas: "22s/km" or "-14s"
+        t = Regex("""(\d+)\s*s/(km|mi)\b""").replace(t) { m ->
+            val n = m.groupValues[1]
+            val unit = if (m.groupValues[2] == "mi") "mile" else "kilometre"
+            val secWord = if (n == "1") "second" else "seconds"
+            "$n $secWord per $unit"
+        }
+
+        // Half-minutes: "2½ min" -> "2 and a half minutes"
+        t = Regex("""(\d+)½\s*min\b""").replace(t) { "${it.groupValues[1]} and a half minutes" }
+        t = t.replace("½", " and a half")
+
+        // Speeds: "8.4 km/h" -> "8.4 kilometres an hour", "8.0 km/h" -> "8 kilometres an hour"
+        t = Regex("""(\d+(?:\.\d+)?)\s*km/h\b""").replace(t) {
+            "${cleanNum(it.groupValues[1])} kilometres an hour"
+        }
+        t = Regex("""(\d+(?:\.\d+)?)\s*mph\b""").replace(t) {
+            "${cleanNum(it.groupValues[1])} miles an hour"
+        }
+
+        // Distances: km, mi, m, yd
+        t = Regex("""(\d+(?:\.\d+)?)\s*km\b""").replace(t) {
+            val n = cleanNum(it.groupValues[1])
+            "$n ${if (n == "1") "kilometre" else "kilometres"}"
+        }
+        t = Regex("""(\d+(?:\.\d+)?)\s*mi\b""").replace(t) {
+            val n = cleanNum(it.groupValues[1])
+            "$n ${if (n == "1") "mile" else "miles"}"
+        }
+        t = Regex("""(\d+)\s*m\b""").replace(t) {
+            val n = it.groupValues[1]
+            "$n ${if (n == "1") "metre" else "metres"}"
+        }
+        t = Regex("""(\d+)\s*yd\b""").replace(t) {
+            val n = it.groupValues[1]
+            "$n ${if (n == "1") "yard" else "yards"}"
+        }
+
+        // Durations: s, min (both "15 s", "11s", and "1-min")
+        t = Regex("""\b(\d+)-min\b""").replace(t) { "${it.groupValues[1]}-minute" }
+        t = Regex("""\b(\d+)\s*s\b""").replace(t) {
+            val n = it.groupValues[1]
+            "$n ${if (n == "1") "second" else "seconds"}"
+        }
+        t = Regex("""\b(\d+)\s*min\b""").replace(t) {
+            val n = it.groupValues[1]
+            "$n ${if (n == "1") "minute" else "minutes"}"
+        }
+
+        // Signed/unsigned grades: "-1%" -> "minus 1 percent", "6.5%" -> "6.5 percent"
+        t = Regex("""-(\d+(?:\.\d+)?)%""").replace(t) {
+            "minus ${cleanNum(it.groupValues[1])} percent"
+        }
+        t = Regex("""(\d+(?:\.\d+)?)%""").replace(t) {
+            "${cleanNum(it.groupValues[1])} percent"
+        }
+
+        // Heart rate, signs, abbreviations
+        t = Regex("""±(\d+)""").replace(t) { "within ${it.groupValues[1]}" }
+        t = Regex("""\+(\d+)""").replace(t) { "plus ${it.groupValues[1]}" }
+        t = Regex("""(?<!\w)-(\d+)\s*(beats|bpm|second|seconds)""").replace(t) {
+            "down ${it.groupValues[1]} ${it.groupValues[2]}"
+        }
+        t = Regex("""\bbpm\b""").replace(t, "beats per minute")
+        t = Regex("""\bHRR\b""").replace(t, "heart rate recovery")
+        t = Regex("""\bHR's\b""").replace(t, "heart rate has")
+        t = Regex("""\bHR\b""").replace(t, "heart rate")
+        t = Regex("""\best\.\s*""").replace(t, "estimated ")
+        t = Regex("""\bavg\b""").replace(t, "average")
+        t = Regex("""\bvs\s+prev\b""").replace(t, "versus previous")
+        t = Regex("""\bvs\b""").replace(t, "versus")
+
+        // Clean any double spaces or awkward punctuation from substitutions
+        t = Regex("""\s{2,}""").replace(t, " ").replace(" ,", ",").replace(" .", ".").trim()
+        return t
+    }
 }

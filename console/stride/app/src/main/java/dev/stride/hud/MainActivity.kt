@@ -37,10 +37,14 @@ class MainActivity : Activity() {
         const val TAG = FitProConnection.TAG
         const val ACTION_USB_PERMISSION = "dev.stride.hud.USB_PERMISSION"
         const val POLL_MS = 200L
-        /** How many seconds earlier terrain lookaheads fire when HA TTS is active. */
-        const val VOICE_LEAD_SEC = 3.0
+        /**
+         * How many seconds earlier terrain lookaheads fire when HA TTS is active.
+         * Covers Piper synthesis (~2.3 s) + MediaPlayer buffering + the first
+         * clause being spoken so "in 15 seconds" lands right on 0:15.
+         */
+        const val VOICE_LEAD_SEC = 5.5
         /** Max time to hold the HUD ribbon waiting for HA TTS audio before showing text anyway. */
-        const val VOICE_SYNC_MS = 4_500L
+        const val VOICE_SYNC_MS = 5_500L
         /** Stage 1 (dim clock) lasts this long before Stage 2 turns the backlight off. */
         const val DEEP_SLEEP_AFTER_DIM_MS = 2 * 60_000L
 
@@ -1686,21 +1690,23 @@ class MainActivity : Activity() {
     /**
      * Stage 2 sleep: drop backlight to the hardware floor (1/255 — note 0.0f
      * and 0.001f both truncate to 0 on Android 9 MediaTek, which Android treats
-     * as "no override" and snaps back to 192/255!), hide the clock text, pause
-     * 5 Hz WebView repaints, and clear FLAG_KEEP_SCREEN_ON so Android's own
-     * display timeout can power the panel and backlight completely OFF (0/255)
-     * when `screen_off_timeout` is finite.
+     * as "no override" and snaps back to 192/255!), hide the clock text, and
+     * pause 5 Hz WebView repaints.
+     *
+     * Deliberately keeps FLAG_KEEP_SCREEN_ON: on NordicTrack C 1750 hardware,
+     * true Android Display OFF powers down the touch controller (mtk-tpd) and
+     * physical console buttons do not emit Android wake keys, which would trap
+     * the screen dark with no way to wake it.
      */
     private fun enterDeepSleep() {
         if (sleepStage != 1) return
         if (session != Session.WELCOME && session != Session.SUMMARY) return
         sleepStage = 2
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes = window.attributes.apply {
             screenBrightness = 0.004f
         }
         web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(true)", null)
-        Log.i(TAG, "sleep: stage 2 (backlight floor + FLAG_KEEP_SCREEN_ON cleared)")
+        Log.i(TAG, "sleep: stage 2 (backlight floor 1/255, idle repaints paused)")
     }
 
     /** Hold a connection only when a strap could actually be used. */
@@ -2716,6 +2722,7 @@ class MainActivity : Activity() {
             Log.i(TAG, "coach: voice ready in ${took} ms ($kind)" +
                     if (displayJson != null) " — syncing ribbon + audio" else " — ribbon already shown")
             if (url.isNotEmpty()) {
+                coachLog.markLastAudio(kind)
                 voice.play(url) {
                     if (displayJson != null) showCoach(displayJson)
                 }

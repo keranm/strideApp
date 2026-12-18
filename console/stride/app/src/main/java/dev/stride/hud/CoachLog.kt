@@ -73,6 +73,18 @@ class CoachLog(context: Context) {
         )
     }
 
+    /** Mark the most recent matching entry as having played TTS audio. */
+    @Synchronized
+    fun markLastAudio(kind: String) {
+        for (i in currentEntries.indices.reversed()) {
+            val e = currentEntries[i]
+            if (kind.isEmpty() || e.optString("kind") == kind) {
+                e.put("audio", true)
+                return
+            }
+        }
+    }
+
     /** Flush the current workout's transcript to disk (newest first, capped at [KEEP]). */
     @Synchronized
     fun finish(startedAt: Long, elapsedSec: Double, distanceM: Double) {
