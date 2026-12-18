@@ -37,6 +37,16 @@ class MainActivity : Activity() {
         const val TAG = FitProConnection.TAG
         const val ACTION_USB_PERMISSION = "dev.stride.hud.USB_PERMISSION"
         const val POLL_MS = 200L
+        /**
+         * How many seconds earlier terrain lookaheads fire when HA TTS is active.
+         * Covers Piper synthesis (~2.3 s) + MediaPlayer buffering + the first
+         * clause being spoken so "in 15 seconds" lands right on 0:15.
+         */
+        const val VOICE_LEAD_SEC = 5.5
+        /** Max time to hold the HUD ribbon waiting for HA TTS audio before showing text anyway. */
+        const val VOICE_SYNC_MS = 5_500L
+        /** Stage 1 (dim clock) lasts this long before Stage 2 turns the backlight off. */
+        const val DEEP_SLEEP_AFTER_DIM_MS = 2 * 60_000L
 
         /** Where treadmill fields may live, in the order they are tried. */
         val DEVICE_CANDIDATES = listOf(
@@ -445,6 +455,25 @@ class MainActivity : Activity() {
     private val ftms by lazy { Ftms(this) }
     private val voice by lazy { CoachVoice(this) }
     private val coach = Coach()
+    private val coachLog by lazy { CoachLog(this) }
+
+    /**
+     * Two-stage screen sleep:
+     *   0 = awake (cfg.brightness())
+     *   1 = Stage 1 dim clock (0.02f)
+     *   2 = Stage 2 backlight off (BRIGHTNESS_OVERRIDE_OFF / 0.0f, WebView renders paused)
+     */
+    @Volatile private var sleepStage = 0
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val deepSleepRunnable = Runnable { enterDeepSleep() }
+
+    /**
+     * When Home Assistant TTS is active, hold the HUD ribbon briefly so the
+     * text lands on screen at the exact instant the speaker starts talking.
+     */
+    private data class PendingCoach(val kind: String, val line: String, val sinceMs: Long)
+    private val pendingCoachLock = Any()
+    private var pendingCoach: PendingCoach? = null
 
     @Volatile private var running = false
     /** A usb-wait thread is alive. See [acquireBoard]. */
@@ -874,6 +903,7 @@ class MainActivity : Activity() {
             workout = WORKOUT
             clearPlan()
             resetSession()
+            prepareCoachForSession()
             session = Session.WARMUP
             activeSince = SystemClock.elapsedRealtime()
             phaseEndsAt = activeSince + cfg.warmupMs()
@@ -920,6 +950,7 @@ class MainActivity : Activity() {
 
             workout = WORKOUT
             resetSession()
+            prepareCoachForSession()
             session = Session.ACTIVE
             activeSince = SystemClock.elapsedRealtime()
             phaseEndsAt = 0L
@@ -991,6 +1022,7 @@ class MainActivity : Activity() {
 
             workout = WORKOUT
             resetSession()
+            prepareCoachForSession()
             session = Session.ACTIVE
             activeSince = SystemClock.elapsedRealtime()
             phaseEndsAt = 0L
@@ -1159,6 +1191,8 @@ class MainActivity : Activity() {
             summaryLine = ""
             summaryUrl = ""
             summarySpoken = false
+            synchronized(pendingCoachLock) { pendingCoach = null }
+            coachLog.discard()
             clearPlan()
             resetSession()
             // Leaving the summary ends any easing still in flight. The console
@@ -1272,6 +1306,7 @@ class MainActivity : Activity() {
          * words while the audio played on would be the worst of both.
          */
         @JavascriptInterface fun hushCoach() {
+            synchronized(pendingCoachLock) { pendingCoach = null }
             voice.stop()
             coach.hush()
         }
@@ -1462,15 +1497,46 @@ class MainActivity : Activity() {
             return cfg.json().toString()
         }
 
-        /** Screen sleep. The panel is the only light in the room at 6am. */
+        /**
+         * Two-stage screen sleep.
+         *
+         * Stage 1 dims to 2% for the clock overlay, then schedules Stage 2
+         * ([DEEP_SLEEP_AFTER_DIM_MS] later) which drives the backlight to 0.0f
+         * (physically off on the panel) and pauses 5 Hz WebView repaints.
+         * Any tap calls `dim(false)`, cancelling Stage 2 and restoring full
+         * brightness immediately.
+         */
         @JavascriptInterface fun dim(on: Boolean) {
             runOnUiThread {
-                window.attributes = window.attributes.apply {
-                    // Waking goes back to STRIDE's own Brightness, not to "no
-                    // override": that hands the panel to the system setting,
-                    // which STRIDE never sets and which can be 0, leaving the
-                    // screen near-black after every sleep.
-                    screenBrightness = if (on) 0.02f else cfg.brightness()
+                mainHandler.removeCallbacks(deepSleepRunnable)
+                if (on) {
+                    if (sleepStage == 0) {
+                        sleepStage = 1
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        window.attributes = window.attributes.apply {
+                            screenBrightness = 0.02f
+                        }
+                        Log.i(TAG, "sleep: stage 1 (dim clock); deep sleep in ${DEEP_SLEEP_AFTER_DIM_MS / 1000}s")
+                    }
+                    if (sleepStage == 1) {
+                        mainHandler.postDelayed(deepSleepRunnable, DEEP_SLEEP_AFTER_DIM_MS)
+                    }
+                } else {
+                    val was = sleepStage
+                    sleepStage = 0
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    window.attributes = window.attributes.apply {
+                        // Waking goes back to STRIDE's own Brightness, not to "no
+                        // override": that hands the panel to the system setting,
+                        // which STRIDE never sets and which can be 0, leaving the
+                        // screen near-black after every sleep.
+                        screenBrightness = cfg.brightness()
+                    }
+                    if (was == 2) {
+                        web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(false)", null)
+                        repaint()
+                    }
+                    if (was > 0) Log.i(TAG, "sleep: awake (stage $was -> 0)")
                 }
             }
         }
@@ -1602,23 +1668,77 @@ class MainActivity : Activity() {
 
             Settings.HR_SOURCE, Settings.HR_ADDR -> applyStrap()
 
+            Settings.COACH_ON, Settings.COACH_TALK, Settings.COACH_VOICE,
+            Settings.COACH_REMOTE, Settings.COACH_MILESTONES, Settings.UNITS -> applyCoachSettings()
+
             // A reset changes everything at once.
             "" -> {
                 Thread { applyMqttSettings() }.start()
                 applyBrightness()
                 applyStrap()
+                applyCoachSettings()
             }
         }
     }
 
     private fun applyBrightness() = runOnUiThread {
-        window.attributes = window.attributes.apply { screenBrightness = cfg.brightness() }
+        if (sleepStage == 0) {
+            window.attributes = window.attributes.apply { screenBrightness = cfg.brightness() }
+        }
+    }
+
+    /**
+     * Stage 2 sleep: drop backlight to the hardware floor (1/255 — note 0.0f
+     * and 0.001f both truncate to 0 on Android 9 MediaTek, which Android treats
+     * as "no override" and snaps back to 192/255!), hide the clock text, and
+     * pause 5 Hz WebView repaints.
+     *
+     * Deliberately keeps FLAG_KEEP_SCREEN_ON: on NordicTrack C 1750 hardware,
+     * true Android Display OFF powers down the touch controller (mtk-tpd) and
+     * physical console buttons do not emit Android wake keys, which would trap
+     * the screen dark with no way to wake it.
+     */
+    private fun enterDeepSleep() {
+        if (sleepStage != 1) return
+        if (session != Session.WELCOME && session != Session.SUMMARY) return
+        sleepStage = 2
+        window.attributes = window.attributes.apply {
+            screenBrightness = 0.004f
+        }
+        web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(true)", null)
+        Log.i(TAG, "sleep: stage 2 (backlight floor 1/255, idle repaints paused)")
     }
 
     /** Hold a connection only when a strap could actually be used. */
     private fun applyStrap() {
         if (cfg.hrSource() == "grips" || cfg.hrAddr().isBlank()) strap.disconnect()
         else strap.connect(cfg.hrAddr())
+    }
+
+    /** Push current settings into the local coach engine. */
+    private fun applyCoachSettings() {
+        val wantVoice = cfg.coachRemote() && cfg.coachedFor(walker) && mqtt.connected
+        coach.config = Coach.Config(
+            enabled = cfg.coachOn(),
+            talk = cfg.coachTalk(),
+            voice = cfg.coachVoice(),
+            milestones = cfg.coachMilestones(),
+            imperial = cfg.units() == "mi",
+            voiceLeadSec = if (wantVoice) VOICE_LEAD_SEC else 0.0,
+        )
+    }
+
+    /** Seed the coach with this walker's recent history and open a fresh coach log. */
+    private fun prepareCoachForSession() {
+        applyCoachSettings()
+        val planTotal = planSteps.lastOrNull()?.endSec ?: 0.0
+        coach.baseline = Coach.Baseline.from(
+            walks = history.recent(walker, 50),
+            plan = planName,
+            planTotalSec = planTotal,
+            nowEpochMs = System.currentTimeMillis(),
+        )
+        coachLog.begin(walker, planName, coach.config.voice, coach.config.talk, cfg.units())
     }
 
     /**
@@ -2011,6 +2131,26 @@ class MainActivity : Activity() {
             plan = planName,
         ))
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
+        // If no 98% plan summary ran (free run or early finish), generate a local closing line now.
+        if (summaryLine.isEmpty()) {
+            lastSnap?.copy(
+                elapsed = accumulatedMs / 1000.0,
+                distance = sessionDistance,
+                avgSpeed = avgPace(),
+                avgPulse = avgPulseNow(),
+                maxPulse = maxPulse,
+                maxIncline = maxIncline,
+                session = Session.SUMMARY,
+                plan = planName,
+            )?.let { endSnap ->
+                val closed = coach.closingLine(endSnap)
+                if (closed.isNotEmpty()) {
+                    summaryLine = closed
+                    coachLog.record(endSnap, "summary", closed, "local")
+                }
+            }
+        }
+        coachLog.finish(sessionStartWall(), accumulatedMs / 1000.0, sessionDistance)
         if (stopping) return          // the wind-down parks the machine after it
         rampReason = ""
         targetKph = 0.0
@@ -2305,6 +2445,7 @@ class MainActivity : Activity() {
         refreshWalkerHrMax()
         applyBrightness()
         applyStrap()
+        applyCoachSettings()
 
         val ui = chosenUi()
         Log.i(TAG, "ui: $ui (available: ${available().joinToString(", ")})")
@@ -2421,6 +2562,18 @@ class MainActivity : Activity() {
     /** Coming back on screen re-checks the board, in case a question was lost. */
     override fun onResume() {
         super.onResume()
+        // If Android woke the panel from Stage 2 (Display OFF), land on Stage 1
+        // (readable dim clock + "Tap to wake") and re-arm Stage 2 in case it was
+        // an accidental bump.
+        if (sleepStage == 2) {
+            sleepStage = 1
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            window.attributes = window.attributes.apply { screenBrightness = 0.02f }
+            web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(false)", null)
+            mainHandler.removeCallbacks(deepSleepRunnable)
+            mainHandler.postDelayed(deepSleepRunnable, DEEP_SLEEP_AFTER_DIM_MS)
+            Log.i(TAG, "sleep: panel resumed -> stage 1 (dim clock)")
+        }
         if (!running) acquireBoard()
     }
 
@@ -2453,10 +2606,47 @@ class MainActivity : Activity() {
         if (!BuildConfig.DEBUG || debugHookReceiver != null) return
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                debugStallMs = i.getLongExtra("ms", 8000L).coerceIn(0L, 30_000L)
+                when (i.action) {
+                    "dev.stride.hud.DEBUG_STALL_POLL" ->
+                        debugStallMs = i.getLongExtra("ms", 8000L).coerceIn(0L, 30_000L)
+                    "dev.stride.hud.DEBUG_SLEEP" -> {
+                        val stage = i.getIntExtra("stage", 2)
+                        runOnUiThread {
+                            mainHandler.removeCallbacks(deepSleepRunnable)
+                            when (stage) {
+                                0 -> {
+                                    sleepStage = 0
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                    window.attributes = window.attributes.apply {
+                                        screenBrightness = cfg.brightness()
+                                    }
+                                    web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(false)", null)
+                                    repaint()
+                                    Log.i(TAG, "debug: sleep -> awake")
+                                }
+                                1 -> {
+                                    sleepStage = 1
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                    window.attributes = window.attributes.apply {
+                                        screenBrightness = 0.02f
+                                    }
+                                    web.evaluateJavascript("window.STRIDE && STRIDE.setDeepSleep(false)", null)
+                                    Log.i(TAG, "debug: sleep -> stage 1 (dim)")
+                                }
+                                else -> {
+                                    sleepStage = 1
+                                    enterDeepSleep()
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        val f = IntentFilter("dev.stride.hud.DEBUG_STALL_POLL")
+        val f = IntentFilter().apply {
+            addAction("dev.stride.hud.DEBUG_STALL_POLL")
+            addAction("dev.stride.hud.DEBUG_SLEEP")
+        }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(r, f)
         debugHookReceiver = r
@@ -2506,31 +2696,64 @@ class MainActivity : Activity() {
     private fun onCoachLine(payload: String) {
         val obj = org.json.JSONObject(payload)
         val line = obj.optString("line").trim()
+        val kind = obj.optString("kind")
+        val url = obj.optString("url")
+        val ttsOnly = obj.optBoolean("tts_only", false)
+
+        // Direct-TTS mode: console staged the ribbon waiting for audio so both
+        // land simultaneously the instant MediaPlayer begins playback.
+        if (ttsOnly) {
+            val took = coach.heard(line)
+            if (kind == "summary") {
+                if (url.isNotEmpty()) {
+                    summaryUrl = url
+                    Log.i(TAG, "coach: summary voice ready in ${took} ms")
+                }
+                return
+            }
+            val pending = synchronized(pendingCoachLock) {
+                val p = pendingCoach
+                pendingCoach = null
+                p
+            }
+            val displayJson = pending?.let {
+                org.json.JSONObject().put("line", it.line).put("kind", it.kind).toString()
+            }
+            Log.i(TAG, "coach: voice ready in ${took} ms ($kind)" +
+                    if (displayJson != null) " — syncing ribbon + audio" else " — ribbon already shown")
+            if (url.isNotEmpty()) {
+                coachLog.markLastAudio(kind)
+                voice.play(url) {
+                    if (displayJson != null) showCoach(displayJson)
+                }
+            } else if (displayJson != null) {
+                showCoach(displayJson)
+            }
+            return
+        }
+
         if (line.isEmpty()) return
+        synchronized(pendingCoachLock) { pendingCoach = null }
         val safe = org.json.JSONObject()
             .put("line", line)
-            .put("kind", obj.optString("kind"))
+            .put("kind", kind)
             .toString()
-        // The round trip, every time. The fallback firing is the only symptom
-        // slow coaching has, and it looks identical whether Home Assistant took
-        // nine seconds or never answered at all. `grep "round trip"` over a
-        // walk's logcat says which, and how close to the wire the good ones are.
         val took = coach.heard(line)
         if (took >= 0) Log.i(TAG, "coach: round trip ${took} ms — \"$line\"")
         else Log.i(TAG, "coach: \"$line\" (nothing was waiting on it)")
-        if (obj.optString("kind") == "summary") {
-            // Held, both the words and the audio. This was asked for at 98% of
-            // the plan, so it arrives while there is still walking to do —
-            // showing or speaking it then would be the opposite of the point.
-            // `speakSummary` releases it once the summary is actually up.
+        lastSnap?.let { coachLog.record(it, kind.ifEmpty { "ha" }, line, "ha", url.isNotEmpty()) }
+        if (kind == "summary") {
             summaryLine = line
-            summaryUrl = obj.optString("url")
+            summaryUrl = url
             Log.i(TAG, "coach: closing line ready" +
                     if (summaryUrl.isEmpty()) " (no audio)" else "")
             return
         }
-        showCoach(safe)
-        obj.optString("url").takeIf { it.isNotEmpty() }?.let { voice.play(it) }
+        if (url.isNotEmpty()) {
+            voice.play(url) { showCoach(safe) }
+        } else {
+            showCoach(safe)
+        }
     }
 
     /**
@@ -2563,63 +2786,64 @@ class MainActivity : Activity() {
     }
 
     /**
-     * One frame through the coach: emit a moment if there is one, and fall back
-     * to the canned line if Home Assistant does not answer in time.
+     * One frame through the local-first coach.
      *
-     * The workout never waits on any of this — a moment that cannot be sent is
-     * simply lost, which is the correct outcome for a thing that was only ever
-     * going to be a sentence.
+     * When Home Assistant voice is active and connected, terrain lookaheads
+     * fire [VOICE_LEAD_SEC] earlier and the HUD ribbon waits up to
+     * [VOICE_SYNC_MS] for Piper's MP3 so ribbon and audio land together.
+     * If HA is disabled, offline, or slow past [VOICE_SYNC_MS], the console
+     * shows its local line on its own with no lost cues.
      */
     private fun coachTick(snap: Snapshot) {
-        coach.observe(snap)?.let { moment ->
-            Log.i(TAG, "coach moment: ${moment.kind} — ${moment.detail}")
-            // The live-coach prompt in Home Assistant carries one person's
-            // weight, blood pressure and target. Sending somebody else's walk
-            // to it would put those numbers in front of whoever is on the belt,
-            // so this has always been gated — but it was gated on the walker
-            // being *named Sam*, which meant a second person in the same
-            // house silently got a different product and no way to change it.
-            //
-            // It is now a property of the person, set in Settings, and an
-            // unknown walker gets nothing rather than falling through to "not
-            // Sam". Everyone else still gets the local canned lines, which
-            // are generic and name nobody.
-            //
-            // Whether the question actually left the building decides how long
-            // it is worth waiting for an answer. If it did not — no broker, or
-            // a walker with no coaching set up — there is nothing in flight and
-            // the eight-second wait is eight seconds of silence for nothing.
-            // Take the local line now.
-            val asked = if (cfg.coachedFor(walker)) {
-                mqtt.publishEvent(coach.payload(moment, snap))
-                mqtt.connected
-            } else {
-                Log.i(TAG, "coach: $walker is not set up for coaching, keeping it local")
-                false
-            }
-            if (!asked) coach.giveUp()?.let { showLocalCoach(it, "nobody to ask") }
+        val wantVoice = cfg.coachRemote() && cfg.coachedFor(walker) && mqtt.connected
+        val desiredLead = if (wantVoice) VOICE_LEAD_SEC else 0.0
+        if (coach.config.voiceLeadSec != desiredLead) {
+            coach.config = coach.config.copy(voiceLeadSec = desiredLead)
         }
-        coach.timedOut()?.let {
-            showLocalCoach(it, "no answer from HA in ${Coach.FALLBACK_MS / 1000}s")
-        }
-    }
 
-    /**
-     * A line the console wrote itself.
-     *
-     * The closing line is held rather than shown, exactly as it is when Home
-     * Assistant answers — it is asked for at 98% of the plan, so a walk with no
-     * coaching used to put "That is another one done" over the belt with a
-     * minute still to walk, and then show a blank summary.
-     */
-    private fun showLocalCoach(local: Coach.Local, why: String) {
-        Log.i(TAG, "coach: $why, using \"${local.text}\"")
-        if (local.kind == "summary") {
-            summaryLine = local.text
-            return
+        coach.observe(snap)?.let { moment ->
+            Log.i(TAG, "coach [${moment.kind}]: \"${moment.line}\" (${moment.detail})")
+            coachLog.record(snap, moment.kind, moment.line, "local")
+            if (moment.kind == "summary") {
+                summaryLine = moment.line
+                if (wantVoice) mqtt.publishEvent(coach.payload(moment, snap))
+            } else if (wantVoice) {
+                synchronized(pendingCoachLock) {
+                    pendingCoach = PendingCoach(
+                        moment.kind,
+                        moment.line,
+                        SystemClock.elapsedRealtime(),
+                    )
+                }
+                mqtt.publishEvent(coach.payload(moment, snap))
+            } else {
+                showCoach(
+                    org.json.JSONObject()
+                        .put("line", moment.line)
+                        .put("kind", moment.kind)
+                        .toString()
+                )
+            }
         }
-        showCoach(org.json.JSONObject()
-            .put("line", local.text).put("kind", "local").toString())
+
+        // Safety valve: if HA TTS takes longer than VOICE_SYNC_MS, show the
+        // ribbon anyway so a slow or unreachable TTS server never hides a cue.
+        val expired = synchronized(pendingCoachLock) {
+            val p = pendingCoach
+            if (p != null && SystemClock.elapsedRealtime() - p.sinceMs >= VOICE_SYNC_MS) {
+                pendingCoach = null
+                p
+            } else null
+        }
+        if (expired != null) {
+            Log.i(TAG, "coach: voice sync timeout (${VOICE_SYNC_MS} ms), showing ribbon now")
+            showCoach(
+                org.json.JSONObject()
+                    .put("line", expired.line)
+                    .put("kind", expired.kind)
+                    .toString()
+            )
+        }
     }
 
     private fun pollLoop() {
@@ -3218,6 +3442,11 @@ class MainActivity : Activity() {
             // one again, because the ground comes round rather than running out.
             nextLabel = nextStep(stepIndex)?.label ?: "",
             nextIncline = nextStep(stepIndex)?.incline ?: 0.0,
+            nextDuration = nextStep(stepIndex)?.seconds ?: 0.0,
+            remainingSteepClimbs = if (stepIndex >= 0 && stepIndex + 1 < planSteps.size) {
+                planSteps.subList(stepIndex + 1, planSteps.size)
+                    .count { it.incline >= Coach.STEEP_GRADE }
+            } else 0,
             planTotalSec = planSteps.lastOrNull()?.endSec ?: 0.0,
             // A route's steps are in metres, so its ascent is real and
             // measurable. A template's are in seconds and its climb depends on
@@ -3459,6 +3688,10 @@ class MainActivity : Activity() {
 
     /** Hand a state snapshot to the page. */
     private fun push(s: Snapshot) {
+        // While the backlight is off at rest, skip 5 Hz WebView repaints to save CPU/GPU.
+        if (sleepStage == 2 && (s.session == Session.WELCOME || s.session == Session.SUMMARY)) {
+            return
+        }
         val json = s.toJson()
         runOnUiThread { web.evaluateJavascript("window.render($json)", null) }
     }
@@ -3876,6 +4109,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         running = false
+        mainHandler.removeCallbacks(deepSleepRunnable)
         ftms.stop()
         voice.close()
         mqtt.close()

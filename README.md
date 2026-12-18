@@ -41,9 +41,11 @@ ordinary entities. I built it with Claude Code alongside me, and there's a
 [full write-up of how the jailbreak works](https://theidea.works/blog/jailbreak-nordictrack-treadmill/)
 if you'd rather read the story than the steps.
 
-**[v0.9.0](https://github.com/keranm/strideApp/releases/latest)** — in daily use,
-pairs with Zwift over Bluetooth FTMS, and now runs on Android 7 consoles,
-incline trainers (`0x05`), and Gen 7 / FitPro 2 boards (Android 13).
+**[v0.9.5](https://github.com/keranm/strideApp/releases/latest)** — in daily use,
+with a local-first in-workout coach (no cloud or LLM required), optional
+zero-LLM spoken voice via Home Assistant + Piper TTS, two-stage screen sleep,
+Bluetooth FTMS for Zwift, and support for Android 7–13 consoles including
+incline trainers (`0x05`) and Gen 7 / FitPro 2 boards.
 
 ![STRIDE on a NordicTrack console](docs/screenshots/oval-original.png)
 
@@ -169,8 +171,10 @@ Every key is documented in the example. Leave anything blank and that subject
 is simply absent, so no scale, no blood-pressure cuff, no phone. The coach says
 nothing about what it wasn't given rather than guessing at it.
 
-`coach_ai_task` has no default, because which AI entity you have depends on
-which integration you set up.
+`coach_tts_engine` is optional — `stride_coach_live.py` automatically uses local
+`tts.piper` when installed (no LLM or API credits needed) and falls back to
+Google Translate. `coach_ai_task` is only needed if you also set up the optional
+reflective LLM coach (`stride_coach_llm.py`) or run `stride_coach_live.py --llm`.
 
 **For weekly and monthly totals**, copy
 [`homeassistant/packages/stride.yaml`](homeassistant/packages/stride.yaml) into
@@ -188,9 +192,19 @@ A few decisions that will save you reading the code to find them.
   HTML in a WebView, so you can design them in a browser. Tap SPEED+ and the
   belt speeds up, but the request goes through Kotlin first, which clamps it to
   whatever the board says it can do. A bad layout can't outrun the machine.
-- **The coach decides when to speak, Home Assistant decides what it says.**
-  With HA unreachable it still marks your kilometres, using a set of lines
-  built into the console.
+- **Local-first in-workout coach, optional Home Assistant voice.** The console
+  runs its own physiology- and history-aware coaching engine at 0 ms with no
+  cloud or LLM required — terrain lookaheads with segment durations, hill
+  conquests, 1-minute moving HR recovery, cardiac drift, split pacing, and
+  comparisons against your previous runs in `history.json`, plus a saved
+  per-workout transcript in `coach_log.json`. Home Assistant is strictly
+  optional: if you want spoken audio through the console speaker, `stride_coach_live.py`
+  defaults to zero-LLM direct TTS using local **Piper** (with spoken-English
+  expansion and 5.5 s pre-trigger sync so audio and ribbon land together).
+- **Two-stage screen sleep across every UI.** Idle consoles dim to a clock after
+  your configured `Sleep after` timeout, then drop to the panel's `1/255`
+  backlight floor with pure black pixels and paused idle WebView repaints two
+  minutes later while keeping instant single-tap wake.
 - **Never hand over a number without its age.** Health metrics that reset at
   midnight are withheld entirely if they haven't changed since midnight, rather
   than being passed on as today's. This one came from a real incident: the

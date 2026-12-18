@@ -1137,7 +1137,7 @@ function nf(n) {
 var MI_PER_KM = 0.621371;
 var M_PER_MI = 1609.344;
 var KM_PER_MI = 1.609344;
-var unitsAt = 0, unitsMi = false, warmKph = 2;
+var unitsAt = 0, unitsMi = false, warmKph = 2, sleepMin = 5;
 var boardLim = { minKph: 0, maxKph: 19, minGrade: -3, maxGrade: 12 };
 function mi() {
   var now = Date.now();
@@ -1147,8 +1147,9 @@ function mi() {
       var cfg = JSON.parse(global.Stride.settingsJson());
       unitsMi = cfg.units === 'mi';
       warmKph = cfg.warmup_kph > 0 ? cfg.warmup_kph : 2;
+      sleepMin = cfg.sleep_min > 0 ? cfg.sleep_min : 5;
     }
-    catch (e) { /* no bridge (a browser): stay metric, 2 km/h */ }
+    catch (e) { /* no bridge (a browser): stay metric, 2 km/h, 5 min sleep */ }
     try {
       var lim = JSON.parse(global.Stride.boardLimits());
       if (lim && lim.maxKph > 0) boardLim = lim;
@@ -1156,6 +1157,24 @@ function mi() {
     catch (e) { /* browser stub: keep defaults */ }
   }
   return unitsMi;
+}
+
+/** Universal idle timeout before Stage 1 dim sleep, from Settings → Display. */
+function sleepMs() {
+  mi();
+  return sleepMin * 60 * 1000;
+}
+
+/** Stage 2 sleep hides the dim clock text so pixels stay pure black behind backlight-off. */
+function setDeepSleep(on) {
+  var el = document.getElementById('sleep');
+  if (!el) return;
+  var kids = el.children;
+  for (var i = 0; i < kids.length; i++) {
+    if (!kids[i].classList || !kids[i].classList.contains('wakeask')) {
+      kids[i].style.opacity = on ? '0' : '';
+    }
+  }
 }
 
 /** Reported board speed/grade range, with C1750 defaults until the board answers. */
@@ -1335,6 +1354,7 @@ function wakeStep(overlay, done) {
   /* Unconditionally and first: whatever gets decided about the machine, the
      tap that arrived was aimed at a dark screen. */
   Stride.dim(false);
+  setDeepSleep(false);
   if (wakeBusy) return;
   if (!overlay || Stride.wakeState() === 'awake') { done(); return; }
   wakeBusy = true;
@@ -1648,6 +1668,8 @@ global.STRIDE = {
   suppress: suppress,
   justWoke: justWoke,
   wakeStep: wakeStep,
+  sleepMs: sleepMs,
+  setDeepSleep: setDeepSleep,
 
   mmss: mmss,
   nf: nf,

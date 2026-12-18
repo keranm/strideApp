@@ -403,7 +403,14 @@ and your workout history with it.
 Everything is on the treadmill's own screen. There are no config files.
 
 - **Settings → Who walks.** Add yourself. Nobody is pre-configured.
-- **Settings → Treadmill.** Units, warm-up, cool-down, guided-walk speed limit.
+- **Settings → Treadmill.** Warm-up, cool-down, incline rate.
+- **Settings → Coach.** Works completely offline on the console — toggle on/off,
+  cadence (*Sparing* / *Normal* / *Chatty*), voice style (*Supportive*, *Drill
+  sergeant*, *Data nerd*, *Zen*), split milestones, and optional Home Assistant
+  voice.
+- **Settings → Display.** Kilometres/Miles, brightness, and *Sleep after* (dims
+  to a clock, then drops to `1/255` pure black with paused idle repaints two
+  minutes later — applies across all five interfaces).
 - **Settings → Interface.** Pick one of five. *Original* is the most tested.
 
 ✅ Clip the safety key, choose a workout, and check the belt starts and the
@@ -456,21 +463,98 @@ the package to match.
 > **Gap:** this file is valid YAML and mirrors a working configuration, but has
 > not been installed on a clean Home Assistant.
 
-### 2.3 Optional: the coach and reminders
+### 2.3 Optional: spoken coach voice via Home Assistant + Piper (no LLM required)
+
+The in-workout coach runs entirely on the console with no cloud, API key, or
+Home Assistant needed. If you also want the console's lines **spoken aloud**
+through the treadmill speaker, Home Assistant can synthesise speech locally
+using **Piper** (fast, free, offline neural TTS) and hand the audio URL back to
+the console over your LAN.
+
+#### 1. Install Piper in Home Assistant OS
+
+1. Go to **Settings → Add-ons → Add-on Store**, search for **Piper** (the
+   official Home Assistant add-on), and click **Install**.
+2. Open Piper's **Configuration** tab and pick a **`-medium`** quality voice
+   (for example `en_GB-cori-medium`, `en_US-lessac-medium`, or
+   `en_GB-alan-medium`).
+   - *Why `-medium`?* On a typical Home Assistant box, `-high` voices can take
+     ~10 seconds per sentence; `-medium` voices synthesise in **~2 seconds**,
+     which lines up cleanly with STRIDE's 5.5-second terrain lookahead sync so
+     spoken audio and the on-screen ribbon land together.
+3. Toggle **Start on boot** and click **Start**.
+4. Go to **Settings → Devices & Services**. **Piper** should appear under
+   **Discovered** — click **Configure → Submit**.
+   - If it does not auto-discover, click **+ Add Integration → Wyoming
+     Protocol** and enter Host `core-piper`, Port `10200`.
+
+✅ `tts.piper` exists under **Developer Tools → States**.
+
+#### 2. Add the `stride_tts` REST command
+
+Home Assistant has no `tts.get_url` service call, so one small `rest_command`
+in `configuration.yaml` lets the automation generate a local HTTP MP3 URL
+without ever putting a long-lived Home Assistant token on the treadmill:
+
+```yaml
+rest_command:
+  stride_tts:
+    url: "http://127.0.0.1:8123/api/tts_get_url"
+    method: POST
+    headers:
+      authorization: !secret stride_ha_token
+    content_type: "application/json"
+    payload: '{"engine_id": {{ engine | to_json }}, "message": {{ message | to_json }}}'
+```
+
+In `secrets.yaml`, add your long-lived Home Assistant token:
+
+```yaml
+stride_ha_token: "Bearer eyJ..."
+```
+
+Restart Home Assistant (a first-time `rest_command` requires a full restart,
+not just a YAML reload).
+
+#### 3. Install the live voice automation
 
 ```sh
 cd homeassistant
-cp stride.conf.example stride.conf
+cp stride.conf.example stride.conf   # if you haven't already
+# fill in ha_url, ha_api_token, mqtt_broker, mqtt_user, mqtt_pass
+python3 stride_coach_live.py
 ```
 
-1. Open `stride.conf`. Every key is documented in the file. Leave a key blank to
-   skip that subject.
+By default, `stride_coach_live.py` installs **direct-TTS mode (zero LLM)**:
+- Auto-detects `tts.piper` (override with `coach_tts_engine:` in `stride.conf`,
+  or falls back to `tts.google_translate_en_com`).
+- Speaks the console's pre-expanded `spoken` text (so `8.4 km/h`, `15 s`, and
+  `3½ min` are read naturally as *"8.4 kilometres an hour"*, *"15 seconds"*,
+  and *"3 and a half minutes"*).
+- Returns `tts_only: true` + the MP3 URL to `stride/coach/live`, and the
+  console starts audio and reveals the ribbon on the same millisecond.
+
+On the treadmill, make sure **Settings → Coach → Home Assistant voice** is
+turned on and your profile in **Settings → Who walks** has coaching enabled.
+
+*(If you prefer an LLM in Home Assistant to rewrite live coaching lines instead
+of using the console's own lines, set `coach_ai_task` in `stride.conf` and run
+`python3 stride_coach_live.py --llm`.)*
+
+### 2.4 Optional: reflective LLM coach, reminders & people
+
+If you also want morning check-ins, weekly reviews, post-workout phone
+notifications, or weigh-in / blood-pressure reminders driven by an AI task in
+Home Assistant:
+
+1. Open `homeassistant/stride.conf`. Every key is documented in the file. Leave
+   a key blank to skip that subject.
 2. Set `coach_ai_task`. Find your AI entity under Developer Tools → States,
    prefix `ai_task.`.
 3. Run what you want:
 
    ```sh
-   python3 stride_coach_llm.py      # coach, and the automations that fire it
+   python3 stride_coach_llm.py      # reflective coach and its trigger automations
    python3 stride_reminders.py      # weigh-in and blood-pressure reminders
    python3 stride_persons.py        # publishes your HA people to the console
    ```

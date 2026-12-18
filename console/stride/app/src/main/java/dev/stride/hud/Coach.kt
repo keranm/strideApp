@@ -3,372 +3,346 @@ package dev.stride.hud
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
- * Decides *when* the coach should speak. Home Assistant decides what it says.
+ * Local-first in-workout coaching engine.
  *
- * The split is deliberate. This class sees the session at 5 Hz and knows
- * precisely when a kilometre was crossed or a pace started sagging; HA sees a
- * 1 Hz retained sensor and a session counter that resets every workout, so
- * asking it to detect moments would be asking it to guess. Language is the part
- * that needs a model, and it is the only part that goes over the network.
+ * Runs entirely on the console at 5 Hz with zero network or LLM dependency.
+ * Every coaching moment produces a ready-to-display line immediately (0 ms
+ * latency). Home Assistant is strictly optional: if connected and enabled, the
+ * console publishes the moment — including its own [Moment.line] — so HA can
+ * synthesise voice audio (TTS) or optionally override the wording.
  *
- * Consequences worth keeping:
- *
- * * **Rate limiting lives here**, not in HA, so a slow or unreachable model can
- *   never cause a pile-up of stale lines.
- * * **Every moment has a canned line** ([fallback]). With HA down, the coach
- *   still marks your kilometres — silently, since nothing on this console can
- *   synthesise speech, but the ribbon still appears.
- * * **Nothing here touches the belt.** A moment is an observation. The user
- *   changes the pace, always.
+ * Design principles:
+ * * **Silence is the default.** Holding a steady pace for 20 minutes is not an
+ *   event. Speak only on meaningful terrain changes, earned hill conquests,
+ *   real split / ghost comparisons, physiological shifts (cardiac drift, fast
+ *   HR recovery, sustained redline), or key workout landmarks.
+ * * **Phase- and intensity-aware.** Never nag about pace drops in warm-up,
+ *   cool-down, or on steep climbs. Adapt HR thresholds to running vs walking.
+ * * **History-aware.** Uses [Baseline] from on-device `history.json` so the
+ *   coach knows what you ran last time on this plan and whether you're ahead.
+ * * **Unit- and preference-aware.** Honours km/mi, `coach_on`, `coach_talk`,
+ *   `coach_voice`, and `coach_milestones`.
+ * * **Nothing here touches the belt.** Speed is only ever suggested.
  */
-class Coach {
+class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
 
     companion object {
-        /** Never two lines closer together than this, whatever fires. */
+        // --- Voices (matching Settings.COACH_VOICE) ---
+        const val VOICE_SUPPORTIVE = "Supportive Friend"
+        const val VOICE_DRILL = "Drill Sergeant"
+        const val VOICE_DATA = "Data Nerd"
+        const val VOICE_ZEN = "Zen Master"
+
+        // --- Talk levels (matching Settings.COACH_TALK) ---
+        const val TALK_SPARING = "sparing"
+        const val TALK_NORMAL = "normal"
+        const val TALK_CHATTY = "chatty"
+
+        // --- Base timing & rate limits ---
         const val MIN_GAP_MS = 90_000L
-
-        /** A segment change may interrupt almost anything — see allowed(). */
         const val SEGMENT_GAP_MS = 15_000L
-
-        /**
-         * How far ahead of a segment change to speak.
-         *
-         * The coach used to fire *on* the change, which put the line behind the
-         * event: Home Assistant takes about three and a half seconds to answer
-         * — measured at 3.75 s on a real walk — and then the sentence has to be
-         * spoken. "Descent coming up" arrived while already descending.
-         *
-         * Fifteen seconds puts the words in front of the ground. It is also
-         * long enough that the line can say what is about to happen rather than
-         * narrating what just did.
-         */
         const val LOOKAHEAD_S = 15.0
-
-        /**
-         * The same look-ahead, in metres, for a route.
-         *
-         * A route is driven by distance, so `segmentLeft` counts down in metres
-         * and comparing it to a number of seconds is a unit error that happens
-         * to be nearly right at walking pace. Twenty-five metres is about
-         * eighteen seconds at 5 km/h — one grid step of the converted profile,
-         * which is the natural unit for "the stretch you are about to enter".
-         */
         const val LOOKAHEAD_M = 25.0
-
-        /**
-         * How much the ground must change before it is worth warning about.
-         *
-         * Nothing for the four hand-authored templates: their segments are far
-         * apart by design and each is a phase of the walk. Routes are why this
-         * exists — a converted walk has a segment every 25 m of quantisation,
-         * so announcing each one narrates the rounding rather than the terrain.
-         * The first route anybody walked had thirty-five, and the coach talked
-         * through all of it.
-         */
-        const val SEGMENT_MIN_CHANGE = 2.0
-
-        /**
-         * Below this, a walk gets no closing line.
-         *
-         * A rule that came from the belt: stopping a route four minutes in
-         * summary that had nothing to sum up. A walk that short is an
-         * interruption, not a session, and a coach reflecting on it sounds like
-         * it was not paying attention.
-         */
+        const val SEGMENT_MIN_CHANGE_ROUTE = 2.0
+        const val SEGMENT_MIN_CHANGE_PLAN = 1.0
         const val SUMMARY_MIN_MS = 4 * 60_000L + 30_000L
-
-        /**
-         * How far through a plan to ask for the closing line.
-         *
-         * Not at the end. Home Assistant takes a few seconds to answer and the
-         * summary appears the instant the belt stops, so asking then would put
-         * a blank space where the sentence goes and fill it after somebody has
-         * already turned away. At 98% everything worth saying is known — the
-         * distance, the pace held, the climb — and the answer is waiting before
-         * the screen needs it.
-         */
         const val SUMMARY_AT = 0.98
 
-        /** Say something if nothing else has come up for this long. */
-        const val CHECKIN_MS = 5 * 60_000L
+        // --- Pace / effort thresholds ---
+        const val RUN_SPEED_KPH = 7.2
+        const val STEEP_GRADE = 4.0
+        const val HILL_CONQUER_GRADE = 4.5
+        const val HILL_CONQUER_MIN_MS = 45_000L
+        const val HILL_CONQUER_DELAY_MS = 20_000L
+        const val HILL_CONQUER_EXPIRE_MS = 55_000L
 
-        /** How long a sagging pace must persist before it is worth mentioning. */
-        const val DROP_HOLD_MS = 45_000L
-        const val DROP_RATIO = 0.82
+        // --- HR recovery (1-min drop after a climb) ---
+        const val RECOVERY_MIN_PEAK_BPM = 130
+        const val RECOVERY_MIN_DROP_BPM = 12
+        const val RECOVERY_WINDOW_MIN_MS = 55_000L
+        const val RECOVERY_WINDOW_MAX_MS = 95_000L
 
-        /** How long a pace must hold to count as having found a rhythm. */
-        const val STEADY_HOLD_MS = 3 * 60_000L
-        const val STEADY_BAND_KPH = 0.35
+        // --- Cardiac drift (same speed & grade, rising HR over 12-16 min) ---
+        const val DRIFT_LOOKBACK_MIN = 12
+        const val DRIFT_MIN_BPM = 10
+        const val DRIFT_MAX_BPM = 35
+        const val DRIFT_SPEED_TOL_KPH = 0.35
+        const val DRIFT_GRADE_TOL = 0.6
+        const val DRIFT_GAP_MS = 15 * 60_000L
 
-        /** Per-kind cooldowns, so the reactive lines cannot become a drumbeat. */
-        const val DROP_GAP_MS = 5 * 60_000L
-        const val STEADY_GAP_MS = 8 * 60_000L
-
-        /**
-         * Effort, measured against the walk rather than against a chart.
-         *
-         * The console does not know his age, his maximum, or his zones, and
-         * inventing them from a birthday would be worse than not having them —
-         * a number dressed up as physiology. What it does know is what his
-         * heart has been doing *for the last few minutes*, so that is the
-         * reference: twelve beats clear of the session's own average, held,
-         * means the work has genuinely got harder, whoever he is.
-         *
-         * Deliberately not a warning. A pulse that climbs on a hill is the
-         * system working, not a fault, and the coach's job here is to notice
-         * effort and say something useful about breathing and rhythm — never
-         * to diagnose, alarm, or tell anyone to stop. See KINDS in
-         * stride_coach_live.py, which says so to the model too.
-         */
-        const val HR_RISE_BPM = 12
-        const val HR_SETTLE_BPM = 5
-        const val HR_HOLD_MS = 45_000L
-        const val HR_GAP_MS = 6 * 60_000L
-
-        /**
-         * How long before a session average is worth comparing against.
-         *
-         * Early on the average is two minutes of warm-up, so everything looks
-         * like a climb against it. It has to have seen the walk before it can
-         * describe a departure from it.
-         */
+        // --- Heart-rate zones (intensity-adapted) ---
+        const val Z1_TOP = 0.60
+        const val Z2_TOP = 0.70
+        const val Z3_TOP = 0.80
+        const val Z4_TOP = 0.90
+        const val WALK_ZONE_FLOOR = 0.58
+        const val WALK_ZONE_CEIL = 0.85
+        const val RUN_ZONE_CEIL = 0.93
+        const val ZONE_HOLD_WALK_MS = 75_000L
+        const val ZONE_HOLD_RUN_MS = 90_000L
+        const val ZONE_LOW_HOLD_MS = 90_000L
+        const val ZONE_GAP_MS = 10 * 60_000L
+        const val ZONE_MAX_PER_RUN = 2
         const val HR_SETTLED_AFTER_S = 240.0
-
-        /**
-         * Heart-rate zones, as a share of maximum.
-         *
-         * The five everybody uses, and they only exist when the walker has
-         * given an age — see Settings.Person.age. Everything below is a
-         * fraction of `220 - age`, which is a population average with about
-         * ±10-12 bpm of spread between two people of the same age. That is
-         * wide enough that the coach must never read a zone number out as if
-         * it were measured: it says "easy aerobic" and "working hard", not
-         * "zone 2" and "78% of max". The boundaries are for deciding *whether
-         * to speak*, not for reciting.
-         */
-        const val Z1_TOP = 0.60   // recovery, barely working
-        const val Z2_TOP = 0.70   // easy aerobic — where a walk wants to live
-        const val Z3_TOP = 0.80   // steady
-        const val Z4_TOP = 0.90   // threshold; above this is Z5
-
-        /**
-         * The band a walk is aiming for, and how long it has to sit outside it
-         * before that is worth a word.
-         *
-         * Z2 and Z3 — easy aerobic through steady. Below Z2 the walk is not
-         * really doing anything, above Z3 it has stopped being a walk. Both
-         * edges are held for a good while before the coach says so, because a
-         * heart rate crosses a line constantly and a coach that reacts to every
-         * crossing is a nag.
-         */
-        const val ZONE_FLOOR = Z1_TOP
-        const val ZONE_CEIL = Z3_TOP
-        const val ZONE_HOLD_MS = 60_000L
-        const val ZONE_GAP_MS = 5 * 60_000L
-
-        /**
-         * How much pace to suggest when the heart rate wants moving.
-         *
-         * Deliberately a nudge and not a calculation. Turning "your heart rate
-         * is 8 bpm low" into a speed needs a model of *this* walker's response
-         * on *this* gradient, and the console has no such thing — inventing one
-         * would be exactly the number-dressed-up-as-physiology this file has
-         * argued against from the start. Half a km/h is a change a walker can
-         * feel and undo, and the coach can suggest it again in five minutes if
-         * it was not enough.
-         */
         const val ZONE_NUDGE_KPH = 0.5
 
-        /**
-         * Zone names, in the coach's own register rather than the textbook's.
-         *
-         * Index is the zone, 1-5. These are what gets spoken; the numbers stay
-         * behind the curtain — see [Z1_TOP].
-         */
+        // --- Pace drop (only on flat/gentle ground, never during cooldown) ---
+        const val DROP_HOLD_MS = 60_000L
+        const val DROP_RATIO = 0.82
+        const val DROP_GAP_MS = 8 * 60_000L
+
+        // --- Units ---
+        const val M_PER_KM = 1000.0
+        const val M_PER_MILE = 1609.344
+        const val KPH_TO_MPH = 0.621371
+
         val ZONE_WORDS = arrayOf(
             "", "barely ticking over", "easy aerobic", "steady",
             "working hard", "flat out",
         )
-
-        /** How long to wait for HA before showing the canned line instead. */
-        const val FALLBACK_MS = 8_000L
-
-        /** First mark at 500 m — a short walk deserves one — then every km. */
-        const val FIRST_MARK_M = 500.0
-        const val MARK_STEP_M = 1000.0
     }
 
-    /** A moment worth a sentence. [kind] picks the prompt, [detail] describes it. */
-    data class Moment(val kind: String, val detail: String)
+    /** Runtime preferences read from [Settings]. */
+    data class Config(
+        val enabled: Boolean = true,
+        val talk: String = TALK_NORMAL,
+        val voice: String = VOICE_SUPPORTIVE,
+        val milestones: Boolean = true,
+        val imperial: Boolean = false,
+        /**
+         * Seconds of lookahead lead time to add when Home Assistant TTS is
+         * active (e.g. 3 s for Piper), so a terrain cue fires early, arrives
+         * with audio ~2-3 s later, and still states the exact remaining time.
+         */
+        val voiceLeadSec: Double = 0.0,
+    )
 
-    /** A line the console wrote itself, and which moment it belongs to. The
-     *  kind matters on the way out: "summary" is held for the summary screen
-     *  rather than shown over the walk, exactly as it is when HA answers. */
-    data class Local(val kind: String, val text: String)
+    /** Prior workout context from on-device [History], scoped to the current walker & plan. */
+    data class Baseline(
+        val samePlanLast: History.Walk? = null,
+        val samePlanBestDistance: Double = 0.0,
+        val recentAvgSpeed: Double = 0.0,
+        val recentAvgPulse: Int = 0,
+        val runsThisWeek: Int = 0,
+        val totalRuns: Int = 0,
+    ) {
+        companion object {
+            fun from(
+                walks: List<History.Walk>,
+                plan: String,
+                planTotalSec: Double,
+                nowEpochMs: Long,
+            ): Baseline {
+                if (walks.isEmpty()) return Baseline()
+                val samePlan = if (plan.isNotBlank()) {
+                    walks.filter { w ->
+                        w.plan.equals(plan, ignoreCase = true) &&
+                            (planTotalSec <= 0.0 ||
+                                (w.elapsed >= planTotalSec * 0.80 && w.elapsed <= planTotalSec * 1.25))
+                    }
+                } else emptyList()
 
-    // Poll-thread state.
+                val recent = walks.take(8)
+                val avgSpd = recent.map { it.avgSpeed }.filter { it > 0.5 }
+                    .let { if (it.isEmpty()) 0.0 else it.average() }
+                val avgHr = recent.map { it.avgPulse }.filter { it > 0 }
+                    .let { if (it.isEmpty()) 0 else it.average().roundToInt() }
+                val week = if (nowEpochMs > 0L) {
+                    walks.count { it.startedAt >= nowEpochMs - History.WEEK_MS }
+                } else 0
+
+                return Baseline(
+                    samePlanLast = samePlan.firstOrNull(),
+                    samePlanBestDistance = samePlan.maxOfOrNull { it.distance } ?: 0.0,
+                    recentAvgSpeed = avgSpd,
+                    recentAvgPulse = avgHr,
+                    runsThisWeek = week,
+                    totalRuns = walks.size,
+                )
+            }
+        }
+    }
+
+    /**
+     * A coaching moment decided by the console.
+     *
+     * [line] is always populated and ready to show immediately at 0 ms.
+     * [detail] describes the underlying signal for logging or optional HA/LLM hooks.
+     */
+    data class Moment(
+        val kind: String,
+        val line: String,
+        val detail: String,
+        val priority: Int = 1,
+    )
+
+    private data class MinuteSample(
+        val minute: Int,
+        val speed: Double,
+        val incline: Double,
+        val pulse: Int,
+    )
+
+    // --- Configuration & baseline (updated by caller) ---
+    @Volatile var config: Config = Config()
+    @Volatile var baseline: Baseline = Baseline()
+
+    // --- Session state (poll-thread owned) ---
     private var lastSession = Session.WELCOME
     private var lastSpokeAt = 0L
-    private var nextMark = FIRST_MARK_M
+    private var lastSegmentSpokeAt = 0L
     private var pausedAt = 0L
     private val kindLastAt = HashMap<String, Long>()
+    private val kindCount = HashMap<String, Int>()
+    private val usedVariants = HashSet<String>()
 
+    private var openingSent = false
+    private var openingSentAt = 0L
+    private var halfwaySent = false
+    private var finalStretchSent = false
+    private var summarySent = false
+    private var cooldownAnnounced = false
+
+    // Segment lookahead tracking
     private var lastSegment = 0
-    /** Which segment we have already warned *from*, so it happens once. */
     private var warnedFor = 0
-    /** The incline the coach last spoke about, so it can tell a hill from a
-     *  rounding step on a route. See SEGMENT_MIN_CHANGE. */
     private var spokenIncline = 0.0
 
-    /** The briefing is offered once per walk, at the top. */
-    private var openingSent = false
+    // Milestone & split tracking
+    private var nextMarkM = M_PER_KM
+    private var halfMarkDone = false
+    private var lastSplitElapsed = 0.0
+    private var lastSplitDistance = 0.0
+    private val splitPacesSec = ArrayList<Double>() // seconds per full unit (km or mi)
 
-    /**
-     * Which zone a share of maximum falls in, 1-5.
-     *
-     * Indexes [ZONE_WORDS], and the word is the part anyone hears — see
-     * [Z1_TOP] for why the number stays out of the coach's mouth.
-     */
-    private fun zoneOf(share: Double): Int = when {
-        share < Z1_TOP -> 1
-        share < Z2_TOP -> 2
-        share < Z3_TOP -> 3
-        share < Z4_TOP -> 4
-        else -> 5
-    }
+    // Climb conquest & post-climb HR recovery tracking
+    private var inClimb = false
+    private var climbStartAt = 0L
+    private var climbPeakGrade = 0.0
+    private var climbPreSpeed = 0.0
+    private var climbMinSpeed = Double.MAX_VALUE
+    private var climbPeakHr = 0
+    private var pendingConquestAt = 0L
+    private var pendingConquestGrade = 0.0
+    private var pendingConquestHeld = false
+    private var pendingConquestSpeed = 0.0
+    private var pendingConquestLastBig = false
+    private var recoveryArmedAt = 0L
+    private var recoveryPeakHr = 0
+    private var recoveryFiredForClimb = false
 
-    /** The closing line is asked for once per walk. */
-    private var summarySent = false
+    // Cardiac drift tracking (1-minute rolling buckets)
+    private var bucketMinute = -1
+    private var bucketSamples = 0
+    private var bucketSpeedSum = 0.0
+    private var bucketGradeSum = 0.0
+    private var bucketHrSum = 0
+    private var bucketHrCount = 0
+    private val minuteHistory = ArrayDeque<MinuteSample>()
+    private var lastDriftHr = 0
+
+    // Zone & pace-drop timers
     private var dropSince = 0L
-    private var steadySince = 0L
-    private var steadyRef = 0.0
-
-    /** Effort state — see HR_RISE_BPM. [hrElevated] survives a strap dropping
-     *  out, because a lost signal is not the same as a heart rate coming down. */
-    private var hrHighSince = 0L
-    private var hrBackSince = 0L
-    private var hrElevated = false
-
-    /** Zone state — how long the heart rate has been under or over the band
-     *  the walk is aiming for. Only ever set when an age is known. */
+    private var cruiseSpeed = 0.0
     private var zoneLowSince = 0L
     private var zoneHighSince = 0L
+    private var lastZoneHighHr = 0
 
-    /** Set when a moment goes out, cleared when a line comes back. */
+    // In-flight HA tracking (optional voice / override)
     @Volatile private var awaitingSince = 0L
     @Volatile private var awaitingKind = ""
-
-    /**
-     * The line to show if that answer never arrives, built at the moment the
-     * moment happens rather than when the wait runs out — which is the only
-     * point where the snapshot is in hand. See [canned].
-     */
-    @Volatile private var awaitingCanned = ""
-
-    /** How many of each kind have fired this walk, so a canned line that has
-     *  to be used twice is not the same sentence twice. */
-    private val kindCount = HashMap<String, Int>()
-
-    /** The last few lines actually shown, so the model can avoid repeating itself. */
     private val said = ArrayDeque<String>()
 
-    /** A fresh workout forgets everything — marks, cooldowns, and what was said. */
-    private fun reset() {
+    /** Reset all per-workout state. */
+    fun reset() {
         lastSpokeAt = 0L
-        nextMark = FIRST_MARK_M
+        lastSegmentSpokeAt = 0L
         pausedAt = 0L
         kindLastAt.clear()
+        kindCount.clear()
+        usedVariants.clear()
+
+        openingSent = false
+        openingSentAt = 0L
+        halfwaySent = false
+        finalStretchSent = false
+        summarySent = false
+        cooldownAnnounced = false
+
         lastSegment = 0
+        warnedFor = 0
+        spokenIncline = 0.0
+
+        val unitM = unitMeters()
+        nextMarkM = unitM
+        halfMarkDone = false
+        lastSplitElapsed = 0.0
+        lastSplitDistance = 0.0
+        splitPacesSec.clear()
+
+        inClimb = false
+        climbStartAt = 0L
+        climbPeakGrade = 0.0
+        climbPreSpeed = 0.0
+        climbMinSpeed = Double.MAX_VALUE
+        climbPeakHr = 0
+        pendingConquestAt = 0L
+        pendingConquestGrade = 0.0
+        pendingConquestHeld = false
+        pendingConquestSpeed = 0.0
+        pendingConquestLastBig = false
+        recoveryArmedAt = 0L
+        recoveryPeakHr = 0
+        recoveryFiredForClimb = false
+
+        bucketMinute = -1
+        bucketSamples = 0
+        bucketSpeedSum = 0.0
+        bucketGradeSum = 0.0
+        bucketHrSum = 0
+        bucketHrCount = 0
+        minuteHistory.clear()
+        lastDriftHr = 0
+
         dropSince = 0L
-        steadySince = 0L
-        steadyRef = 0.0
-        hrHighSince = 0L
-        hrBackSince = 0L
-        hrElevated = false
+        cruiseSpeed = 0.0
         zoneLowSince = 0L
         zoneHighSince = 0L
-        spokenIncline = 0.0
+        lastZoneHighHr = 0
+
         awaitingSince = 0L
         awaitingKind = ""
-        awaitingCanned = ""
-        kindCount.clear()
-        openingSent = false
         said.clear()
     }
 
-    /**
-     * Dismissed by hand. Forget what was in flight so the canned fallback does
-     * not arrive moments later as a second, unwanted line — being dismissed
-     * means the moment is over, whatever HA was about to say about it.
-     */
     @Synchronized fun hush() {
         awaitingSince = 0L
         awaitingKind = ""
-        awaitingCanned = ""
     }
 
-    /**
-     * Remember a line that was actually delivered. Called from the MQTT thread.
-     *
-     * @return how long Home Assistant took to answer, in ms, or -1 if nothing
-     *         was waiting on it. Logged by the caller: the fallback firing is
-     *         the only symptom this has, and "it seemed laggy" is not something
-     *         you can act on. A number is.
-     */
+    /** Record an external HA reply (for round-trip logging & history). */
     @Synchronized fun heard(line: String): Long {
-        val took = if (awaitingSince == 0L) -1L
-                   else SystemClock.elapsedRealtime() - awaitingSince
+        val took = if (awaitingSince == 0L) -1L else clock() - awaitingSince
         awaitingSince = 0L
         awaitingKind = ""
-        awaitingCanned = ""
-        said.addLast(line)
-        while (said.size > 3) said.removeFirst()
+        if (line.isNotBlank() && said.lastOrNull() != line) {
+            said.addLast(line)
+            while (said.size > 6) said.removeFirst()
+        }
         return took
     }
 
     /**
-     * HA has had its chance and said nothing — the canned line for the moment
-     * still in flight, or null if there is nothing waiting.
-     */
-    @Synchronized fun timedOut(): Local? {
-        if (awaitingSince == 0L) return null
-        if (SystemClock.elapsedRealtime() - awaitingSince < FALLBACK_MS) return null
-        return giveUp()
-    }
-
-    /**
-     * Stop waiting now and take the canned line.
-     *
-     * Separate from [timedOut] because there are two ways to end up without an
-     * answer and only one of them is a wait. If the broker is down, or the
-     * walker is not set up for coaching, then nothing was ever asked and the
-     * eight seconds are spent staring at a ribbon that was never going to
-     * arrive. Say the local line straight away instead.
-     *
-     * Returns null when there is nothing in flight.
-     */
-    @Synchronized fun giveUp(): Local? {
-        if (awaitingSince == 0L) return null
-        val local = Local(awaitingKind, awaitingCanned.ifEmpty { fallback(awaitingKind) })
-        awaitingSince = 0L
-        awaitingKind = ""
-        awaitingCanned = ""
-        said.addLast(local.text)
-        while (said.size > 3) said.removeFirst()
-        return local
-    }
-
-    /**
-     * Look at one frame and decide whether to speak.
-     *
-     * Ordered by priority: a phase change or a kilometre always beats a
-     * reactive observation, which always beats a check-in. Only one moment
-     * leaves per frame.
+     * Observe one telemetry frame and return a [Moment] if something genuinely
+     * worth saying just happened.
      */
     fun observe(s: Snapshot): Moment? {
-        val now = SystemClock.elapsedRealtime()
+        val now = clock()
         val was = lastSession
         lastSession = s.session
 
@@ -376,146 +350,333 @@ class Coach {
             if (was != Session.WELCOME) reset()
             return null
         }
-        // A new workout starts at WARMUP straight from WELCOME or SUMMARY.
-        if (s.session == Session.WARMUP && (was == Session.WELCOME || was == Session.SUMMARY)) {
+        if ((s.session == Session.WARMUP || s.session == Session.ACTIVE) &&
+            (was == Session.WELCOME || was == Session.SUMMARY)
+        ) {
             reset()
         }
-        if (was == Session.ACTIVE && s.session == Session.PAUSED) pausedAt = now
+        if (was == Session.ACTIVE && s.session == Session.PAUSED) {
+            pausedAt = now
+        }
 
-        // The safety key being out is not a coaching moment. Say nothing.
-        if (s.dmk) return null
+        // Safety key out or coach turned off: never interrupt.
+        if (s.dmk || !config.enabled) return null
+
+        // Background trackers always run during ACTIVE even if no line fires this frame.
+        if (s.session == Session.ACTIVE) {
+            updateTrackers(s, now)
+        }
 
         val moment = detect(s, was, now) ?: return null
         if (!allowed(moment.kind, now)) return null
 
-        lastSpokeAt = now
-        kindLastAt[moment.kind] = now
-        awaitingSince = now
-        awaitingKind = moment.kind
-        kindCount[moment.kind] = (kindCount[moment.kind] ?: 0) + 1
-        // Built here, while the frame that caused the moment is still in hand.
-        awaitingCanned = canned(moment.kind, s)
+        recordSpoken(moment, now)
         return moment
     }
 
-    private fun detect(s: Snapshot, was: Int, now: Long): Moment? {
-        // --- the briefing -----------------------------------------------------
-        //
-        // Said once, at the top, before anything has happened. A walk used to
-        // begin in silence and the first word came only when the warm-up ended,
-        // by which point you are already walking and the shape of the thing is
-        // a surprise you discover a hill at a time.
-        //
-        // Not a summary of numbers — those are on the screen. It is the one
-        // moment where the coach knows something you do not: what is coming.
-        if (!openingSent && s.session != Session.WELCOME && s.plan.isNotEmpty()) {
-            openingSent = true
-            val shape = StringBuilder("this workout is \"${s.plan}\"")
-            if (s.planClimbM > 0) {
-                // A route: real distance and real ascent, measured outdoors.
-                shape.append(", ${"%.1f".format(s.planTotalSec / 1000)} km with " +
-                             "${"%.0f".format(s.planClimbM)} metres of climbing in it")
-            } else if (s.planTotalSec > 0) {
-                shape.append(", ${(s.planTotalSec / 60).toInt()} minutes")
-            }
-            if (s.planPeakIncline >= 4) {
-                shape.append(", steepest around ${"%.0f".format(s.planPeakIncline)}%")
-            }
-            return Moment("opening",
-                "$shape. He is at the very start and the belt is still easing up. " +
-                "Set him up for what is coming, and tell him to settle in and let " +
-                "the muscles warm — do not read the numbers back as a list")
+    /**
+     * Build a closing line on demand (e.g. when the user ends a free run or stops
+     * before 98% of a plan). Returns empty string if the session was too short
+     * to summarise.
+     */
+    fun closingLine(s: Snapshot): String {
+        if (!config.enabled) return ""
+        if (s.elapsed * 1000.0 < SUMMARY_MIN_MS) return ""
+        return buildSummaryLine(s)
+    }
+
+    /**
+     * JSON payload sent to Home Assistant on `stride/treadmill/event`.
+     *
+     * Carries `line` (the console's own ready-to-speak line) so HA can either
+     * synthesise voice directly via TTS without an LLM, or optionally rewrite it.
+     */
+    @Synchronized fun payload(m: Moment, s: Snapshot): String {
+        val history = JSONArray()
+        for (line in said) history.put(line)
+        return JSONObject()
+            .put("kind", m.kind)
+            .put("line", m.line)
+            .put("spoken", toSpoken(m.line))
+            .put("detail", m.detail)
+            .put("voice", config.voice)
+            .put("units", if (config.imperial) "mi" else "km")
+            .put("workout", s.workout)
+            .put("elapsed", s.elapsed.roundToLong())
+            .put("distance", s.distance.roundToLong())
+            .put("speed", round1(s.speed))
+            .put("avg_speed", round1(s.avgSpeed))
+            .put("incline", round1(s.incline))
+            .put("calories", s.calories.roundToLong())
+            .put("pulse", s.pulse)
+            .put("avg_pulse", s.avgPulse)
+            .put("max_pulse", s.maxPulse)
+            .put("hr_max", s.hrMax)
+            .put("hr_zone", if (s.hrMax > 0 && s.pulse > 0) zoneOf(s.pulse.toDouble() / s.hrMax) else 0)
+            .put("who", s.who)
+            .put("plan", s.plan)
+            .put("segment_label", s.segmentLabel)
+            .put("segment", s.segment)
+            .put("segments", s.segments)
+            .put("suggest_pace", round1(s.suggestPace))
+            .put("said", history)
+            .toString()
+    }
+
+    // -------------------------------------------------------------------------
+    // Background physiological & terrain trackers
+    // -------------------------------------------------------------------------
+
+    private fun updateTrackers(s: Snapshot, now: Long) {
+        val moving = s.speed > 0.5 && s.ramping.isEmpty()
+        val inCooldownSeg = isCooldownSegment(s)
+
+        // Track cruise speed (EMA of active non-climb, non-cooldown speed)
+        if (moving && !inCooldownSeg && s.incline < STEEP_GRADE) {
+            cruiseSpeed = if (cruiseSpeed == 0.0) s.speed else cruiseSpeed * 0.992 + s.speed * 0.008
         }
 
-        // --- phase changes: things that just happened, worth marking ---------
+        // --- Climb state & post-climb recovery ---
+        if (moving && s.incline >= HILL_CONQUER_GRADE && !inCooldownSeg) {
+            if (!inClimb) {
+                inClimb = true
+                climbStartAt = now
+                climbPeakGrade = s.incline
+                climbPreSpeed = if (cruiseSpeed > 0.5) cruiseSpeed else s.speed
+                climbMinSpeed = s.speed
+                climbPeakHr = s.pulse
+            } else {
+                if (s.incline > climbPeakGrade) climbPeakGrade = s.incline
+                if (s.speed < climbMinSpeed) climbMinSpeed = s.speed
+                if (s.pulse > climbPeakHr) climbPeakHr = s.pulse
+            }
+        } else if (inClimb && s.incline <= climbPeakGrade - 2.0) {
+            val dur = now - climbStartAt
+            if (dur >= HILL_CONQUER_MIN_MS) {
+                pendingConquestAt = now + HILL_CONQUER_DELAY_MS
+                pendingConquestGrade = climbPeakGrade
+                pendingConquestHeld = climbMinSpeed >= climbPreSpeed - 0.45 && climbPreSpeed >= 4.0
+                pendingConquestSpeed = climbMinSpeed
+                pendingConquestLastBig = s.segments > 0 && s.remainingSteepClimbs == 0
+                if (climbPeakHr >= RECOVERY_MIN_PEAK_BPM) {
+                    recoveryArmedAt = now
+                    recoveryPeakHr = climbPeakHr
+                    recoveryFiredForClimb = false
+                }
+            }
+            inClimb = false
+        }
+
+        // --- 1-minute bucketed history for cardiac drift ---
+        if (moving && !inCooldownSeg) {
+            val min = (s.elapsed / 60.0).toInt()
+            if (bucketMinute == -1) {
+                bucketMinute = min
+            } else if (min > bucketMinute) {
+                if (bucketSamples >= 10 && bucketHrCount >= 5) {
+                    minuteHistory.addLast(
+                        MinuteSample(
+                            minute = bucketMinute,
+                            speed = bucketSpeedSum / bucketSamples,
+                            incline = bucketGradeSum / bucketSamples,
+                            pulse = (bucketHrSum.toDouble() / bucketHrCount).roundToInt(),
+                        )
+                    )
+                    while (minuteHistory.size > 25) minuteHistory.removeFirst()
+                }
+                bucketMinute = min
+                bucketSamples = 0
+                bucketSpeedSum = 0.0
+                bucketGradeSum = 0.0
+                bucketHrSum = 0
+                bucketHrCount = 0
+            }
+            bucketSamples++
+            bucketSpeedSum += s.speed
+            bucketGradeSum += s.incline
+            if (s.pulse > 0) {
+                bucketHrSum += s.pulse
+                bucketHrCount++
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Signal detection (ordered by priority)
+    // -------------------------------------------------------------------------
+
+    private fun detect(s: Snapshot, was: Int, now: Long): Moment? {
+        // 1. Opening briefing (once per workout)
+        if (!openingSent && s.session != Session.WELCOME) {
+            if (s.plan.isNotEmpty()) {
+                openingSent = true
+                openingSentAt = now
+                return buildOpeningPlan(s)
+            } else if (s.session == Session.ACTIVE && s.elapsed >= 15.0) {
+                openingSent = true
+                openingSentAt = now
+                return buildOpeningFree(s)
+            }
+        }
+
+        // 2. Phase transitions
         if (was == Session.WARMUP && s.session == Session.ACTIVE) {
-            return Moment("warmup_done", "the warm-up is over and the workout proper has started")
+            // Avoid double-speaking if the opening briefing just fired seconds ago.
+            if (now - openingSentAt >= 30_000L) {
+                return buildWarmupDone()
+            }
         }
         if (was != Session.COOLDOWN && s.session == Session.COOLDOWN) {
-            return Moment("cooldown", "he has ended the workout and the belt is easing down")
+            if (!cooldownAnnounced) {
+                cooldownAnnounced = true
+                return buildCooldown(s)
+            }
         }
         if (was == Session.PAUSED && s.session == Session.ACTIVE) {
-            val held = (now - pausedAt) / 1000
-            // A ten-second breather does not need commentary.
-            if (pausedAt > 0L && held >= 30) {
-                return Moment("resumed", "he paused for ${held}s and has just started moving again")
+            val held = (now - pausedAt) / 1000L
+            if (pausedAt > 0L && held >= 30L) {
+                return buildResumed(s, held)
             }
         }
 
         if (s.session != Session.ACTIVE) return null
 
-        // The closing line, asked for early so it is there when the summary is.
-        if (!summarySent && s.segments > 0 && s.planTotalSec > 0 &&
-            s.elapsed * 1000 >= SUMMARY_MIN_MS &&
-            s.planElapsed >= s.planTotalSec * SUMMARY_AT) {
+        // 3. Closing summary (pre-built at 98% of a timed plan / route)
+        if (!summarySent && s.segments > 0 && s.planTotalSec > 0.0 && !s.planLoops &&
+            s.elapsed * 1000.0 >= SUMMARY_MIN_MS &&
+            s.planElapsed >= s.planTotalSec * SUMMARY_AT
+        ) {
             summarySent = true
-            return Moment("summary",
-                "the workout is about to finish. This is the closing line, shown on " +
-                "the summary screen next to the numbers — so do not read the " +
-                "numbers back")
+            val line = buildSummaryLine(s)
+            return Moment("summary", line, "workout closing summary", priority = 3)
         }
 
-        // A guided walk changing segment is the strongest moment there is — the
-        // ground is about to change under him and he should hear why. Said
-        // *before* it happens, not after: see LOOKAHEAD_S.
+        // 4. Terrain lookahead (highest in-workout value!)
         if (s.segments > 0 && s.segment != lastSegment) {
             lastSegment = s.segment
-            warnedFor = 0            // the warning belongs to the segment ahead
+            warnedFor = 0
         }
-
-        // Metres on a route, seconds on a template — segmentLeft is whichever
-        // the walk is driven by, so the threshold has to match it.
-        val lookahead = if (s.segmentLeftIsDistance) LOOKAHEAD_M else LOOKAHEAD_S
-
-        // On a route, only speak when the ground has actually moved. Every
-        // guarantee below this is about terrain; a one-percent tick between two
-        // 25 m grid steps is the profile rounding, not a hill.
-        val worthSaying = !s.segmentLeftIsDistance ||
-            Math.abs(s.nextIncline - spokenIncline) >= SEGMENT_MIN_CHANGE
+        val leadM = if (s.speed > 0.5) (s.speed / 3.6) * config.voiceLeadSec else 0.0
+        val lookahead = if (s.segmentLeftIsDistance) {
+            LOOKAHEAD_M + leadM
+        } else {
+            LOOKAHEAD_S + config.voiceLeadSec
+        }
+        val enteringCooldownSeg = s.nextLabel.contains("cool", ignoreCase = true)
+        val deltaGrade = abs(s.nextIncline - s.targetIncline)
+        val worthSaying = if (s.segmentLeftIsDistance) {
+            abs(s.nextIncline - spokenIncline) >= SEGMENT_MIN_CHANGE_ROUTE
+        } else {
+            enteringCooldownSeg || deltaGrade >= SEGMENT_MIN_CHANGE_PLAN || s.nextIncline >= 5.0
+        }
 
         if (s.segments > 0 && s.nextLabel.isNotEmpty() && worthSaying &&
-            s.segmentLeft in 0.0..lookahead && warnedFor != s.segment) {
+            s.segmentLeft in 0.0..lookahead && warnedFor != s.segment &&
+            allowed("segment", now)
+        ) {
             warnedFor = s.segment
             spokenIncline = s.nextIncline
-            val climbing = s.nextIncline > s.targetIncline + 0.4
-            val dropping = s.nextIncline < s.targetIncline - 0.4
-            val shape = when {
-                climbing -> "the ground rises to ${"%.1f".format(s.nextIncline)}%"
-                dropping -> "the ground drops to ${"%.1f".format(s.nextIncline)}%"
-                else -> "it stays about level at ${"%.1f".format(s.nextIncline)}%"
+            if (enteringCooldownSeg) cooldownAnnounced = true
+            return buildSegmentLookahead(s, enteringCooldownSeg)
+        }
+
+        // 5. Hill conquered (earned praise ~20s after cresting a steep climb)
+        if (pendingConquestAt > 0L) {
+            if (config.talk == TALK_SPARING || now > pendingConquestAt + HILL_CONQUER_EXPIRE_MS) {
+                pendingConquestAt = 0L
+            } else if (now >= pendingConquestAt && allowed("hill_conquered", now)) {
+                pendingConquestAt = 0L
+                if (pendingConquestHeld || pendingConquestLastBig) {
+                    return buildHillConquered(
+                        grade = pendingConquestGrade,
+                        heldPace = pendingConquestHeld,
+                        speedKph = pendingConquestSpeed,
+                        lastBig = pendingConquestLastBig,
+                        wasSteepest = s.planPeakIncline > 0.0 && pendingConquestGrade >= s.planPeakIncline - 0.5,
+                    )
+                }
             }
-            // A route's "label" is its own name repeated once per segment, so
-            // naming it thirty-five times says nothing. The ground is the news.
-            val where = if (s.segmentLeftIsDistance)
-                "in about ${s.segmentLeft.toInt()} metres"
-            else
-                "in about ${s.segmentLeft.toInt()} seconds"
-            val what = if (s.segmentLeftIsDistance) "the workout reaches a point where"
-                       else "the workout moves into \"${s.nextLabel}\", segment " +
-                            "${s.segment + 1} of ${s.segments}, where"
-            return Moment("segment",
-                "$where $what $shape. Tell him what is coming, not what he is " +
-                "doing now")
         }
 
-        // --- distance: the backbone -----------------------------------------
-        if (s.distance >= nextMark) {
-            val reached = nextMark
-            nextMark = if (reached < MARK_STEP_M) MARK_STEP_M else reached + MARK_STEP_M
-            val label = if (reached >= 1000) "${(reached / 1000).toInt()} km" else "${reached.toInt()} m"
-            return Moment("milestone", "he has just passed $label")
+        // 6. Halfway landmark (with projection & ghost comparison against history)
+        if (!halfwaySent && s.segments > 0 && !s.planLoops &&
+            ((!s.segmentLeftIsDistance && s.planTotalSec >= 1200.0) ||
+                (s.segmentLeftIsDistance && s.planTotalSec >= 2000.0)) &&
+            s.planElapsed >= s.planTotalSec * 0.50 &&
+            s.planElapsed <= s.planTotalSec * 0.58 &&
+            allowed("halfway", now)
+        ) {
+            halfwaySent = true
+            return buildHalfway(s)
         }
 
-        // --- reactive: only once the belt is genuinely at pace ---------------
+        // 7. Final stretch / closing target (normal & chatty; timed plans >= 15 min)
+        if (!finalStretchSent && config.talk != TALK_SPARING &&
+            s.segments > 0 && !s.segmentLeftIsDistance &&
+            !s.planLoops && s.planTotalSec >= 900.0 && !isCooldownSegment(s)
+        ) {
+            val leftTotal = s.planTotalSec - s.planElapsed
+            val nextIsCooldown = s.segment == s.segments - 1 &&
+                s.nextLabel.contains("cool", ignoreCase = true)
+            val beforeLongCooldown = nextIsCooldown && s.segmentLeft in 90.0..150.0
+            val nearEndNoCooldown = !nextIsCooldown && s.segment < s.segments &&
+                leftTotal in 180.0..(if (s.planTotalSec >= 1800.0) 320.0 else 210.0)
+            if ((beforeLongCooldown || nearEndNoCooldown) && allowed("final_stretch", now)) {
+                finalStretchSent = true
+                return buildFinalStretch(s, leftTotal, beforeLongCooldown)
+            }
+        }
+
+        // 8. Distance milestones (with real split timing!)
+        val milestoneMoment = checkMilestones(s, now)
+        if (milestoneMoment != null) return milestoneMoment
+
+        // Everything below is advisory/physiological — suppressed in sparing mode,
+        // during ramps, or during cool-down.
+        if (config.talk == TALK_SPARING) return null
         val moving = s.speed > 0.5 && s.ramping.isEmpty()
+        val inCooldown = isCooldownSegment(s)
+        if (!moving || inCooldown) {
+            dropSince = 0L
+            zoneLowSince = 0L
+            zoneHighSince = 0L
+            return null
+        }
 
-        if (moving && s.avgSpeed > 1.0) {
-            if (s.speed < s.avgSpeed * DROP_RATIO) {
+        // 9. Post-climb 1-minute HR recovery (strong fitness indicator)
+        if (recoveryArmedAt > 0L && !recoveryFiredForClimb && s.pulse > 0) {
+            val sinceCrest = now - recoveryArmedAt
+            if (sinceCrest > RECOVERY_WINDOW_MAX_MS) {
+                recoveryArmedAt = 0L
+            } else if (sinceCrest >= RECOVERY_WINDOW_MIN_MS && s.speed >= 3.0 &&
+                allowed("hr_recovery", now)
+            ) {
+                val drop = recoveryPeakHr - s.pulse
+                if (drop >= RECOVERY_MIN_DROP_BPM) {
+                    recoveryFiredForClimb = true
+                    recoveryArmedAt = 0L
+                    return buildHrRecovery(drop, s.pulse)
+                }
+            }
+        }
+
+        // 10. Cardiac drift (same speed & incline, HR crept up >= 10 bpm over 12+ min)
+        val driftMoment = checkCardiacDrift(s, now)
+        if (driftMoment != null) return driftMoment
+
+        // 11. Intensity-aware HR zones (running vs walking, never nagging on hills)
+        val zoneMoment = checkZones(s, now)
+        if (zoneMoment != null) return zoneMoment
+
+        // 12. Pace drop (only on flat/gentle ground, never during cooldown or climbs)
+        if (s.incline < 3.0 && cruiseSpeed > 2.5 && s.elapsed >= 180.0) {
+            if (s.speed < cruiseSpeed * DROP_RATIO) {
                 if (dropSince == 0L) dropSince = now
                 if (now - dropSince >= DROP_HOLD_MS) {
                     dropSince = 0L
-                    return Moment("pace_drop",
-                        "his pace has been sitting below his session average for the last minute")
+                    if (config.talk == TALK_CHATTY || s.speed < cruiseSpeed * 0.78) {
+                        return buildPaceDrop(s)
+                    }
                 }
             } else {
                 dropSince = 0L
@@ -524,288 +685,814 @@ class Coach {
             dropSince = 0L
         }
 
-        if (moving) {
-            if (steadySince == 0L || Math.abs(s.speed - steadyRef) > STEADY_BAND_KPH) {
-                steadyRef = s.speed
-                steadySince = now
-            } else if (now - steadySince >= STEADY_HOLD_MS) {
-                steadySince = now
-                return Moment("steady",
-                    "he has held the same pace steadily for the last few minutes")
+        return null
+    }
+
+    private fun checkMilestones(s: Snapshot, now: Long): Moment? {
+        val unitM = unitMeters()
+
+        // Optional 500 m / 0.5 mi first mark ONLY on free runs in normal/chatty mode.
+        if (!halfMarkDone && s.plan.isEmpty() && config.talk != TALK_SPARING &&
+            s.distance >= unitM * 0.5 && s.distance < unitM
+        ) {
+            halfMarkDone = true
+            if (config.milestones) {
+                val label = if (config.imperial) "Half a mile" else "500 m"
+                return Moment(
+                    "milestone",
+                    voiceLine(
+                        supportive = "$label in — pace at ${fmtSpeed(s.speed)}. Settling nicely.",
+                        drill = "$label down. Pace ${fmtSpeed(s.speed)}. Keep building.",
+                        data = "$label — ${fmtSpeed(s.speed)}${hrSuffix(s)}.",
+                        zen = "$label passed. Find your breath.",
+                    ),
+                    "passed $label",
+                    priority = 2,
+                )
             }
-        } else {
-            steadySince = 0L
         }
 
-        // --- zones: effort against the walker, not against the walk ----------
-        //
-        // The session-average test below is good at "harder than you have been"
-        // and blind to "you have been taking it easy for twenty minutes" — a
-        // walk that never troubles the heart is perfectly steady, and reads as
-        // fine. An age turns the pulse into a fraction of a maximum, which is
-        // the only way the console can tell those two apart.
-        //
-        // Both edges are worth saying and they are not symmetrical. Under the
-        // floor is an invitation and comes with a pace to try. Over the ceiling
-        // is about form first — stride, breathing — and pace second, because
-        // "slow down" is the advice a walker has already thought of.
-        if (moving && s.pulse > 0 && s.hrMax > 0 && s.elapsed >= HR_SETTLED_AFTER_S) {
-            val share = s.pulse.toDouble() / s.hrMax
-            val zone = zoneOf(share)
+        if (s.distance < nextMarkM) return null
 
-            if (share < ZONE_FLOOR) {
+        val reachedM = nextMarkM
+        val markIndex = (reachedM / unitM).roundToInt()
+        nextMarkM = (markIndex + 1) * unitM
+        halfMarkDone = true
+
+        // Always record split accurately even if milestone speech is muted or suppressed.
+        val distDelta = s.distance - lastSplitDistance
+        val timeDelta = s.elapsed - lastSplitElapsed
+        var thisSplitSec = 0.0
+        var prevSplitSec = 0.0
+        if (distDelta >= unitM * 0.85 && timeDelta > 30.0) {
+            thisSplitSec = timeDelta * (unitM / distDelta)
+            prevSplitSec = splitPacesSec.lastOrNull() ?: 0.0
+            splitPacesSec.add(thisSplitSec)
+        }
+        lastSplitElapsed = s.elapsed
+        lastSplitDistance = s.distance
+
+        if (!config.milestones) return null
+        // Sparing mode: every 2 km (metric) or every 1 mi (imperial).
+        if (config.talk == TALK_SPARING && !config.imperial && markIndex % 2 != 0) return null
+        // Don't stack right on top of a segment lookahead or halfway callout.
+        if (now - lastSegmentSpokeAt < 35_000L) return null
+        if (s.segments > 0 && s.segmentLeft in 0.0..(LOOKAHEAD_S + 15.0)) return null
+
+        return buildMilestone(s, markIndex, thisSplitSec, prevSplitSec)
+    }
+
+    private fun checkCardiacDrift(s: Snapshot, now: Long): Moment? {
+        if (s.pulse <= 0 || minuteHistory.size < DRIFT_LOOKBACK_MIN + 2) return null
+        val lastAt = kindLastAt["cardiac_drift"] ?: 0L
+        if (lastAt > 0L && now - lastAt < DRIFT_GAP_MS) return null
+
+        val recent = minuteHistory.takeLast(2)
+        val earlierIdx = minuteHistory.size - 1 - DRIFT_LOOKBACK_MIN
+        if (earlierIdx < 1) return null
+        val earlier = listOf(minuteHistory.elementAt(earlierIdx - 1), minuteHistory.elementAt(earlierIdx))
+
+        val rSpeed = recent.map { it.speed }.average()
+        val eSpeed = earlier.map { it.speed }.average()
+        val rGrade = recent.map { it.incline }.average()
+        val eGrade = earlier.map { it.incline }.average()
+        val rHr = recent.map { it.pulse }.average()
+        val eHr = earlier.map { it.pulse }.average()
+
+        if (rSpeed < 4.0 || eSpeed < 4.0) return null
+        if (abs(rSpeed - eSpeed) > DRIFT_SPEED_TOL_KPH) return null
+        if (abs(rGrade - eGrade) > DRIFT_GRADE_TOL) return null
+
+        val drift = (rHr - eHr).roundToInt()
+        if (drift !in DRIFT_MIN_BPM..DRIFT_MAX_BPM) return null
+        // Verify gradual rise rather than a sudden strap glitch: midpoint shouldn't
+        // sit far below earlier or far above recent.
+        val midIdx = (earlierIdx + minuteHistory.size - 1) / 2
+        val midHr = minuteHistory.elementAt(midIdx).pulse
+        if (midHr < eHr - 4.0) return null
+        // Don't re-fire unless HR has climbed meaningfully above the last drift callout.
+        if (lastDriftHr > 0 && rHr < lastDriftHr + 6.0) return null
+        if (!allowed("cardiac_drift", now)) return null
+
+        lastDriftHr = rHr.roundToInt()
+        val ease = (s.speed - 0.4).coerceAtLeast(1.0)
+        return Moment(
+            "cardiac_drift",
+            voiceLine(
+                supportive = "Same ${fmtSpeed(s.speed)} pace, HR's drifted +$drift bpm over $DRIFT_LOOKBACK_MIN min — ease to ${fmtSpeed(ease)} to stay aerobic, or hold it.",
+                drill = "HR up $drift bpm at ${fmtSpeed(s.speed)}. Hold your form or trim to ${fmtSpeed(ease)}.",
+                data = "Cardiac drift: +$drift bpm over $DRIFT_LOOKBACK_MIN min at steady ${fmtSpeed(s.speed)} (${rHr.roundToInt()} bpm).",
+                zen = "Heart rate has risen $drift beats at the same pace. Deepen the breath or soften slightly.",
+            ),
+            "cardiac drift +$drift bpm at steady ${round1(s.speed)} km/h",
+            priority = 2,
+        )
+    }
+
+    private fun checkZones(s: Snapshot, now: Long): Moment? {
+        if (s.pulse <= 0 || s.hrMax <= 0 || s.elapsed < HR_SETTLED_AFTER_S) {
+            zoneLowSince = 0L
+            zoneHighSince = 0L
+            return null
+        }
+
+        val share = s.pulse.toDouble() / s.hrMax
+        val running = isRunning(s)
+        val ceil = if (running) RUN_ZONE_CEIL else WALK_ZONE_CEIL
+        val holdMs = if (running) ZONE_HOLD_RUN_MS else ZONE_HOLD_WALK_MS
+
+        // High HR: never nag mid-climb (incline >= 4%), and cap frequency per run.
+        if (share >= ceil && s.incline < STEEP_GRADE) {
+            zoneLowSince = 0L
+            if (zoneHighSince == 0L) zoneHighSince = now
+            val count = kindCount["zone_high"] ?: 0
+            if (now - zoneHighSince >= holdMs &&
+                count < ZONE_MAX_PER_RUN &&
+                (lastZoneHighHr == 0 || s.pulse >= lastZoneHighHr + 3 || count == 0)
+            ) {
                 zoneHighSince = 0L
-                if (zoneLowSince == 0L) zoneLowSince = now
-                if (now - zoneLowSince >= ZONE_HOLD_MS) {
-                    zoneLowSince = 0L
-                    val suggest = s.speed + ZONE_NUDGE_KPH
-                    return Moment("zone_low",
-                        "his heart rate has been sitting at ${s.pulse} bpm for the last " +
-                        "minute, which is ${ZONE_WORDS[zone]} for him and below the easy " +
-                        "aerobic range this workout wants. He is at " +
-                        "${"%.1f".format(s.speed)} km/h; a little more pace would bring it " +
-                        "up. Invite him to try ${"%.1f".format(suggest)} km/h if he has it " +
-                        "in him, and make clear it is an offer, not an instruction")
-                }
-            } else if (share > ZONE_CEIL) {
+                lastZoneHighHr = s.pulse
+                val suggest = (s.speed - ZONE_NUDGE_KPH).coerceAtLeast(1.0)
+                return Moment(
+                    "zone_high",
+                    voiceLine(
+                        supportive = "${s.pulse} bpm sustained on flat ground — lengthen your breath, or trim to ${fmtSpeed(suggest)} if you want headroom.",
+                        drill = "${s.pulse} bpm redline. Control the breathing or drop to ${fmtSpeed(suggest)}.",
+                        data = "${s.pulse} bpm (${(share * 100).roundToInt()}% max) for ${holdMs / 1000}s. ${fmtSpeed(suggest)} will pull it back.",
+                        zen = "${s.pulse} beats. Drop the shoulders, exhale longer — ${fmtSpeed(suggest)} is there if you want it.",
+                    ),
+                    "sustained high HR ${s.pulse} bpm (${(share * 100).roundToInt()}% max)",
+                    priority = 1,
+                )
+            }
+        } else if (share < WALK_ZONE_FLOOR && !running && s.incline >= 0.0) {
+            zoneHighSince = 0L
+            if (zoneLowSince == 0L) zoneLowSince = now
+            val count = kindCount["zone_low"] ?: 0
+            if (now - zoneLowSince >= ZONE_LOW_HOLD_MS && count < ZONE_MAX_PER_RUN) {
                 zoneLowSince = 0L
-                if (zoneHighSince == 0L) zoneHighSince = now
-                if (now - zoneHighSince >= ZONE_HOLD_MS) {
-                    zoneHighSince = 0L
-                    val suggest = (s.speed - ZONE_NUDGE_KPH).coerceAtLeast(0.0)
-                    return Moment("zone_high",
-                        "his heart rate has been at ${s.pulse} bpm for the last minute, " +
-                        "which is ${ZONE_WORDS[zone]} for him and above where this workout is " +
-                        "meant to sit. Tell him to lengthen his stride and breathe longer " +
-                        "first, and to ease back to about " +
-                        "${"%.1f".format(suggest)} km/h from " +
-                        "${"%.1f".format(s.speed)} if it does not settle. Calm, not alarmed " +
-                        "— a high heart rate on a hill is the body working, not a fault")
-                }
-            } else {
-                zoneLowSince = 0L
-                zoneHighSince = 0L
+                val suggest = s.speed + ZONE_NUDGE_KPH
+                return Moment(
+                    "zone_low",
+                    voiceLine(
+                        supportive = "Sitting easy at ${s.pulse} bpm — nudge to ${fmtSpeed(suggest)} if you want aerobic work.",
+                        drill = "HR at ${s.pulse}. Too easy — push up to ${fmtSpeed(suggest)}.",
+                        data = "${s.pulse} bpm (${(share * 100).roundToInt()}% max, below Z2). Try ${fmtSpeed(suggest)}.",
+                        zen = "Easy effort at ${s.pulse} beats. Add a touch of pace to ${fmtSpeed(suggest)} if it feels right.",
+                    ),
+                    "low HR ${s.pulse} bpm (${(share * 100).roundToInt()}% max)",
+                    priority = 1,
+                )
             }
         } else {
             zoneLowSince = 0L
             zoneHighSince = 0L
         }
 
-        // --- effort: the one thing the belt cannot see -----------------------
-        //
-        // Speed and incline say what the treadmill is doing. Only the strap
-        // says what it is costing, and the gap between those two is the most
-        // useful thing the coach has ever been handed: the same hill on a
-        // tired day is a different walk, and until now nothing on this console
-        // could tell the difference.
-        //
-        // This runs whether or not an age is known, and is the *whole* of the
-        // heart-rate coaching when it is not: a walker who never gives one is
-        // still told when the work has got harder, measured against their own
-        // walk. Nobody has to tell a treadmill their age to be coached by it.
-        if (moving && s.pulse > 0 && s.avgPulse > 0 && s.elapsed >= HR_SETTLED_AFTER_S) {
-            val above = s.pulse - s.avgPulse
-
-            if (!hrElevated) {
-                if (above >= HR_RISE_BPM) {
-                    if (hrHighSince == 0L) hrHighSince = now
-                    if (now - hrHighSince >= HR_HOLD_MS) {
-                        hrHighSince = 0L
-                        hrElevated = true
-                        hrBackSince = 0L
-                        return Moment("hr_climb",
-                            "his heart rate has been sitting around ${s.pulse} bpm for the " +
-                            "last minute, about $above above his session average of " +
-                            "${s.avgPulse} — he is working harder than he has been")
-                    }
-                } else {
-                    hrHighSince = 0L
-                }
-            } else {
-                if (above <= HR_SETTLE_BPM) {
-                    if (hrBackSince == 0L) hrBackSince = now
-                    if (now - hrBackSince >= HR_HOLD_MS) {
-                        hrBackSince = 0L
-                        hrElevated = false
-                        return Moment("hr_settled",
-                            "his heart rate has come back to ${s.pulse} bpm, level with his " +
-                            "session average of ${s.avgPulse} again, after a spell of working " +
-                            "harder — he has recovered without stopping")
-                    }
-                } else {
-                    hrBackSince = 0L
-                }
-            }
-        } else {
-            // No reading, or too early to have an average worth comparing to.
-            // The timers stop; whether he is elevated is not something a lost
-            // signal gets to answer.
-            hrHighSince = 0L
-            hrBackSince = 0L
-        }
-
-        // --- nothing has happened for a while --------------------------------
-        if (lastSpokeAt > 0L && now - lastSpokeAt >= CHECKIN_MS) {
-            return Moment("checkin", "nothing in particular has happened; he is simply still going")
-        }
         return null
     }
 
-    /** The floor between lines, plus the per-kind cooldowns. */
+    // -------------------------------------------------------------------------
+    // Message builders (concise, specific, voice-styled, zero fluff)
+    // -------------------------------------------------------------------------
+
+    private fun buildOpeningPlan(s: Snapshot): Moment {
+        val len = if (s.planClimbM > 0.0) {
+            "${fmtDistShort(s.planTotalSec)}, ${s.planClimbM.roundToInt()} m climb"
+        } else if (s.planTotalSec > 0.0) {
+            "${(s.planTotalSec / 60.0).roundToInt()} min"
+        } else ""
+        val peak = if (s.planPeakIncline >= 4.0) ", peaks at ${fmtGrade(s.planPeakIncline)}" else ""
+        val last = baseline.samePlanLast
+        val bench = if (last != null) {
+            " Last time: ${fmtDistExact(last.distance)} at ${fmtSpeed(last.avgSpeed)}."
+        } else ""
+
+        val line = voiceLine(
+            supportive = "${s.plan}, $len$peak.$bench Ease in and let the legs warm.",
+            drill = "${s.plan}: $len$peak.$bench Warm up sharp and stay ready.",
+            data = "${s.plan} ($len$peak).$bench Baseline set — building in.",
+            zen = "${s.plan}, $len$peak. Start loose, find an easy breath.",
+        )
+        return Moment("opening", line, "opening briefing for ${s.plan}", priority = 3)
+    }
+
+    private fun buildOpeningFree(s: Snapshot): Moment {
+        val week = if (baseline.runsThisWeek >= 2) " Session ${baseline.runsThisWeek + 1} this week." else ""
+        val line = voiceLine(
+            supportive = "Rolling at ${fmtSpeed(s.speed)}.$week Settle into your rhythm.",
+            drill = "Moving at ${fmtSpeed(s.speed)}.$week Lock in.",
+            data = "Open session at ${fmtSpeed(s.speed)}.$week Splits tracking.",
+            zen = "Underway at ${fmtSpeed(s.speed)}. Let the stride settle.",
+        )
+        return Moment("opening", line, "free session opening", priority = 3)
+    }
+
+    private fun buildWarmupDone(): Moment {
+        val line = voiceLine(
+            supportive = "Warm-up done — bring it up to your working pace.",
+            drill = "Warm-up's over. Dial in your pace.",
+            data = "Warm-up complete. Main session clock running.",
+            zen = "Legs are warm. Step gently into the work.",
+        )
+        return Moment("warmup_done", line, "warm-up finished", priority = 3)
+    }
+
+    private fun buildCooldown(s: Snapshot): Moment {
+        val line = voiceLine(
+            supportive = "Cool down — ${fmtDistExact(s.distance)} in the bank at ${fmtSpeed(s.avgSpeed)} avg. Let it unwind.",
+            drill = "Work's done — ${fmtDistExact(s.distance)} at ${fmtSpeed(s.avgSpeed)}. Walk it out.",
+            data = "Cool down: ${fmtDistExact(s.distance)}, avg ${fmtSpeed(s.avgSpeed)}${hrAvgSuffix(s)}.",
+            zen = "Ease it back. ${fmtDistExact(s.distance)} done — let the breath settle.",
+        )
+        return Moment("cooldown", line, "entering cooldown", priority = 3)
+    }
+
+    private fun buildResumed(s: Snapshot, pausedSec: Long): Moment {
+        val left = if (s.segments > 0 && !s.segmentLeftIsDistance && s.planTotalSec > s.planElapsed) {
+            " ${fmtDuration(s.planTotalSec - s.planElapsed)} left."
+        } else ""
+        val line = voiceLine(
+            supportive = "Back moving after ${pausedSec}s.$left Ease back into stride.",
+            drill = "Back on it.$left Pick up where you left off.",
+            data = "Resumed (${pausedSec}s pause).$left",
+            zen = "Moving again.$left Let the rhythm return.",
+        )
+        return Moment("resumed", line, "resumed after ${pausedSec}s pause", priority = 3)
+    }
+
+    private fun buildSegmentLookahead(s: Snapshot, enteringCooldown: Boolean): Moment {
+        val where = if (s.segmentLeftIsDistance) {
+            val leadM = if (s.speed > 0.5) (s.speed / 3.6) * config.voiceLeadSec else 0.0
+            val adjM = (s.segmentLeft - leadM).roundToInt().coerceAtLeast(10)
+            "in $adjM m"
+        } else {
+            val adjS = (s.segmentLeft - config.voiceLeadSec).roundToInt().coerceAtLeast(5)
+            "in $adjS s"
+        }
+        val dur = formatNextDuration(s)
+        val durClause = if (dur.isNotEmpty()) " for $dur" else ""
+        val gradeStr = fmtGrade(s.nextIncline)
+
+        if (enteringCooldown) {
+            val line = voiceLine(
+                supportive = "Cool down $where — flat$durClause. Ease back whenever you're ready.",
+                drill = "Cool down $where$durClause. You earned it — bring it down.",
+                data = "Final segment (Cool down) $where — 0%$durClause.",
+                zen = "Flat ground $where$durClause. Soften the pace and unwind.",
+            )
+            return Moment("segment", line, "approaching cool down $where", priority = 3)
+        }
+
+        val rising = s.nextIncline > s.targetIncline + 0.4
+        val dropping = s.nextIncline < s.targetIncline - 0.4
+        val steepSpike = rising && s.nextIncline >= 6.0 && !s.segmentLeftIsDistance &&
+            s.nextDuration in 1.0..120.0
+        val segN = kindCount["segment"] ?: 0
+
+        val line = when {
+            steepSpike -> voiceLine(
+                supportive = "$gradeStr climb $where — only $dur. Shorten the stride and stay tall.",
+                drill = "$gradeStr wall $where — $dur only. Quick feet, lean in.",
+                data = "Spike: $gradeStr $where ($dur). Expect HR climb; shorten cadence.",
+                zen = "$gradeStr rising $where for $dur. Light, quick steps.",
+            )
+            rising && s.nextIncline >= 4.0 -> voiceLine(
+                supportive = if (segN % 2 == 0)
+                    "$gradeStr climb $where$durClause. Settle your breathing early."
+                else
+                    "Climbing to $gradeStr $where$durClause — short steps, steady rhythm.",
+                drill = if (segN % 2 == 0)
+                    "Climbing to $gradeStr $where$durClause. Hold your posture."
+                else
+                    "Up to $gradeStr $where$durClause. Lean in and work.",
+                data = "Grade up to $gradeStr $where ($dur). Steady effort over speed.",
+                zen = "Ground lifts to $gradeStr $where$durClause. Breathe into the hill.",
+            )
+            rising -> voiceLine(
+                supportive = if (segN % 2 == 0)
+                    "Tilts up to $gradeStr $where$durClause — easy rise, keep your rhythm."
+                else
+                    "Rising to $gradeStr $where$durClause — stay relaxed in the shoulders.",
+                drill = if (segN % 2 == 0)
+                    "Up to $gradeStr $where$durClause. Don't drop pace."
+                else
+                    "Grade climbs to $gradeStr $where$durClause. Stay on it.",
+                data = "Incline to $gradeStr $where ($dur).",
+                zen = "Gentle lift to $gradeStr $where$durClause.",
+            )
+            dropping && s.nextIncline < 0.0 -> voiceLine(
+                supportive = if (segN % 2 == 0)
+                    "Downhill to $gradeStr $where$durClause — let the legs open up."
+                else
+                    "Drops downhill to $gradeStr $where$durClause — shake the legs loose.",
+                drill = "Drop to $gradeStr $where$durClause. Let it roll.",
+                data = "Descent to $gradeStr $where ($dur) — recovery window.",
+                zen = "Downhill $where to $gradeStr$durClause. Let gravity help.",
+            )
+            dropping -> voiceLine(
+                supportive = if (segN % 2 == 0)
+                    "Easing to $gradeStr $where$durClause — recover while moving."
+                else
+                    "Drops back to $gradeStr $where$durClause — let the breathing settle.",
+                drill = if (segN % 2 == 0)
+                    "Drops to $gradeStr $where$durClause. Hold pace and catch your breath."
+                else
+                    "Back down to $gradeStr $where$durClause. Keep the legs turning.",
+                data = "Grade eases to $gradeStr $where ($dur).",
+                zen = "Ground settles to $gradeStr $where$durClause. Exhale.",
+            )
+            else -> voiceLine(
+                supportive = "Holds at $gradeStr $where$durClause.",
+                drill = "Staying at $gradeStr $where$durClause. Stay sharp.",
+                data = "Next segment: $gradeStr $where ($dur).",
+                zen = "Steady at $gradeStr $where$durClause.",
+            )
+        }
+        return Moment("segment", line, "next segment $gradeStr $where ($dur)", priority = 3)
+    }
+
+    private fun buildHillConquered(
+        grade: Double,
+        heldPace: Boolean,
+        speedKph: Double,
+        lastBig: Boolean,
+        wasSteepest: Boolean,
+    ): Moment {
+        val g = fmtGrade(grade)
+        val spd = fmtSpeed(speedKph)
+        val climbLabel = if (wasSteepest) "steepest climb" else "last big climb"
+        val line = when {
+            lastBig && heldPace -> voiceLine(
+                supportive = "Held $spd straight over that $g climb — $climbLabel is behind you.",
+                drill = "$g done at $spd. ${climbLabel.replaceFirstChar { it.uppercase() }} beaten — finish strong.",
+                data = "${climbLabel.replaceFirstChar { it.uppercase() }} ($g) cleared holding $spd. No major grades left.",
+                zen = "$g behind you, pace unbroken. Easier ground ahead.",
+            )
+            lastBig -> voiceLine(
+                supportive = "That's the $climbLabel ($g) done — easier ground from here.",
+                drill = "$g conquered. All easier from here — open it up.",
+                data = "${climbLabel.replaceFirstChar { it.uppercase() }} ($g) complete. Remainder is lower grade.",
+                zen = "Over the crest of $g. Let the legs loosen.",
+            )
+            else -> voiceLine(
+                supportive = "Held $spd right over that $g climb — strong.",
+                drill = "Crushed $g at $spd. Keep rolling.",
+                data = "$g climb cleared at $spd with no pace drop.",
+                zen = "Steady at $spd across $g. Clean work.",
+            )
+        }
+        return Moment("hill_conquered", line, "cleared $g climb", priority = 2)
+    }
+
+    private fun buildHrRecovery(dropBpm: Int, nowBpm: Int): Moment {
+        val line = voiceLine(
+            supportive = "HR dropped $dropBpm bpm in a minute off that hill — recovery's sharp today.",
+            drill = "Down $dropBpm bpm in 60s without stopping. Engine's strong.",
+            data = "1-min moving HRR: -$dropBpm bpm (now $nowBpm bpm).",
+            zen = "Heart rate settled $dropBpm beats in a minute. Clean recovery.",
+        )
+        return Moment("hr_recovery", line, "HR dropped $dropBpm bpm in 1 min to $nowBpm", priority = 2)
+    }
+
+    private fun buildHalfway(s: Snapshot): Moment {
+        val projM = if (s.segmentLeftIsDistance) {
+            s.planTotalSec
+        } else if (s.planElapsed > 0.0) {
+            s.distance * (s.planTotalSec / s.planElapsed)
+        } else 0.0
+
+        val last = baseline.samePlanLast
+        val vsLast = if (last != null && !s.segmentLeftIsDistance && projM > 0.0) {
+            val diffM = projM - last.distance
+            when {
+                diffM >= 80.0 -> " (${fmtDistDelta(diffM)} ahead of last time)"
+                diffM <= -80.0 -> " (${fmtDistDelta(-diffM)} behind last time)"
+                else -> " (matching last time)"
+            }
+        } else ""
+
+        val projText = if (!s.segmentLeftIsDistance && projM > 500.0) {
+            ", on pace for ${fmtDistShort(projM)}$vsLast"
+        } else ""
+
+        val line = voiceLine(
+            supportive = "Halfway — ${fmtDistExact(s.distance)} down$projText.",
+            drill = "Halfway: ${fmtDistExact(s.distance)}$projText. Time to own the second half.",
+            data = "50% mark: ${fmtDistExact(s.distance)}, avg ${fmtSpeed(s.avgSpeed)}$projText.",
+            zen = "Halfway home — ${fmtDistExact(s.distance)} done. Second half is yours.",
+        )
+        return Moment("halfway", line, "halfway at ${fmtDistExact(s.distance)}", priority = 2)
+    }
+
+    private fun buildFinalStretch(
+        s: Snapshot,
+        leftSec: Double,
+        beforeCooldown: Boolean,
+    ): Moment {
+        val unitM = unitMeters()
+        if (beforeCooldown) {
+            val workLeft = fmtDuration(s.segmentLeft)
+            // Estimate finish assuming working pace until cooldown, then gentle 75% cooldown pace.
+            val cdSec = (leftSec - s.segmentLeft).coerceAtLeast(0.0)
+            val estEndM = s.distance + (s.speed / 3.6) * s.segmentLeft + (s.speed * 0.75 / 3.6) * cdSec
+            val last = baseline.samePlanLast
+            val hook = if (last != null && estEndM >= last.distance - 100.0 && estEndM <= last.distance + 250.0) {
+                " On track to beat last time's ${fmtDistExact(last.distance)}."
+            } else ""
+            val line = voiceLine(
+                supportive = "Last $workLeft of work before cool down.$hook Finish this stretch strong.",
+                drill = "$workLeft until cool down.$hook Empty the tank here.",
+                data = "$workLeft working time left (est. ${fmtDistExact(estEndM)} total).$hook",
+                zen = "$workLeft left before cool down.$hook Stay tall through the work.",
+            )
+            return Moment("final_stretch", line, "$workLeft until cool down", priority = 2)
+        }
+
+        val leftStr = fmtDuration(leftSec)
+        val projectedEndM = s.distance + (s.speed / 3.6) * leftSec
+        val nextWholeM = ((projectedEndM / unitM).toInt() + 1) * unitM
+        val currentWholeM = (projectedEndM / unitM).toInt() * unitM
+
+        val last = baseline.samePlanLast
+        val targetHook = when {
+            last != null && last.distance > s.distance &&
+                last.distance <= projectedEndM + 250.0 && last.distance >= projectedEndM - 150.0 ->
+                " ${fmtDistDelta(last.distance - s.distance)} to beat last time's ${fmtDistExact(last.distance)}."
+            nextWholeM - projectedEndM in 1.0..(unitM * 0.14) ->
+                " A small lift clears ${fmtWholeUnit((nextWholeM / unitM).roundToInt())}."
+            projectedEndM - currentWholeM in 0.0..(unitM * 0.12) && currentWholeM > s.distance ->
+                " Hold ${fmtSpeed(s.speed)} to clear ${fmtWholeUnit((currentWholeM / unitM).roundToInt())}."
+            else -> ""
+        }
+
+        val line = voiceLine(
+            supportive = "Last $leftStr.$targetHook Empty the tank cleanly.",
+            drill = "$leftStr left.$targetHook Finish what you started.",
+            data = "$leftStr remaining — projected ${fmtDistExact(projectedEndM)}.$targetHook",
+            zen = "$leftStr to go.$targetHook Stay tall through the finish.",
+        )
+        return Moment("final_stretch", line, "$leftStr remaining", priority = 2)
+    }
+
+    private fun buildMilestone(
+        s: Snapshot,
+        markIndex: Int,
+        splitSec: Double,
+        prevSplitSec: Double,
+    ): Moment {
+        val markLabel = fmtWholeUnit(markIndex)
+        val splitStr = if (splitSec > 0.0) fmtPace(splitSec) else fmtSpeed(s.avgSpeed)
+        val diff = if (splitSec > 0.0 && prevSplitSec > 0.0) (prevSplitSec - splitSec).roundToInt() else 0
+
+        val line = when {
+            diff >= 6 -> voiceLine(
+                supportive = "$markLabel — $splitStr split, ${diff}s faster than the last. Negative split working.",
+                drill = "$markLabel in $splitStr — ${diff}s quicker. Keep turning the screw.",
+                data = "$markLabel: $splitStr (-${diff}s vs prev)${hrSuffix(s)}.",
+                zen = "$markLabel — $splitStr, flowing ${diff}s quicker.",
+            )
+            splitPacesSec.size >= 3 && abs(diff) <= 4 && splitSec > 0.0 -> voiceLine(
+                supportive = "$markLabel — $splitStr split, dialed in to the second.",
+                drill = "$markLabel: $splitStr. Metronome pacing.",
+                data = "$markLabel: $splitStr (±${abs(diff)}s)${hrSuffix(s)}.",
+                zen = "$markLabel at $splitStr. Steady as a clock.",
+            )
+            else -> {
+                val hrBit = hrSuffix(s)
+                voiceLine(
+                    supportive = "$markLabel down — $splitStr split$hrBit.",
+                    drill = "$markLabel: $splitStr$hrBit. Keep moving.",
+                    data = "$markLabel (${fmtClock(s.elapsed)}): $splitStr$hrBit.",
+                    zen = "$markLabel passed — $splitStr$hrBit.",
+                )
+            }
+        }
+        return Moment("milestone", line, "passed $markLabel (split $splitStr)", priority = 2)
+    }
+
+    private fun buildPaceDrop(s: Snapshot): Moment {
+        val line = voiceLine(
+            supportive = "Pace has drifted down to ${fmtSpeed(s.speed)} from ${fmtSpeed(cruiseSpeed)} — fine if you're backing off.",
+            drill = "Dropped to ${fmtSpeed(s.speed)} from ${fmtSpeed(cruiseSpeed)}. Check your stride.",
+            data = "Pace ${fmtSpeed(s.speed)} (-${fmtSpeedDelta(cruiseSpeed - s.speed)} vs cruise).",
+            zen = "Pace has softened to ${fmtSpeed(s.speed)}. Take what you need.",
+        )
+        return Moment("pace_drop", line, "pace dropped to ${round1(s.speed)} km/h", priority = 1)
+    }
+
+    private fun buildSummaryLine(s: Snapshot): String {
+        val dist = fmtDistExact(s.distance)
+        val mins = (s.elapsed / 60.0).roundToInt()
+        val last = baseline.samePlanLast
+
+        // Pick the single most meaningful takeaway from this run.
+        val insight = when {
+            last != null && s.distance > last.distance + 80.0 &&
+                s.avgPulse > 0 && last.avgPulse > 0 && s.avgPulse <= last.avgPulse - 2 ->
+                "${fmtDistDelta(s.distance - last.distance)} further than last time at ${last.avgPulse - s.avgPulse} bpm lower"
+            last != null && s.distance > last.distance + 80.0 ->
+                "${fmtDistDelta(s.distance - last.distance)} further than last time's ${s.plan}"
+            splitPacesSec.size >= 3 && splitPacesSec.last() <= splitPacesSec.first() - 8.0 ->
+                "finished ${(splitPacesSec.first() - splitPacesSec.last()).roundToInt()}s/${unitShort()} faster than you started"
+            s.elapsed >= 1200.0 && s.avgPulse > 0 && baseline.recentAvgPulse > 0 &&
+                abs(s.avgSpeed - baseline.recentAvgSpeed) <= 0.4 &&
+                (baseline.recentAvgPulse - s.avgPulse) in 4..18 ->
+                "same pace as recent runs at ${baseline.recentAvgPulse - s.avgPulse} bpm lower"
+            s.maxIncline >= 8.0 ->
+                "handled ${fmtGrade(s.maxIncline)} and averaged ${fmtSpeed(s.avgSpeed)}"
+            s.avgPulse > 0 ->
+                "averaged ${fmtSpeed(s.avgSpeed)} at ${s.avgPulse} bpm"
+            else ->
+                "averaged ${fmtSpeed(s.avgSpeed)}"
+        }
+
+        val planTag = if (s.plan.isNotBlank()) " on ${s.plan}" else ""
+        return voiceLine(
+            supportive = "$dist in $mins min$planTag — $insight. Solid session.",
+            drill = "$dist in $mins min — $insight. Job done.",
+            data = "$dist / $mins min$planTag: $insight.",
+            zen = "$dist in $mins min — $insight. Well moved.",
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // Rate limiting & bookkeeping
+    // -------------------------------------------------------------------------
+
     private fun allowed(kind: String, now: Long): Boolean {
-        // A segment change gets a much shorter floor than everything else. On
-        // the first real guided walk a 500 m marker landed three seconds before
-        // "Hill one" began, and the floor suppressed the hill — the coach
-        // announced a distance marker and said nothing about the ground about
-        // to change underfoot. Those are not the same class of event.
-        val floor = if (kind == "segment") SEGMENT_GAP_MS else MIN_GAP_MS
+        // Opening, cooldown, summary, and resumed are lifecycle moments — always allowed.
+        if (kind == "opening" || kind == "summary" || kind == "cooldown" || kind == "resumed") {
+            return true
+        }
+
+        val gapScale = when (config.talk) {
+            TALK_SPARING -> 2.0
+            TALK_CHATTY -> 0.7
+            else -> 1.0
+        }
+        val floor = when (kind) {
+            "segment" -> (SEGMENT_GAP_MS * if (config.talk == TALK_SPARING) 1.3 else 1.0).toLong()
+            // Hill conquest naturally lands ~35s after the crest lookahead; HR recovery ~45s after conquest.
+            "hill_conquered" -> 30_000L
+            "hr_recovery" -> 40_000L
+            // Halfway is a once-per-run landmark; let it breathe 45s after a terrain cue.
+            "halfway" -> 45_000L
+            else -> (MIN_GAP_MS * gapScale).toLong()
+        }
+
         if (lastSpokeAt > 0L && now - lastSpokeAt < floor) return false
-        val gap = when (kind) {
+
+        val perKindGap = when (kind) {
             "pace_drop" -> DROP_GAP_MS
-            "steady" -> STEADY_GAP_MS
-            "hr_climb", "hr_settled" -> HR_GAP_MS
             "zone_low", "zone_high" -> ZONE_GAP_MS
+            "cardiac_drift" -> DRIFT_GAP_MS
+            "hr_recovery" -> 6 * 60_000L
+            "hill_conquered" -> 3 * 60_000L
             else -> 0L
         }
         val last = kindLastAt[kind] ?: return true
-        return now - last >= gap
+        return now - last >= (perKindGap * gapScale).toLong()
     }
 
-    /**
-     * What the console says on its own when Home Assistant does not answer.
-     * Flat and factual — the model's job is to be better than these, not the
-     * other way round.
-     *
-     * The generic form, used when there is no frame to hand. [canned] is the
-     * one that actually gets shown, and it says more.
-     */
-    fun fallback(kind: String): String = when (kind) {
-        "warmup_done" -> "Warm-up done. Settle into a pace that feels easy."
-        "milestone" -> "Another one down. Keep it steady."
-        "cooldown" -> "Easing down now. Good work."
-        "opening" -> "Right — let's get into it. Settle in and warm those legs."
-        "segment" -> "New stretch coming up."
-        "resumed" -> "Back on it."
-        "pace_drop" -> "Pace has eased off a little."
-        "steady" -> "Nice rhythm — that pace is holding well."
-        "hr_climb" -> "Effort is up. Breathe into it and keep the rhythm."
-        "hr_settled" -> "That has come back down. Nicely recovered."
-        "zone_low" -> "Heart rate is easing off. A touch more pace if you have it."
-        "zone_high" -> "Long stride, long breaths. Let that come down a little."
-        "summary" -> "That is another one done."
-        else -> "Still going. That is the whole job."
+    @Synchronized
+    private fun recordSpoken(m: Moment, now: Long) {
+        if (m.kind != "summary") {
+            lastSpokeAt = now
+            if (m.kind == "segment") lastSegmentSpokeAt = now
+        }
+        kindLastAt[m.kind] = now
+        kindCount[m.kind] = (kindCount[m.kind] ?: 0) + 1
+        awaitingSince = now
+        awaitingKind = m.kind
+        said.addLast(m.line)
+        while (said.size > 6) said.removeFirst()
     }
 
-    /**
-     * The local line for a moment, built from the frame that caused it.
-     *
-     * Three "New stretch coming up" in one walk is what prompted this. Every
-     * one of them was correct and none of them was worth reading, and worse,
-     * they were *identical* — the same seven words, so the third one read as a
-     * console that had stopped paying attention rather than one whose coach was
-     * briefly unreachable.
-     *
-     * The console is not short of things to say here. It knows the gradient it
-     * is about to drive the deck to, how far off that is, how far he has come
-     * and how long he has been going. It cannot phrase any of it as well as the
-     * model can, which is the whole reason the model is asked first — but a
-     * flat sentence with a real number in it beats a warm one with nothing.
-     *
-     * [n] rotates the wording for the kinds that can fire repeatedly, so a walk
-     * with a poor connection does not become a loop.
-     */
-    private fun canned(kind: String, s: Snapshot): String {
-        val n = kindCount[kind] ?: 1
-        // 6.0 reads as "6", 6.5 stays "6.5". A hill is not a measurement.
-        fun pct(v: Double) = "%.1f".format(v).removeSuffix(".0")
-        return when (kind) {
-            "segment" -> {
-                val where = if (s.segmentLeftIsDistance)
-                    "In about ${s.segmentLeft.toInt()} metres"
-                else
-                    "In about ${s.segmentLeft.toInt()} seconds"
-                when {
-                    s.nextIncline > s.targetIncline + 0.4 ->
-                        "$where the ground rises to ${pct(s.nextIncline)}%. " +
-                        "Shorten the stride and stay tall."
-                    s.nextIncline < s.targetIncline - 0.4 ->
-                        "$where it drops to ${pct(s.nextIncline)}%. " +
-                        "Let the legs turn over — don't chase it."
-                    else ->
-                        "$where it settles at about ${pct(s.nextIncline)}%. " +
-                        "Hold what you have."
-                }
-            }
-            "milestone" -> {
-                val far = if (s.distance >= 1000) "%.1f km".format(s.distance / 1000)
-                          else "${s.distance.toInt()} m"
-                if (n % 2 == 1) "$far, ${Math.round(s.elapsed / 60)} minutes. Keep it steady."
-                else "$far down. That pace is doing the work."
-            }
-            "steady" -> "${"%.1f".format(s.speed)} km/h, held for minutes. " +
-                        "That is the rhythm — stay in it."
-            "pace_drop" -> "Sitting a little under your average of " +
-                           "${"%.1f".format(s.avgSpeed)}. No need to chase it."
-            "hr_climb" -> if (n % 2 == 1)
-                "${s.pulse} bpm, up from ${s.avgPulse} today. Breathe steady — " +
-                "you are doing the work now."
-            else
-                "Heart rate is up around ${s.pulse}. Long breaths, same rhythm."
-            "hr_settled" -> "Back to ${s.pulse} bpm. That recovered well while still moving."
-            // The canned pair carry the suggested pace too. These are what gets
-            // spoken when Home Assistant is unreachable, and a nudge without a
-            // number is the half of the advice that is no use.
-            "zone_low" -> "${s.pulse} bpm — easy going. Try " +
-                "${"%.1f".format(s.speed + ZONE_NUDGE_KPH)} if you have it in you."
-            "zone_high" -> "${s.pulse} bpm. Lengthen the stride, breathe long — " +
-                "and ease to ${"%.1f".format((s.speed - ZONE_NUDGE_KPH).coerceAtLeast(0.0))} " +
-                "if it stays up."
-            "checkin" -> {
-                val mins = Math.round(s.elapsed / 60)
-                if (n % 2 == 1) "$mins minutes in, ${s.distance.toInt()} metres done."
-                else "Still going at $mins minutes. That is the whole job."
-            }
-            "warmup_done" ->
-                if (s.segments > 0) "Warm-up done — ${s.segments} stretches ahead. " +
-                                    "Settle into a pace that feels easy."
-                else fallback(kind)
-            "cooldown" -> "Easing down from ${"%.1f".format(s.avgSpeed)} average. Good work."
-            "summary" -> "${"%.2f".format(s.distance / 1000)} km, " +
-                         "${Math.round(s.elapsed / 60)} minutes. That is another one done."
-            else -> fallback(kind)
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private fun isCooldownSegment(s: Snapshot): Boolean {
+        if (s.session == Session.COOLDOWN) return true
+        if (s.segments <= 0 || s.segment != s.segments) return false
+        if (s.segmentLabel.contains("cool", ignoreCase = true) ||
+            s.segmentLabel.contains("wind", ignoreCase = true)
+        ) return true
+        return s.incline <= 0.1 && s.suggestPace > 0.0 && s.avgSpeed > 0.0 &&
+            s.suggestPace < s.avgSpeed - 0.5
+    }
+
+    private fun isRunning(s: Snapshot): Boolean =
+        s.speed >= RUN_SPEED_KPH || s.avgSpeed >= RUN_SPEED_KPH
+
+    private fun zoneOf(share: Double): Int = when {
+        share < Z1_TOP -> 1
+        share < Z2_TOP -> 2
+        share < Z3_TOP -> 3
+        share < Z4_TOP -> 4
+        else -> 5
+    }
+
+    private fun voiceLine(
+        supportive: String,
+        drill: String,
+        data: String,
+        zen: String,
+    ): String = when (config.voice) {
+        VOICE_DRILL -> drill
+        VOICE_DATA -> data
+        VOICE_ZEN -> zen
+        else -> supportive
+    }
+
+    private fun unitMeters(): Double = if (config.imperial) M_PER_MILE else M_PER_KM
+    private fun unitShort(): String = if (config.imperial) "mi" else "km"
+    private fun speedUnit(): String = if (config.imperial) "mph" else "km/h"
+
+    private fun fmtSpeed(kph: Double): String {
+        val v = if (config.imperial) kph * KPH_TO_MPH else kph
+        return "${"%.1f".format(v)} ${speedUnit()}"
+    }
+
+    private fun fmtSpeedDelta(deltaKph: Double): String {
+        val v = if (config.imperial) deltaKph * KPH_TO_MPH else deltaKph
+        return "${"%.1f".format(v)} ${speedUnit()}"
+    }
+
+    private fun fmtDistShort(meters: Double): String {
+        val u = meters / unitMeters()
+        return "${"%.1f".format(u)} ${unitShort()}"
+    }
+
+    private fun fmtDistExact(meters: Double): String {
+        val u = meters / unitMeters()
+        return "${"%.2f".format(u)} ${unitShort()}"
+    }
+
+    private fun fmtWholeUnit(n: Int): String = "$n ${unitShort()}"
+
+    private fun fmtDistDelta(meters: Double): String {
+        return if (config.imperial) {
+            val mi = meters / M_PER_MILE
+            if (mi < 0.2) "${(meters * 1.09361).roundToInt()} yd" else "${"%.2f".format(mi)} mi"
+        } else {
+            if (meters < 1000.0) "${meters.roundToInt()} m" else "${"%.2f".format(meters / 1000.0)} km"
         }
     }
 
-    /** The moment, plus everything HA needs to write a sentence about it. */
-    @Synchronized fun payload(m: Moment, s: Snapshot): String {
-        val history = JSONArray()
-        for (line in said) history.put(line)
-        return JSONObject()
-            .put("kind", m.kind)
-            .put("detail", m.detail)
-            .put("workout", s.workout)
-            .put("elapsed", Math.round(s.elapsed))
-            .put("distance", Math.round(s.distance))
-            .put("speed", String.format("%.1f", s.speed).toDouble())
-            .put("avg_speed", String.format("%.1f", s.avgSpeed).toDouble())
-            .put("incline", String.format("%.1f", s.incline).toDouble())
-            .put("calories", Math.round(s.calories))
-            .put("pulse", s.pulse)
-            .put("avg_pulse", s.avgPulse)
-            .put("max_pulse", s.maxPulse)
-            // The walker's own maximum, not this walk's — 0 when no age has
-            // been given, which is HA's signal that zones are not available and
-            // it must not talk about them. See Settings.Person.age.
-            .put("hr_max", s.hrMax)
-            .put("hr_zone", if (s.hrMax > 0 && s.pulse > 0)
-                zoneOf(s.pulse.toDouble() / s.hrMax) else 0)
-            .put("who", s.who)
-            .put("plan", s.plan)
-            .put("segment_label", s.segmentLabel)
-            .put("segment", s.segment)
-            .put("segments", s.segments)
-            .put("suggest_pace", s.suggestPace)
-            .put("said", history)
-            .toString()
+    private fun fmtPace(secPerUnit: Double): String {
+        val total = secPerUnit.roundToInt().coerceAtLeast(1)
+        val m = total / 60
+        val sec = total % 60
+        return "%d:%02d/%s".format(m, sec, unitShort())
+    }
+
+    private fun fmtClock(sec: Double): String {
+        val total = sec.roundToInt().coerceAtLeast(0)
+        val m = total / 60
+        val s = total % 60
+        return "%d:%02d".format(m, s)
+    }
+
+    private fun fmtGrade(v: Double): String = "${"%.1f".format(v).removeSuffix(".0")}%"
+
+    private fun fmtDuration(sec: Double): String {
+        val s = sec.roundToInt().coerceAtLeast(0)
+        return when {
+            s < 75 -> "${((s + 2) / 5) * 5} s"
+            s < 105 -> "90 s"
+            s < 360 -> {
+                val halves = (s / 30.0).roundToInt()
+                if (halves % 2 == 0) "${halves / 2} min" else "${halves / 2}½ min"
+            }
+            else -> "${(s / 60.0).roundToInt()} min"
+        }
+    }
+
+    private fun formatNextDuration(s: Snapshot): String {
+        if (s.nextDuration <= 0.0) return ""
+        return if (s.segmentLeftIsDistance) {
+            fmtDistDelta(s.nextDuration)
+        } else {
+            fmtDuration(s.nextDuration)
+        }
+    }
+
+    private fun hrSuffix(s: Snapshot): String =
+        if (s.pulse > 0) ", ${s.pulse} bpm" else ""
+
+    private fun hrAvgSuffix(s: Snapshot): String =
+        if (s.avgPulse > 0) ", avg ${s.avgPulse} bpm" else ""
+
+    private fun round1(v: Double): Double = (v * 10.0).roundToInt() / 10.0
+
+    /**
+     * Convert a concise HUD ribbon line into natural spoken English for TTS
+     * engines like Piper, which otherwise read abbreviations literally
+     * ("8.4 km/h" -> "eight point four k m slash h", "15 s" -> "fifteen ess").
+     */
+    fun toSpoken(line: String): String {
+        var t = line
+        fun cleanNum(num: String): String = num.removeSuffix(".0").removeSuffix(".00")
+
+        // Em-dash and parentheses -> natural pauses
+        t = t.replace(" — ", ", ")
+        t = t.replace("—", ", ")
+        t = t.replace(" (", ", ")
+        t = t.replace("(", "")
+        t = t.replace(")", "")
+
+        // Data Nerd summary slash: "3.91 km / 29 min" -> "3.91 km in 29 min"
+        t = Regex("""(\d+(?:\.\d+)?\s*(?:km|mi))\s*/\s*(\d+\s*min)""")
+            .replace(t) { "${it.groupValues[1]} in ${it.groupValues[2]}" }
+
+        // Split paces: "7:30/km" -> "7 30 per kilometre", "7:00/km" -> "7 minutes per kilometre"
+        t = Regex("""(\d+):(\d{2})/(km|mi)\b""").replace(t) { m ->
+            val mins = m.groupValues[1]
+            val secs = m.groupValues[2]
+            val unit = if (m.groupValues[3] == "mi") "mile" else "kilometre"
+            when {
+                secs == "00" -> "$mins minutes per $unit"
+                secs.startsWith("0") -> "$mins oh ${secs[1]} per $unit"
+                else -> "$mins $secs per $unit"
+            }
+        }
+
+        // Split deltas: "22s/km" or "-14s"
+        t = Regex("""(\d+)\s*s/(km|mi)\b""").replace(t) { m ->
+            val n = m.groupValues[1]
+            val unit = if (m.groupValues[2] == "mi") "mile" else "kilometre"
+            val secWord = if (n == "1") "second" else "seconds"
+            "$n $secWord per $unit"
+        }
+
+        // Half-minutes: "2½ min" -> "2 and a half minutes"
+        t = Regex("""(\d+)½\s*min\b""").replace(t) { "${it.groupValues[1]} and a half minutes" }
+        t = t.replace("½", " and a half")
+
+        // Speeds: "8.4 km/h" -> "8.4 kilometres an hour", "8.0 km/h" -> "8 kilometres an hour"
+        t = Regex("""(\d+(?:\.\d+)?)\s*km/h\b""").replace(t) {
+            "${cleanNum(it.groupValues[1])} kilometres an hour"
+        }
+        t = Regex("""(\d+(?:\.\d+)?)\s*mph\b""").replace(t) {
+            "${cleanNum(it.groupValues[1])} miles an hour"
+        }
+
+        // Distances: km, mi, m, yd
+        t = Regex("""(\d+(?:\.\d+)?)\s*km\b""").replace(t) {
+            val n = cleanNum(it.groupValues[1])
+            "$n ${if (n == "1") "kilometre" else "kilometres"}"
+        }
+        t = Regex("""(\d+(?:\.\d+)?)\s*mi\b""").replace(t) {
+            val n = cleanNum(it.groupValues[1])
+            "$n ${if (n == "1") "mile" else "miles"}"
+        }
+        t = Regex("""(\d+)\s*m\b""").replace(t) {
+            val n = it.groupValues[1]
+            "$n ${if (n == "1") "metre" else "metres"}"
+        }
+        t = Regex("""(\d+)\s*yd\b""").replace(t) {
+            val n = it.groupValues[1]
+            "$n ${if (n == "1") "yard" else "yards"}"
+        }
+
+        // Durations: s, min (both "15 s", "11s", and "1-min")
+        t = Regex("""\b(\d+)-min\b""").replace(t) { "${it.groupValues[1]}-minute" }
+        t = Regex("""\b(\d+)\s*s\b""").replace(t) {
+            val n = it.groupValues[1]
+            "$n ${if (n == "1") "second" else "seconds"}"
+        }
+        t = Regex("""\b(\d+)\s*min\b""").replace(t) {
+            val n = it.groupValues[1]
+            "$n ${if (n == "1") "minute" else "minutes"}"
+        }
+
+        // Signed/unsigned grades: "-1%" -> "minus 1 percent", "6.5%" -> "6.5 percent"
+        t = Regex("""-(\d+(?:\.\d+)?)%""").replace(t) {
+            "minus ${cleanNum(it.groupValues[1])} percent"
+        }
+        t = Regex("""(\d+(?:\.\d+)?)%""").replace(t) {
+            "${cleanNum(it.groupValues[1])} percent"
+        }
+
+        // Heart rate, signs, abbreviations
+        t = Regex("""±(\d+)""").replace(t) { "within ${it.groupValues[1]}" }
+        t = Regex("""\+(\d+)""").replace(t) { "plus ${it.groupValues[1]}" }
+        t = Regex("""(?<!\w)-(\d+)\s*(beats|bpm|second|seconds)""").replace(t) {
+            "down ${it.groupValues[1]} ${it.groupValues[2]}"
+        }
+        t = Regex("""\bbpm\b""").replace(t, "beats per minute")
+        t = Regex("""\bHRR\b""").replace(t, "heart rate recovery")
+        t = Regex("""\bHR's\b""").replace(t, "heart rate has")
+        t = Regex("""\bHR\b""").replace(t, "heart rate")
+        t = Regex("""\best\.\s*""").replace(t, "estimated ")
+        t = Regex("""\bavg\b""").replace(t, "average")
+        t = Regex("""\bvs\s+prev\b""").replace(t, "versus previous")
+        t = Regex("""\bvs\b""").replace(t, "versus")
+
+        // Clean any double spaces or awkward punctuation from substitutions
+        t = Regex("""\s{2,}""").replace(t, " ").replace(" ,", ",").replace(" .", ".").trim()
+        return t
     }
 }

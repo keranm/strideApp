@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
 """
-Install the live, in-workout half of the STRIDE coach.
+Install the live, in-workout voice half of the STRIDE coach.
 
-The console decides *when* to speak — it sees the session at 5 Hz and knows
-exactly when a kilometre went by (see `Coach.kt`). This side decides *what* is
-said, because that is the only part that needs a language model, and the console
-cannot reach one: its WAN was blocked for most of this project's life, and even
-with that lifted the API key has no business living on a treadmill.
+The console runs its own local-first coaching engine at 5 Hz (see `Coach.kt`)
+and publishes each moment — including both its concise HUD `line` and a
+TTS-friendly `spoken` string — to MQTT:
 
     console  --MQTT stride/treadmill/event-->  here
-    here     --MQTT stride/coach/live------->  console (text + an mp3 URL)
+    here     --MQTT stride/coach/live------->  console (mp3 URL, tts_only=true)
 
-Latency, measured on this HA instance: 4.0 s for a realistic prompt through
-`ai_task.claude_ai_task` with structured output, plus TTS and two MQTT hops.
-Roughly five seconds from crossing a kilometre to hearing about it, which is
-still the same moment. That is why this reuses the same opus-5 entity as the
-reflective coach rather than adding a faster, plainer one — the words matter
-more than two seconds, and one voice means one persona.
+By default (`python3 stride_coach_live.py`), this installs **direct-TTS mode**
+with zero LLM calls and zero API cost: it auto-detects local `tts.piper` (or
+uses `coach_tts_engine` from `stride.conf`, falling back to Google Translate),
+speaks `spoken`, and sends back the audio URL so the console lands ribbon and
+voice together. Pass `--llm` to have `coach_ai_task` rewrite lines instead.
 
 SPEECH NEEDS ONE PIECE OF YAML. Home Assistant has no `tts.get_url` *service* —
 only `tts.speak`, which insists on a media_player entity, and the console cannot
@@ -45,7 +42,9 @@ the integration has been set up once, so it cannot bootstrap itself. And TTS is
 not ready for the first ~30 s after a restart: a call in that window fails with
 `Provider ... not found` and a 500 that looks exactly like a config error.
 
-Run:  python3 ha/stride_coach_live.py
+Run:
+    python3 homeassistant/stride_coach_live.py          # direct TTS (no LLM)
+    python3 homeassistant/stride_coach_live.py --llm    # optional LLM rewrites
 """
 import json
 import os
@@ -59,15 +58,13 @@ from stride_config import HA, ai_task, conf, mqtt, optional, token, treadmill
 # different personalities is exactly the failure this avoids.
 from stride_coach_llm import HA, PERSONA, VOICES, token
 
-# No default: see stride_config.ai_task for why.
-AI_TASK = ai_task()
 EVENT_TOPIC = "stride/treadmill/event"
 LIVE_TOPIC = "stride/coach/live"
 
-# Google Translate is a satnav, but it is what works here: `tts.cloud_say` is
-# registered and every synthesis 500s, so that subscription is not active. A
-# Piper add-on would be the upgrade and would change only this line.
-TTS_ENGINE = "tts.google_translate_en_com"
+# Prefer Piper (fast, local neural voice) when installed; override via
+# `coach_tts_engine` in stride.conf, or fall back to Google Translate.
+DEFAULT_TTS_ENGINE = "tts.google_translate_en_com"
+TTS_ENGINE = conf("coach_tts_engine", "")
 
 W = conf("weight_entity", "")
 
@@ -133,7 +130,8 @@ KINDS = {
 }
 
 # The rules that only apply mid-workout. The persona covers the rest.
-LIVE_RULES = """
+WHO = conf("walker_name", "the runner")
+LIVE_RULES = f"""
 YOU ARE A COACH, NOT A COMMENTATOR
 - He can see the numbers. Reading them back to him is worthless. Do not narrate
   what just happened — he already knows, he is standing on it.
@@ -143,18 +141,18 @@ YOU ARE A COACH, NOT A COMMENTATOR
 - A suggestion beats an observation. "See if you can hold this to the top" beats
   "you are at four percent".
 - Use his name almost never. Once in a session at most, and only if it lands.
-  Every line starting with "Sam" is what a newsreader sounds like.
+  Every line starting with "{WHO}" is what a newsreader sounds like.
 
 YOU ARE SPEAKING OUT LOUD, MID-WORKOUT
-- This is read aloud through a speaker while Sam is walking or running. It is
+- This is read aloud through a speaker while {WHO} is walking or running. It is
   heard once and cannot be re-read.
 - ONE sentence. At most 14 words. Shorter is better.
 - Say numbers the way a person says them: "one kilometre", "twenty minutes".
   Never "1000 m" or "6.4 km/h".
 - At most one number in the sentence. He cannot hold two while moving.
 - No greeting, no sign-off, no question he has to answer.
-- Never tell him to change the speed or the incline. You may observe; he decides
-  and presses the button himself. This is a safety rule, not a stylistic one.
+- Never issue commands to change speed or incline. You may offer an optional
+  pace suggestion when the prompt calls for one; he always decides.
 - Never repeat anything in ALREADY SAID, in wording or in substance.
 - Never open two consecutive lines the same way.
 """
@@ -251,7 +249,7 @@ ALREADY SAID THIS SESSION — do not repeat any of these
 )
 
 
-def automation(with_voice: bool) -> dict:
+def automation(with_voice: bool, tts_engine: str) -> dict:
     """
     The TTS step is included only when `rest_command.stride_tts` actually
     exists.
@@ -265,7 +263,7 @@ def automation(with_voice: bool) -> dict:
     """
     speak = [{
         "action": "rest_command.stride_tts",
-        "data": {"engine": TTS_ENGINE, "message": "{{ reply.data.line }}"},
+        "data": {"engine": tts_engine, "message": "{{ reply.data.line }}"},
         "response_variable": "audio",
     }] if with_voice else []
 
@@ -283,7 +281,7 @@ def automation(with_voice: bool) -> dict:
                 "action": "ai_task.generate_data",
                 "data": {
                     "task_name": "stride live coach",
-                    "entity_id": AI_TASK,
+                    "entity_id": ai_task(),
                     "instructions": INSTRUCTIONS,
                     "structure": {
                         "line": {
@@ -315,19 +313,88 @@ def automation(with_voice: bool) -> dict:
     }
 
 
+def tts_only_automation(tts_engine: str) -> dict:
+    """
+    Voice-only live coach: speaks the console's own local-first coaching line
+    via Home Assistant TTS, with zero LLM calls and zero API cost.
+
+    The console displays its line immediately at 0 ms and publishes it in
+    `trigger.payload_json.line`. This automation synthesises audio for that
+    line and sends back `tts_only: true` so the console plays it without
+    re-flashing the ribbon.
+    """
+    return {
+        "alias": "STRIDE — coach live (voice TTS)",
+        "description": "Synthesises speech for the console's own live coaching "
+                       "lines without calling an LLM.",
+        "mode": "queued",
+        "max": 3,
+        "triggers": [{"trigger": "mqtt", "topic": EVENT_TOPIC}],
+        "conditions": [{
+            "condition": "template",
+            "value_template": "{{ (trigger.payload_json.spoken | default(trigger.payload_json.line) | default('') | trim | length) > 0 }}",
+        }],
+        "actions": [
+            {
+                "action": "rest_command.stride_tts",
+                "data": {
+                    "engine": tts_engine,
+                    "message": "{{ trigger.payload_json.spoken | default(trigger.payload_json.line) }}",
+                },
+                "response_variable": "audio",
+            },
+            {
+                "action": "mqtt.publish",
+                "data": {
+                    "topic": LIVE_TOPIC,
+                    "retain": False,
+                    "payload": "{{ {'line': trigger.payload_json.line, "
+                               "'kind': trigger.payload_json.kind, "
+                               "'tts_only': true, "
+                               "'url': (audio.content.url "
+                               "if audio is defined and audio.content is defined "
+                               "else '')} | to_json }}",
+                },
+            },
+        ],
+    }
+
+
+def resolve_tts_engine(tok: str) -> str:
+    if TTS_ENGINE:
+        return TTS_ENGINE
+    states = get("/api/states", tok)
+    if any(s.get("entity_id") == "tts.piper" for s in states):
+        return "tts.piper"
+    return DEFAULT_TTS_ENGINE
+
+
 def main():
+    use_llm = "--llm" in sys.argv
     tok = token()
     services = get("/api/services", tok)
     with_voice = any(d["domain"] == "rest_command" and "stride_tts" in d["services"]
                      for d in services)
+    tts_engine = resolve_tts_engine(tok) if with_voice else ""
 
-    print(post("/api/config/automation/config/stride_coach_live",
-               automation(with_voice), tok))
+    if use_llm:
+        cfg_payload = automation(with_voice, tts_engine)
+    else:
+        if not with_voice:
+            print("  rest_command.stride_tts is not configured in Home Assistant — "
+                  "nothing to install in direct-TTS mode (pass --llm to install LLM mode).")
+            return
+        cfg_payload = tts_only_automation(tts_engine)
+
+    print(post("/api/config/automation/config/stride_coach_live", cfg_payload, tok))
     post("/api/services/automation/reload", {}, tok)
-    print("  automation installed and reloaded")
+    mode_label = "LLM + voice" if (use_llm and with_voice) else (
+        "LLM (text only)" if use_llm else "direct TTS (no LLM)"
+    )
+    print(f"  automation installed and reloaded ({mode_label})")
 
     if with_voice:
-        print(f"  rest_command.stride_tts found — the coach speaks, via {TTS_ENGINE}")
+        print(f"  rest_command.stride_tts found — the coach speaks, via {tts_engine}")
     else:
         print("\n  rest_command.stride_tts is NOT configured, so the TTS step was")
         print("  left out. The coach appears on the HUD and stays silent. Add the")

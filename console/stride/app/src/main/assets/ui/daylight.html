@@ -772,7 +772,7 @@ document.addEventListener('touchstart', () => { lastTouch = performance.now(); }
 document.addEventListener('mousedown',  () => { lastTouch = performance.now(); }, {capture:true});
 setInterval(() => {
   const restful = shownScreen === 'scSetup' || shownScreen === 'scSummary' || shownScreen === null;
-  if (!asleep && restful && performance.now() - lastTouch > SLEEP_AFTER_MS){
+  if (!asleep && restful && performance.now() - lastTouch > STRIDE.sleepMs()){
     // Settings sits above the sleep screen. Sleeping underneath it left a
     // dimmed panel that taps on Settings could never wake, so close it first.
     if (window.STRIDE_SETTINGS && STRIDE_SETTINGS.isOpen()) STRIDE_SETTINGS.close();

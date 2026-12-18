@@ -921,10 +921,10 @@
         ['Supportive Friend', 'Supportive'], ['Drill Sergeant', 'Drill sergeant'],
         ['Data Nerd', 'Data nerd'], ['Zen Master', 'Zen']
       ], S.coach_voice || 'Supportive Friend')));
-    g.appendChild(row('Written by Home Assistant',
-      'Off keeps every line on the console — the built-in ones, which are shorter and never late.',
+    g.appendChild(row('Home Assistant voice',
+      'On lets Home Assistant speak the coach\'s lines aloud (or rewrite them). Off keeps coaching 100% on the console.',
       toggle('coach_remote', S.coach_remote !== false)));
-    g.appendChild(row('Announce milestones', 'First mark at 500 m, then every kilometre.',
+    g.appendChild(row('Announce milestones', 'Marks every kilometre (or mile) with split pacing.',
       toggle('coach_milestones', S.coach_milestones !== false)));
     sc.appendChild(g);
   }
@@ -977,7 +977,7 @@
 
     var g = group('');
     g.appendChild(row('Sleep after',
-      'Shows a clock. Any tap wakes it, and the belt never sleeps mid-walk.',
+      'Dims to a clock after this, then turns the backlight off 2 min later. Any tap wakes it.',
       stepper('sleep_min', S.sleep_min || 5, 1, 60, 1, 'min')));
     g.appendChild(row('Clock', '',
       segment('clock_24', [['true', '24 hour'], ['false', '12 hour']],
@@ -1090,7 +1090,7 @@
     var a = {};
     try { a = JSON.parse(bridge().about()); } catch (e) {}
     var g = group('');
-    g.appendChild(row('STRIDE', '', el('div', 'sx-ro', a.version + ' · build ' + a.build)));
+    g.appendChild(row('STRIDE', '', el('div', 'sx-ro', a.version)));
     g.appendChild(row('Treadmill board', 'Detected over USB serial at start-up.',
       el('div', 'sx-ro', a.board || '—')));
     g.appendChild(row('Console', '', el('div', 'sx-ro', 'Android ' + a.android)));

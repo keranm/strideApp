@@ -156,6 +156,10 @@ data class Snapshot(
     /** The segment after this one, so the coach can warn before it arrives. */
     val nextLabel: String = "",
     val nextIncline: Double = 0.0,
+    /** Length of the upcoming segment (seconds on a template, metres on a route). */
+    val nextDuration: Double = 0.0,
+    /** How many steep segments (>= 4%) remain after the current one. */
+    val remainingSteepClimbs: Int = 0,
     /** Total plan length in seconds — one lap on a circuit. */
     val planTotalSec: Double = 0.0,
     /** Total ascent of the plan in metres, when it is known — a route carries
