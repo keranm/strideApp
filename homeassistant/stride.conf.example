@@ -29,9 +29,14 @@ mqtt_pass: change-me
 
 # === The coach =============================================================
 
-# Which AI task entity writes the coach's lines. No default, because it depends
-# on your integration — and a wrong one fails later with an unhelpful error.
-# Find yours in Developer Tools -> States, filtered to `ai_task.`.
+# TTS engine used for live in-workout spoken voice (`stride_coach_live.py`).
+# Leave blank to auto-detect `tts.piper` when installed (recommended — local,
+# free, no LLM needed) and otherwise fall back to `tts.google_translate_en_com`.
+coach_tts_engine:
+
+# Which AI task entity writes reflective coach messages (`stride_coach_llm.py`,
+# or optional `stride_coach_live.py --llm`). Not needed for on-console coaching
+# or direct Piper voice. Find yours in Developer Tools -> States (`ai_task.`).
 coach_ai_task: ai_task.your_ai_task_here
 
 # What the coach calls you. Blank and it says "there", which reads fine.

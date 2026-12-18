@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
 """
-Install the live, in-workout half of the STRIDE coach.
+Install the live, in-workout voice half of the STRIDE coach.
 
-The console decides *when* to speak — it sees the session at 5 Hz and knows
-exactly when a kilometre went by (see `Coach.kt`). This side decides *what* is
-said, because that is the only part that needs a language model, and the console
-cannot reach one: its WAN was blocked for most of this project's life, and even
-with that lifted the API key has no business living on a treadmill.
+The console runs its own local-first coaching engine at 5 Hz (see `Coach.kt`)
+and publishes each moment — including both its concise HUD `line` and a
+TTS-friendly `spoken` string — to MQTT:
 
     console  --MQTT stride/treadmill/event-->  here
-    here     --MQTT stride/coach/live------->  console (text + an mp3 URL)
+    here     --MQTT stride/coach/live------->  console (mp3 URL, tts_only=true)
 
-Latency, measured on this HA instance: 4.0 s for a realistic prompt through
-`ai_task.claude_ai_task` with structured output, plus TTS and two MQTT hops.
-Roughly five seconds from crossing a kilometre to hearing about it, which is
-still the same moment. That is why this reuses the same opus-5 entity as the
-reflective coach rather than adding a faster, plainer one — the words matter
-more than two seconds, and one voice means one persona.
+By default (`python3 stride_coach_live.py`), this installs **direct-TTS mode**
+with zero LLM calls and zero API cost: it auto-detects local `tts.piper` (or
+uses `coach_tts_engine` from `stride.conf`, falling back to Google Translate),
+speaks `spoken`, and sends back the audio URL so the console lands ribbon and
+voice together. Pass `--llm` to have `coach_ai_task` rewrite lines instead.
 
 SPEECH NEEDS ONE PIECE OF YAML. Home Assistant has no `tts.get_url` *service* —
 only `tts.speak`, which insists on a media_player entity, and the console cannot
@@ -45,7 +42,9 @@ the integration has been set up once, so it cannot bootstrap itself. And TTS is
 not ready for the first ~30 s after a restart: a call in that window fails with
 `Provider ... not found` and a 500 that looks exactly like a config error.
 
-Run:  python3 ha/stride_coach_live.py
+Run:
+    python3 homeassistant/stride_coach_live.py          # direct TTS (no LLM)
+    python3 homeassistant/stride_coach_live.py --llm    # optional LLM rewrites
 """
 import json
 import os
