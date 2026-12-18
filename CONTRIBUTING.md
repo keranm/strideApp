@@ -1,104 +1,100 @@
 # Contributing
 
-Fork it, change it, ship it. STRIDE is [Apache-2.0](LICENSE), so you can do all
-of that commercially and without asking me. There's no CLA and you keep the
-copyright on what you write.
+Feel free to fork STRIDE, modify it, or build on it however you want. It's
+licensed under [Apache-2.0](LICENSE) with no CLA, so you keep copyright on
+whatever you write.
 
-I built this for my own treadmill. If it's useful to you, take it somewhere I
-wouldn't have.
+I built this for my own treadmill, so if you want to take it in a different
+direction or add support for your hardware, go for it.
 
-## The most useful thing you can do
+## Most helpful ways to contribute
 
-**Tell me what board your treadmill has.** Working or not. The easiest way
-is a page in [`treadmills/`](treadmills/README.md), copied from its template.
+**Share what motor board your treadmill has** (whether STRIDE worked on it or
+not). The easiest way is adding a page in [`treadmills/`](treadmills/README.md)
+using [`treadmills/TEMPLATE.md`](treadmills/TEMPLATE.md).
 
-Right now the confirmed list spans nine NordicTrack and ProForm models across
-Android 7, 9 and 13 (FitPro 1 and FitPro 2) — see
-[`treadmills/README.md`](treadmills/README.md). Every new model report helps,
-because hardware and firmware quirks vary widely and I'm not buying more
-treadmills to find them.
+So far the confirmed list covers nine NordicTrack and ProForm models across
+Android 7, 9, and 13 (FitPro 1 and FitPro 2). Hardware and firmware quirks vary
+a lot between models, and every new report helps.
 
-[`console/usbprobe`](console/usbprobe) asks your board what it is and changes
-nothing. Run it and [open an issue](https://github.com/keranm/strideApp/issues)
-with the result, even if the answer is "it didn't work".
+[`console/usbprobe`](console/usbprobe) is read-only and cannot move the belt or
+deck. Run it and [open an issue](https://github.com/keranm/strideApp/issues)
+with what it prints, even if it fails.
 
-Second most useful: **the install guide is unproven.** Nobody who didn't
-already know the answers has followed [docs/INSTALL.md](docs/INSTALL.md) end to
-end. If you get stuck, the place you got stuck is a bug in the guide. Tell me
-where, or send a pull request that fixes it.
+The second biggest help is **fixing gaps in [docs/INSTALL.md](docs/INSTALL.md)**.
+If a step didn't match your console or you got stuck somewhere, open an issue or
+send a PR to update the guide.
 
 ## Getting set up
 
-You need the Android SDK and a console you can reach over ADB.
+You'll need JDK 17, the Android SDK, and a console you can reach over ADB:
 
 ```sh
 git clone https://github.com/keranm/strideApp.git
 cd strideApp/console/stride
-./run.sh          # builds, installs, launches, tails the log
+./run.sh          # builds, installs, launches, and tails logcat
 ```
 
-To run the off-device FitPro 1 & FitPro 2 protocol unit tests without a
-treadmill (requires JDK 17):
+You can also run the off-device unit tests (FitPro 1, FitPro 2, and Coach)
+without a treadmill attached:
 
 ```sh
 cd strideApp/console/stride
 ./gradlew testDebugUnitTest
 ```
 
-`run.sh` sets `JAVA_HOME` for you. Calling `./gradlew` directly tends to fail
-in a way that blames the wrong thing.
+`run.sh` sets `JAVA_HOME` automatically. Running `./gradlew` directly without
+JDK 17 can fail with confusing Gradle errors on newer JDKs.
 
-The five interfaces are plain HTML in
+The five screen layouts are plain HTML/JS in
 [`console/stride/app/src/main/assets/ui/`](console/stride/app/src/main/assets/ui/)
-and each one opens standalone in a desktop browser, with a stubbed bridge and
-fake data behind it. You can redesign a screen without going anywhere near a
-treadmill:
+and can be opened directly in a desktop browser with stubbed telemetry data, so
+you can tweak layouts without touching a treadmill:
 
 ```sh
 open console/stride/app/src/main/assets/ui/cluster.html
 ```
 
-Add `?screen=welcome`, `?screen=summary`, `?screen=paused` and so on to land
-on a particular state, or press the number keys to jump between them.
+Append `?screen=welcome`, `?screen=summary`, `?screen=paused`, etc. to jump to a
+specific screen, or press the number keys to cycle through states.
 
 ## Where things live
 
 | | |
 |---|---|
-| `console/stride/` | The Android app. Kotlin drives the machine, HTML draws the screen. |
-| `console/usbprobe/` | Read-only board identifier for Gen 6 (FitPro 1) and Gen 7 (FitPro 2) boards. Sends only identity and read requests, moves nothing. |
-| `protocol/` | The [FitPro serial protocol](protocol/FITPRO_PROTOCOL.md) (Gen 6) and [FitPro 2](protocol/FITPRO2_PROTOCOL.md) (Gen 7), decoded. Start here for a different machine. |
-| `homeassistant/` | Optional coach, reminders and dashboard scripts. |
-| `tools/unchain.sh` | Disables the iFit packages in the order that matters. |
+| `console/stride/` | The Android console app. Kotlin talks to the board and runs the session/coach; HTML/JS renders the UI. |
+| `console/usbprobe/` | Read-only board identifier for Gen 6 (FitPro 1) and Gen 7 (FitPro 2). Sends only read/identity requests. |
+| `protocol/` | Notes on the [FitPro](protocol/FITPRO_PROTOCOL.md) (Gen 6) and [FitPro 2](protocol/FITPRO2_PROTOCOL.md) (Gen 7) protocols. |
+| `homeassistant/` | Optional Piper TTS voice coaching, reflective LLM coach, reminders, and dashboard scripts. |
+| `tools/unchain.sh` | Disables the iFit packages in the right order and sets up a launcher. |
 
-## If you touch anything that moves the belt
+## If you change anything that moves the belt
 
-This is the one place I'd ask you to be careful, because it's a motor with a
-person standing on it.
+Please be extra careful here, since someone is standing on a motorised belt:
 
-- **The safety key is the stop of record.** It's hardware and it cuts the
-  motor. Nothing in software gets to be the last line.
-- **Incline is driven, speed is only ever suggested.** The user decides when to
-  go faster. Auto start-up is optional and capped at 3 km/h.
-- **Every request is clamped** to the range the board reports for itself, in
-  Kotlin, not in the interface. A layout can't outrun the machine, and it
-  should stay that way.
-- **Say what you tested on.** "Built and installed, board idle, no errors" is
-  worth knowing. So is "I haven't walked on this".
+- **The physical safety key stays the stop of record.** Never rely on software
+  as the only safety stop.
+- **Incline can be driven automatically; speed is only suggested.** The person
+  on the belt decides when to speed up (auto warm-up is optional and capped at
+  3 km/h).
+- **Clamp every command in Kotlin** against the limits reported by the board at
+  startup, never only in HTML/JS.
+- **State what you actually tested on** in your PR (for example *"built and
+  tested empty-belt on Elite 900"* or *"compiled only, not yet walked on"*).
 
-Read [SAFETY.md](SAFETY.md) before changing anything in that area.
+Read [SAFETY.md](SAFETY.md) before changing belt or incline control code.
 
-## Style
+## Code style
 
-Nothing strict. Two habits that make the code readable:
+Nothing rigid. Two habits that keep this codebase manageable:
 
-- **Comments explain why, not what.** The tricky parts of this project are all
-  "the board reports 0.00 at every speed" or "this console boots at 2010", and
-  those facts are invisible from the code alone.
-- **Commit messages carry the reasoning.** Look at the log for the shape.
+- **Explain why in comments, not just what.** Hardware quirks like *"ActualKph
+  reads 0.00 at every speed"* or *"this console boots with RTC at 2010"* aren't
+  obvious from the code alone.
+- **Put context in commit messages** so it's clear later why a change was made.
 
-## What I can promise
+## Expectations
 
-Not much. This is a side project on one treadmill and I may be slow. If you
-send something and I go quiet, chase me, or fork it and carry on without me.
-That's what the licence is for.
+This is a hobby project maintained around a single treadmill, so replies may be
+slow. If I go quiet on a PR or issue, feel free to nudge me, or fork it and
+keep going under Apache-2.0.

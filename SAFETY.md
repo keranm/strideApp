@@ -1,114 +1,95 @@
 # Safety
 
-Read this before you install anything.
+Please read this before installing anything.
 
-STRIDE replaces the software on a treadmill console and then drives the
-machine. It sets the belt speed and moves the incline deck while somebody is
+STRIDE replaces the software on a treadmill console and directly controls the
+machine, including setting belt speed and moving the incline deck while you are
 standing on it.
 
 ---
 
-## What can hurt you
+## Risks to keep in mind
 
-**The belt and deck can move without you touching anything.** A guided walk
-changes the incline on its own, and a warm-up ramps the belt up when a workout
-starts.
-
-**The incline deck moves under load** — flat to nine percent shifts real weight
-while you're on it.
-
-**Everything that was dangerous about the treadmill before still is.** The
-motor, belt and deck are unchanged.
+- **The belt and deck can move automatically.** Guided workouts change the
+  incline on their own, and starting a workout ramps the belt up to your
+  configured warm-up speed.
+- **The incline moves under load.** Going from flat to a steep grade shifts real
+  weight underneath you while you're moving.
+- **All normal treadmill hazards still apply.** STRIDE only replaces the tablet
+  app; the motor, belt, and deck behave the same as before.
 
 ---
 
-## What the software does about it
+## Safeguards built into STRIDE
 
-**The safety key is the emergency stop, not the software.** Pull it and the
-hardware cuts the belt, independently of anything STRIDE is doing. STRIDE
-notices and shows a screen, but it isn't what stopped the belt.
-
-**STRIDE drives the incline. It only ever suggests a speed.** A guided walk
-moves the deck, because the deck can't run away underneath you. It will say
-"lift to 6.4 km/h" and leave the belt where it is.
-
-**On Gen 7, a stuck app stops the belt.** If the loop that drives the board
-stalls for three seconds mid-workout, a separate watchdog lets go of the board,
-which stops the belt, and the workout is left paused until somebody presses
-RESUME. If the app dies outright, the board stops the belt on its own. A
-console frozen solid, app and watchdog together, is not covered yet: that is
-the safety key's job. All of this was tested on one Gen 7 with the belt
-empty, before anyone walked on it.
-
-**Automatic stops ramp down** at 2 km/h per second. The first guided walk cut
-the belt from 4.2 km/h to zero the moment the plan ended, which was enough to
-catch someone off guard — at a run it would have put them on the floor. **The
-STOP button is exempt and stops immediately**, because that is a person
-deciding.
-
-**The board's limits win.** Incline and speed ranges are read from the machine
-at startup and every plan is clamped to them. Nothing in Settings can raise
-them.
-
-**Incline moves gradually** — a percent every three seconds by default, so the
-biggest jump in any built-in plan takes about half a minute rather than landing
-under you mid-stride. Settings offers Gentle, Normal and Quick rather than raw
-numbers.
+- **The physical safety key is always the emergency stop.** Pulling it cuts the
+  motor directly in hardware regardless of what STRIDE is doing. STRIDE detects
+  the key pull and updates the screen, but the hardware is what stops the belt.
+- **Incline is automatic during guided workouts; speed is only ever suggested.**
+  A guided plan adjusts the deck grade for you, while speed changes are shown as
+  suggestions that you choose to accept or ignore.
+- **Gen 7 stall watchdog:** On Gen 7 (FitPro 2) boards, if the main poll loop
+  stalls for 3 seconds mid-workout, a separate watchdog thread releases the USB
+  interface so the motor board stops the belt and pauses the workout. If the app
+  crashes completely, the board also stops the belt on its own. If the entire
+  Android tablet ever froze solid, the physical safety key is still your backup.
+- **Automatic finishes ramp down smoothly** at 2 km/h per second instead of
+  stopping dead at the end of a plan. Pressing the **STOP** button bypasses the
+  ramp and stops immediately.
+- **Hardware limits are enforced in Kotlin.** Speed and incline ranges are read
+  from the motor board at startup and every command is clamped to those limits.
+  Nothing in Settings or the HTML UI can ask the board to exceed them.
+- **Incline changes gradually** (1% every 3 seconds by default, configurable as
+  Gentle, Normal, or Quick in Settings) so big grade jumps don't hit you all at
+  once mid-stride.
 
 ---
 
-## What this isn't
+## What STRIDE is not
 
-STRIDE is not a medical device and is not certified as anything.
+STRIDE is not a medical device and isn't certified for clinical use.
 
-The coach is a language model given some numbers and told to be brief. It is
-instructed never to give medical advice or express concern about a reading, and
-there is a setting to take a subject off the table entirely. It can still be
-wrong.
+The in-workout coach uses built-in rules on the console (and optionally an LLM
+in Home Assistant if you enable the reflective coach). It's there for general
+pacing feedback, never medical advice, and it can still get things wrong.
 
-Bluetooth straps, and handlebar grips on machines that have them, are consumer
-heart rate sensors. If a number looks alarming, believe your body and a doctor.
+Bluetooth chest straps and handlebar grips are consumer heart-rate sensors. If
+something feels off or a reading looks worrying, listen to your body and talk to
+a doctor.
 
 ---
 
-## What you're doing to your treadmill
+## Impact on your treadmill
 
-- **Your warranty is almost certainly void.** Assume it is.
-- **You lose iFit** — subscription workouts, the app, the account.
-- **You can make the console unbootable.** Read the whole install guide before
-  starting, not while stuck halfway.
+- **Assume your warranty is void.**
+- **You give up iFit** (the app, account, and subscription workouts).
+- **You could leave the console unable to boot into iFit cleanly** if steps are
+  skipped. Read through [docs/INSTALL.md](docs/INSTALL.md) before starting.
 
-**It's reversible.** A factory reset restores the manufacturer's software,
-verified on the machine STRIDE was built against. You are replacing the screen
-on the front, not the motor controller.
-
-That is not the same as supported — nothing here is supported by anybody, and a
-reset that worked on one console is not a promise about yours. But the
-realistic worst case is "reset it and start again", not "you now own a broken
-treadmill".
-
-Don't do this to a treadmill you don't own.
+In practice, it's reversible: you're replacing the Android app on the console,
+not reflashing the motor controller, and a factory reset restores the original
+manufacturer software (verified many times on the C 1750). Still, nothing here
+is officially supported and a reset working on one model isn't a guarantee for
+every machine. Don't install this on a treadmill you don't own.
 
 ---
 
 ## If something goes wrong
 
 1. **Pull the safety key.**
-2. Step off.
-3. Switch off at the wall.
+2. Step off the belt.
+3. Switch the treadmill off at the wall.
 
-Both still work whatever the console is doing. STRIDE can't disable either.
-
-To get the treadmill back as it was, factory reset from the console's recovery
-and set up iFit again.
+Both the safety key and the power switch work independently of STRIDE. To go
+back to stock software, run a factory reset from console recovery and set up
+iFit again.
 
 ---
 
-## Reporting a safety problem
+## Reporting a safety issue
 
 Please open a
 [security advisory](https://github.com/keranm/strideApp/security/advisories/new)
-rather than a public issue, so it can be looked at before it is widely known.
-
-Anything that moves the belt or deck in a way the person on it didn't expect is
-a safety problem, not a bug.
+instead of a public issue so we can investigate it properly first. Anything that
+moves the belt or deck in a way the user didn't expect is treated as a safety
+issue.
