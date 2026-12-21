@@ -18,7 +18,7 @@ struct ContractTests {
     @Test func `a walk decodes, ignoring fields it doesn't know`() throws {
         let walk = try JSONDecoder().decode(WalkDetail.self, from: Data(Self.walkJSON.utf8))
         #expect(walk.summary.machine == "NordicTrack C 1750")
-        #expect(walk.summary.title == "Free walk")
+        #expect(walk.summary.title == "Manual workout")
         #expect(walk.events.map(\.type) == [.segment, .pause, .resume])
         let rows = try walk.trace.decodedRows()
         #expect(rows.count == 3)

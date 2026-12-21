@@ -71,6 +71,13 @@ final class WalkStore {
         persist()
     }
 
+    /// The demo treadmill's made-up walks, which must not sit among real ones.
+    func removeDemoWalks() {
+        guard records.contains(where: { $0.summary.personId == "demo" }) else { return }
+        records.removeAll { $0.summary.personId == "demo" }
+        persist()
+    }
+
     func removeAll() {
         records = []
         persist()

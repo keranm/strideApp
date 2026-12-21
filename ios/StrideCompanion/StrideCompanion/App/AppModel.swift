@@ -44,6 +44,7 @@ final class AppModel {
         self.paired = paired
         connection = paired == nil ? .unpaired : .looking
         saveToHealth = UserDefaults.standard.object(forKey: "saveToHealth") as? Bool ?? true
+        if paired?.isDemo != true { walks.removeDemoWalks() }
     }
 
     /// Made-up walks never go into a real Health database.
@@ -106,6 +107,7 @@ final class AppModel {
                                             serviceName: pending.serviceName, lastURL: pending.url,
                                             isDemo: pending.info.consoleId == PairedConsole.demoId)
                 console.store()
+                if !console.isDemo { walks.removeDemoWalks() }
                 paired = console
                 link = pending.link
                 connection = .connected

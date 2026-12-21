@@ -80,7 +80,8 @@ nonisolated struct WalkSummary: Codable, Sendable, Equatable, Identifiable {
     var hasHeartRate: Bool { avgHr > 0 }
     /// Belt distance over active time, in km/h.
     var averageKph: Double { activeS > 0 ? distanceM / activeS * 3.6 : 0 }
-    var title: String { plan.isEmpty ? "Free walk" : plan }
+    /// What the console calls a walk with no plan: it may well have been a run.
+    var title: String { plan.isEmpty ? "Manual workout" : plan }
 }
 
 nonisolated struct WalkList: Codable, Sendable {
