@@ -54,6 +54,8 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
         fun history(personId: String): List<JSONObject>
         /** What the belt is doing now, for tagging a form clip. Read only. */
         fun live(): JSONObject
+        /** A form cue from the phone, for the coach to show and say. */
+        fun cue(personId: String, line: String, detail: String): JSONObject
     }
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -210,6 +212,12 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
             r.method == "GET" && p == "/v1/walks" ->
                 ok(JSONObject().put("walks", JSONArray(trace.pending(person.id))))
             r.method == "GET" && p == "/v1/live" -> ok(host.live())
+            r.method == "POST" && p == "/v1/cue" -> {
+                val body = runCatching { JSONObject(r.body) }.getOrNull()
+                val line = body?.optString("line")?.trim().orEmpty().take(160)
+                if (line.isEmpty()) error(400, "bad_request", "No line.")
+                else ok(host.cue(person.id, line, body?.optString("detail").orEmpty().take(400)))
+            }
             r.method == "GET" && p == "/v1/history" ->
                 ok(JSONObject().put("walks", JSONArray(host.history(person.id))))
             r.method == "GET" && WALK.matches(p) ->
