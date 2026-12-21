@@ -134,6 +134,36 @@ the device. No reason to.
   Antigravity numbers are a ready-made check. Our pipeline should get about
   143 spm, +9° shin and +52° head on the same footage.
 
+## Does it need a language model?
+
+No. Live cues are rules choosing from canned lines, which is what `Coach.kt`
+already does. Summaries and week-on-week comparisons are templates over
+numbers ("Cadence up from 141 to 149 at 2%"). A model would only add a chattier
+weekly write-up and the ability to answer questions about it.
+
+### Using a Claude Pro account instead of paying for an API
+
+STRIDE can't sign in with a Pro account and call Claude itself. Since early
+2026 Anthropic's terms forbid third-party apps from using Free, Pro or Max
+logins. Paid use from an app means an API key.
+
+What is allowed is the other way round: you talk to Claude in Claude's own
+apps, and STRIDE hands Claude the data.
+
+- **Share the weekly report.** The companion app's report gets a Share button.
+  Send it to the Claude app on the iPhone and ask about it. Simplest, and works
+  anywhere.
+- **Drop reports in a Drive or iCloud folder.** Claude's Google Drive connector
+  reads them, the same way it read the Antigravity report in the Run folder.
+- **A local MCP server for Claude Desktop on the Mac.** Small tools like "form
+  summary for this week" that read from the console over wifi. Then "how's my
+  form?" in Claude Desktop just works, on the Pro plan. Desktop only; remote
+  connectors would need a server on the public internet, which this project
+  avoids.
+
+None of these reach the coach during a run, but nothing during a run needs
+them.
+
 ## Suggested order
 
 1. **Cadence metronome in the coach.** No camera, and it targets the biggest
@@ -153,4 +183,6 @@ the device. No reason to.
 - [Apple: 3D body pose request](https://developer.apple.com/documentation/vision/vndetecthumanbodypose3drequest)
 - [WWDC23: 3D body pose and person segmentation](https://developer.apple.com/videos/play/wwdc2023/111241/)
 - [Apple forums: body pose request speed on iPhone 11](https://developer.apple.com/forums/thread/679909)
+- [Anthropic bans subscription logins in third-party apps (The Register, Feb 2026)](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access)
+- [Claude: custom connectors using remote MCP](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 - Your `running_form_coaching_report.md` (Drive, Run → Running Form Analysis)
