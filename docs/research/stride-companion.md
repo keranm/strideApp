@@ -1,6 +1,6 @@
-# STRIDE iOS Companion
+# Stride Companion
 
-What the companion app is, as of 21 December 2026. It pulls together today's
+The iOS companion app for STRIDE, as of 21 December 2026. It pulls together today's
 research: [companion-app.md](companion-app.md) (transport and Health) and
 [form-coaching.md](form-coaching.md) (camera and coaching). Strava is parked in
 [workout-sync.md](workout-sync.md). Nothing here is built yet.
@@ -45,6 +45,9 @@ After each walk, or live if the phone is there:
 - **Distance from the belt,** more accurate than a Watch guessing from arm swing.
 - **Active energy** worked out from your real weight, so it counts toward the
   Move ring.
+- **Exercise ring credit.** A walk should count toward the Exercise ring as
+  well, including one saved after the fact. That's a goal, and step 4 tests
+  it.
 - **Heart rate** from the strap or the Watch.
 - **Pauses and plan segments,** so the Fitness app shows the walk properly.
 - **Climb,** and the plan or route name.
@@ -131,8 +134,9 @@ iCloud folder that Claude can read. STRIDE itself never signs in to Claude.
 
 ### On the iPhone
 
-A new SwiftUI app. It takes the HealthKit reading and route converter from AH
-for HA, and adds:
+A new SwiftUI app. It **replaces AH for HA**, which will be retired: everything
+it did that STRIDE needs moves here, going iOS → STRIDE, never to HA. It takes
+AH for HA's HealthKit reading and route converter, and adds:
 
 - pairing
 - syncing walks and writing them to Health
@@ -156,7 +160,7 @@ before it coaches anyone.
 2. **Per-second walk record on the console.**
 3. **Wifi service and pairing.**
 4. **The app, first version:** pair, sync a walk, write it to Health. Check the
-   Fitness app and the rings.
+   Fitness app, and that the Move and Exercise rings both fill.
 5. **Profile and routes,** phone to console.
 6. **Form pipeline,** checked against your two videos.
 7. **Snapshot mode and the weekly report.**
@@ -166,16 +170,18 @@ before it coaches anyone.
 
 A Mac version (a laptop as the camera) can follow. The Swift code carries over.
 
+## Decided
+
+- **Name:** Stride Companion.
+- **Rings:** walks should credit both the Move and Exercise rings, including
+  walks saved after the fact. To be tested in build step 4.
+- **AH for HA is retired.** Stride Companion replaces it. Data goes iOS →
+  STRIDE, not to Home Assistant.
+
 ## Still open
 
-- **The app's name.** `StrideV2.md` says "it is not STRIDE". You've been calling
-  it the STRIDE iOS Companion.
-- **Ring credit.** Does a workout written after the walk also credit the Watch's
-  Exercise ring? One real walk will tell.
 - **Watch running metrics on a treadmill.** Stride length, bounce and ground
   contact time could cover some of the form numbers with no camera. Check what
   the Watch records indoors.
-- **AH for HA.** It reads Health for HA. Does it carry on alongside this app, or
-  fold into it?
 - **Android consoles that can't broadcast Bluetooth** get wifi only. Is that
   fine?
