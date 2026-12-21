@@ -2,6 +2,11 @@
 
 Research notes, 21 December 2026. Nothing here is built yet.
 
+> **Parked, 21 December 2026.** Strava is too much hassle for the return, and
+> Home Assistant is out of the Apple Health path. The plan now is a companion
+> iPhone app: see [companion-app.md](companion-app.md). The Strava notes stay
+> here in case it comes back.
+
 ## Short answers
 
 | Question | Answer |
