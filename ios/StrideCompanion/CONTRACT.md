@@ -133,6 +133,22 @@ off. The console may now delete the trace. Its own summary in `history.json`
 stays. The console keeps unsaved traces for the last 30 walks, so a phone that
 never comes back can't fill the disk.
 
+### `GET /v1/history`
+
+Summaries of the person's walks from before traces existed, as `[summary]`, the
+same shape as `GET /v1/walks`. Walks that also have a trace are left out.
+
+### `GET /v1/live`
+
+What the belt is doing now, so a form look can be tagged with its speed and incline:
+
+```json
+{ "session": "ACTIVE", "moving": true, "speedKph": 8.0, "gradePct": 2.0,
+  "elapsedS": 912, "who": "Keran", "plan": "" }
+```
+
+Read only: the phone never starts, stops or changes the belt.
+
 ## Phone → console
 
 ### `PUT /v1/profile`

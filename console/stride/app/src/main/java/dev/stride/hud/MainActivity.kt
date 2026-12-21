@@ -1898,6 +1898,18 @@ class MainActivity : Activity() {
                 }
         }
 
+        override fun live(): JSONObject {
+            val s = lastSnap
+            return JSONObject()
+                .put("session", Session.name(session))
+                .put("moving", Session.isMoving(session))
+                .put("speedKph", s?.speed ?: 0.0)
+                .put("gradePct", s?.incline ?: 0.0)
+                .put("elapsedS", Math.round(elapsedSec()))
+                .put("who", walker)
+                .put("plan", planName)
+        }
+
         override fun acceptRoutes(personId: String, routes: JSONArray) {
             this@MainActivity.routes.acceptPhone(personId, routes)
         }

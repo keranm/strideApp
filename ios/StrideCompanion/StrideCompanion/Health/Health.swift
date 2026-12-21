@@ -24,6 +24,7 @@ final class Health {
         .workoutType(),
         HKSeriesType.workoutRoute(),
         HKQuantityType(.bodyMass),
+        HKQuantityType(.height),
         HKQuantityType(.restingHeartRate),
         HKQuantityType(.heartRate),
         HKQuantityType(.distanceWalkingRunning),
@@ -147,6 +148,8 @@ final class Health {
         var weightKg: Double?
         var age: Int?
         var restingHr: Int?
+        /// For scaling form measurements to centimetres. Stays on the phone.
+        var heightCm: Double?
 
         var asUpdate: ProfileUpdate { ProfileUpdate(weightKg: weightKg, age: age, restingHr: restingHr, maxHr: nil) }
         var isEmpty: Bool { weightKg == nil && age == nil && restingHr == nil }
@@ -155,6 +158,7 @@ final class Health {
     func profile() async -> Profile {
         var profile = Profile()
         profile.weightKg = await latest(.bodyMass, unit: .gramUnit(with: .kilo)).map { ($0 * 10).rounded() / 10 }
+        profile.heightCm = await latest(.height, unit: .meterUnit(with: .centi))
         profile.restingHr = await latest(.restingHeartRate, unit: .count().unitDivided(by: .minute())).map { Int($0.rounded()) }
         if let birth = try? store.dateOfBirthComponents(), let date = Calendar.current.date(from: birth) {
             profile.age = Calendar.current.dateComponents([.year], from: date, to: .now).year

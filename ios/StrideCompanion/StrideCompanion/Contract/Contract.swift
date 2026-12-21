@@ -22,6 +22,14 @@ nonisolated struct ConsoleInfo: Codable, Sendable, Equatable {
     let pairing: Bool
 }
 
+/// What the belt is doing right now (`GET /v1/live`).
+nonisolated struct LiveState: Codable, Sendable, Equatable {
+    let session: String
+    let moving: Bool
+    let speedKph: Double
+    let gradePct: Double
+}
+
 nonisolated struct PairRequest: Codable, Sendable {
     let phoneId: String
     let phoneName: String

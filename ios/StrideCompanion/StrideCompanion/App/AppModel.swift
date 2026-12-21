@@ -32,6 +32,7 @@ final class AppModel {
     }
 
     let walks = WalkStore()
+    let form = FormStore()
     let routes = RouteLibrary()
     let health = Health()
     let finder = ConsoleFinder()
@@ -282,6 +283,14 @@ final class AppModel {
         addRoute(from: walk, profile: profile)
         await sendRoutes()
         return true
+    }
+
+    // MARK: - Form
+
+    /// The belt's speed and incline now, if a walk is under way and the treadmill is reachable.
+    func beltNow() async -> (kph: Double, grade: Double)? {
+        guard let link, connection == .connected, let live = try? await link.live(), live.moving else { return nil }
+        return (live.speedKph, live.gradePct)
     }
 
     // MARK: - Older walks

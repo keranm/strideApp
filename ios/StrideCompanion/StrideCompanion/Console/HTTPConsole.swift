@@ -40,6 +40,10 @@ final class HTTPConsole: ConsoleLink {
         return list.walks
     }
 
+    func live() async throws -> LiveState {
+        try await send("GET", "v1/live")
+    }
+
     func history() async throws -> [WalkSummary] {
         let list: WalkList = try await send("GET", "v1/history")
         return list.walks

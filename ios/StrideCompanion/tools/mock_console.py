@@ -112,6 +112,9 @@ class Handler(BaseHTTPRequestHandler):
                                     "pairing": STATE["pairing"] is not None})
         if not self.authorised():
             return
+        if self.path == "/v1/live":
+            return self.reply(200, {"session": "ACTIVE", "moving": True, "speedKph": 8.0,
+                                    "gradePct": 2.0, "elapsedS": 600, "who": "Mock", "plan": ""})
         if self.path == "/v1/history":
             return self.reply(200, {"walks": []})
         if self.path == "/v1/walks":
