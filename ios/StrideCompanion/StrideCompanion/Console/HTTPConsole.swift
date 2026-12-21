@@ -40,6 +40,11 @@ final class HTTPConsole: ConsoleLink {
         return list.walks
     }
 
+    func history() async throws -> [WalkSummary] {
+        let list: WalkList = try await send("GET", "v1/history")
+        return list.walks
+    }
+
     func walk(_ id: UUID) async throws -> WalkDetail {
         try await send("GET", "v1/walks/\(id.uuidString.lowercased())")
     }

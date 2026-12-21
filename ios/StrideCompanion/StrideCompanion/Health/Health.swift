@@ -63,6 +63,14 @@ final class Health {
         return try await !query.result(for: store).isEmpty
     }
 
+    /// Whether any workout, from any app or watch, overlaps this time. Used so an
+    /// imported old walk never doubles one already in Health.
+    func anyWorkout(overlapping interval: DateInterval) async throws -> Bool {
+        let when = HKQuery.predicateForSamples(withStart: interval.start, end: interval.end, options: [])
+        let query = HKSampleQueryDescriptor(predicates: [.workout(when)], sortDescriptors: [], limit: 1)
+        return try await !query.result(for: store).isEmpty
+    }
+
     /// Saves the walk as one workout and returns its id.
     func save(_ plan: WorkoutPlan) async throws -> UUID {
         if let existing = try await existingWorkout(for: plan.walkId) {

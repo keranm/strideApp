@@ -141,4 +141,32 @@ nonisolated struct WorkoutPlan: Sendable, Equatable {
             climbM: summary.climbM, plan: summary.plan, machine: summary.machine,
             energySource: source)
     }
+
+    /// A walk the console only kept a summary of (from before the phone link):
+    /// one distance sample and one energy sample across the whole walk, no
+    /// heart rate, no events. Less detail, nothing invented.
+    static func summaryOnly(_ summary: WalkSummary, weightKg: Double?) -> WorkoutPlan {
+        let start = summary.start
+        let end = max(summary.end, start.addingTimeInterval(max(summary.activeS, 1)))
+        let kcal: Double
+        let source: EnergySource
+        if let weightKg, weightKg > 20, summary.activeS > 0 {
+            // The average pace up the average grade, for the time on the belt.
+            let grade = summary.distanceM > 0 ? summary.climbM / summary.distanceM * 100 : 0
+            kcal = Energy.kcalPerSecond(speedKph: summary.averageKph, gradePct: grade, weightKg: weightKg) * summary.activeS
+            source = .weight(weightKg)
+        } else {
+            kcal = summary.boardKcal
+            source = .boardTotal
+        }
+        return WorkoutPlan(
+            walkId: summary.id,
+            activity: summary.averageKph >= runningFromKph ? .running : .walking,
+            start: start, end: end,
+            distance: summary.distanceM > 0 ? [Chunk(start: start, end: end, value: summary.distanceM)] : [],
+            energy: kcal > 0 ? [Chunk(start: start, end: end, value: kcal)] : [],
+            heartRate: [], events: [],
+            climbM: summary.climbM, plan: summary.plan, machine: summary.machine,
+            energySource: source)
+    }
 }

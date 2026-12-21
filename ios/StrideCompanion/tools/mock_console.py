@@ -112,6 +112,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "pairing": STATE["pairing"] is not None})
         if not self.authorised():
             return
+        if self.path == "/v1/history":
+            return self.reply(200, {"walks": []})
         if self.path == "/v1/walks":
             walks = sorted((w["summary"] for w in STATE["walks"].values()), key=lambda s: s["startedAtMs"])
             return self.reply(200, {"walks": walks})

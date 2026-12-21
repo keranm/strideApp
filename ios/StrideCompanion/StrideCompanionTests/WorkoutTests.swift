@@ -127,3 +127,24 @@ struct DemoConsoleTests {
         }
     }
 }
+
+struct SummaryOnlyTests {
+    static let summary = WalkSummary(id: UUID(), personId: "p1", startedAtMs: 1_766_300_000_000,
+                                     endedAtMs: 1_766_300_000_000 + 1_800_000, activeS: 1800,
+                                     distanceM: 2500, climbM: 50, boardKcal: 180, avgHr: 0, maxHr: 0,
+                                     plan: "", machine: "Test")
+
+    @Test func `an old walk becomes one distance and one energy sample, nothing more`() {
+        let plan = WorkoutPlan.summaryOnly(Self.summary, weightKg: 80)
+        #expect(plan.distance.count == 1 && plan.totalDistanceM == 2500)
+        #expect(plan.energy.count == 1 && plan.totalKcal > 0)
+        #expect(plan.heartRate.isEmpty && plan.events.isEmpty)
+        #expect(plan.end.timeIntervalSince(plan.start) == 1800)
+    }
+
+    @Test func `without a weight it uses the board's calories`() {
+        let plan = WorkoutPlan.summaryOnly(Self.summary, weightKg: nil)
+        #expect(plan.totalKcal == 180)
+        #expect(plan.energySource == .boardTotal)
+    }
+}

@@ -43,6 +43,8 @@ final class DemoConsole: ConsoleLink {
         return pending.map(\.summary)
     }
 
+    func history() async throws -> [WalkSummary] { [] }
+
     func walk(_ id: UUID) async throws -> WalkDetail {
         try await Task.sleep(for: .milliseconds(250))
         guard let walk = pending.first(where: { $0.summary.id == id }) else {

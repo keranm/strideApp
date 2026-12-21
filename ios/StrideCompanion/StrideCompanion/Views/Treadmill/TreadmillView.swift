@@ -9,6 +9,8 @@ struct TreadmillView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmUnpair = false
     @State private var sendingProfile = false
+    @State private var importing = false
+    @State private var imported: String?
 
     var body: some View {
         @Bindable var model = model
@@ -72,6 +74,36 @@ struct TreadmillView: View {
                     }
                     .buttonStyle(PressStyle())
                     .disabled(model.isSyncing)
+                    Divider().overlay(Color.rule)
+                    Button {
+                        importing = true
+                        imported = nil
+                        Task {
+                            do {
+                                let r = try await model.importHistory()
+                                imported = Self.describe(r)
+                            } catch {
+                                imported = error.localizedDescription
+                            }
+                            importing = false
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            FeatureTile(name: "IconHealth", size: 34)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Bring over older walks").foregroundStyle(Color.ink)
+                                Text(imported ?? "Summaries of walks from before this app. Skips any your Watch already has.")
+                                    .font(.footnote).foregroundStyle(Color.inkSecondary)
+                                    .contentTransition(.opacity)
+                            }
+                            Spacer()
+                            if importing { ProgressView() }
+                        }
+                        .padding(.vertical, 11).padding(.horizontal, 16)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(PressStyle())
+                    .disabled(importing || model.connection != .connected)
                 }
                 .background(Color.card, in: .rect(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.accent.opacity(0.08)))
@@ -121,6 +153,14 @@ struct TreadmillView: View {
         .frame(height: 164)
         .clipShape(.rect(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color.accent.opacity(0.12)))
+    }
+
+    static func describe(_ r: AppModel.ImportResult) -> String {
+        var parts: [String] = []
+        if r.added > 0 { parts.append("\(r.added) added to Apple Health") }
+        if r.kept > 0 { parts.append("\(r.kept) kept on this phone") }
+        if r.alreadyInHealth > 0 { parts.append("\(r.alreadyInHealth) skipped, already in Health") }
+        return parts.isEmpty ? "No older walks to bring over." : parts.joined(separator: ", ") + "."
     }
 
     private var connectionText: String {

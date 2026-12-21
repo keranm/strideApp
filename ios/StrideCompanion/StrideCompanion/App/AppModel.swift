@@ -78,14 +78,14 @@ final class AppModel {
         guard let url = await ConsoleFinder.resolve(console.endpoint) else { throw ConsoleError.unreachable }
         let link = HTTPConsole(baseURL: url)
         let info = try await link.info()
-        let offer = try await link.requestPairing(phoneId: phoneId, phoneName: UIDevice.current.name)
+        let offer = try await link.requestPairing(phoneId: phoneId, phoneName: PhoneName.current)
         return PendingPairing(link: link, info: info, serviceName: console.name, url: url, offer: offer)
     }
 
     func startDemoPairing() async throws -> PendingPairing {
         let link = DemoConsole()
         let info = try await link.info()
-        let offer = try await link.requestPairing(phoneId: phoneId, phoneName: UIDevice.current.name)
+        let offer = try await link.requestPairing(phoneId: phoneId, phoneName: PhoneName.current)
         return PendingPairing(link: link, info: info, serviceName: DemoConsole.model, url: nil, offer: offer)
     }
 
@@ -280,6 +280,49 @@ final class AppModel {
         addRoute(from: walk, profile: profile)
         await sendRoutes()
         return true
+    }
+
+    // MARK: - Older walks
+
+    struct ImportResult: Equatable {
+        var added = 0
+        var alreadyInHealth = 0
+        var kept = 0
+    }
+
+    /// Brings over walks the console kept only a summary of. Each becomes a
+    /// simple workout, unless any workout already covers that time (a Watch
+    /// recording the same walk, say), so nothing lands in Health twice.
+    func importHistory() async throws -> ImportResult {
+        guard let link, connection == .connected else { throw ConsoleError.unreachable }
+        await sync()     // full walks first, so their summaries are not imported as well
+        let writing = saveToHealth && canWriteToHealth && health.isAvailable
+        if writing { try? await health.requestAccess() }
+        if healthProfile == nil { healthProfile = await health.profile() }
+
+        var result = ImportResult()
+        for summary in try await link.history() {
+            if walks.record(summary.id) != nil { continue }
+            let plan = WorkoutPlan.summaryOnly(summary, weightKg: healthProfile?.weightKg)
+            var record = WalkRecord(summary: summary, state: .onPhone, points: [], kcal: plan.totalKcal)
+            if writing {
+                if try await health.anyWorkout(overlapping: DateInterval(start: plan.start, end: plan.end)) {
+                    result.alreadyInHealth += 1
+                    continue
+                }
+                do {
+                    record.state = .inHealth(try await health.save(plan))
+                    result.added += 1
+                } catch {
+                    log.error("import: Health refused \(summary.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                    continue
+                }
+            } else {
+                result.kept += 1
+            }
+            walks.upsert(record)
+        }
+        return result
     }
 
     /// Keeps an already-converted route (the preview has read it once).

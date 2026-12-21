@@ -50,6 +50,8 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
         fun closePairing()
         fun applyProfile(personId: String, weightKg: Double?, age: Int?)
         fun acceptRoutes(personId: String, routes: JSONArray)
+        /** This person's older walks, summaries only, oldest first or any order. */
+        fun history(personId: String): List<JSONObject>
     }
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -205,6 +207,8 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
         return when {
             r.method == "GET" && p == "/v1/walks" ->
                 ok(JSONObject().put("walks", JSONArray(trace.pending(person.id))))
+            r.method == "GET" && p == "/v1/history" ->
+                ok(JSONObject().put("walks", JSONArray(host.history(person.id))))
             r.method == "GET" && WALK.matches(p) ->
                 trace.walk(WALK.matchEntire(p)!!.groupValues[1], person.id)?.let { Response(200, it) }
                     ?: error(404, "not_found", "No such walk.")

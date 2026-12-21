@@ -29,7 +29,15 @@ struct WalkDetailView: View {
                         tile(6, "Avg speed", String(format: "%.1f", record.summary.averageKph), "km/h")
                     }
 
-                    HillChart(points: record.points).rise(7)
+                    if record.points.isEmpty {
+                        Label("Walked before the treadmill kept second-by-second records, so there's a summary but no chart.",
+                              systemImage: "clock.arrow.circlepath")
+                            .font(.footnote).foregroundStyle(Color.inkSecondary)
+                            .card(padding: 14)
+                            .rise(7)
+                    } else {
+                        HillChart(points: record.points).rise(7)
+                    }
 
                     if record.points.contains(where: { $0.hrBpm > 0 }) {
                         HeartChart(points: record.points).rise(8)
