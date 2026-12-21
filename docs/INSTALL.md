@@ -78,12 +78,13 @@ Reference Gen 7 machine (tested and walked on with STRIDE):
 
 Things you can check right now on the console screen:
 
-1. Open **Settings → About tablet**.
+1. Open **Settings → About tablet**. Some Gen 7 consoles, like the C 2450,
+   call it **About phone**.
 2. Check **Build number** (for example `EKA2_20221110` on the C 1750).
 3. Check **Android version** (for example Android 9).
 
 You won't be able to check the motor board until ADB is enabled and iFit is
-disabled, which happens in [step 1.6](#16-identify-the-motor-board). Feel free
+disabled, which happens in [step 1.6](#16-identify-your-motor-board). Feel free
 to [open an issue](https://github.com/keranm/strideApp/issues) with what you
 find, whether it works or not.
 
@@ -172,7 +173,7 @@ force-stopping it and revoking those two permissions is enough for now.
 
 ### 1.4 Enable ADB over Wi-Fi
 
-1. Go to **Settings → About tablet**.
+1. Go to **Settings → About tablet** (or **About phone**).
 2. Tap **Build number** seven times until it confirms Developer Mode is enabled.
 
    ![Build number](screenshots/install-build-number.png)
@@ -186,7 +187,7 @@ force-stopping it and revoking those two permissions is enough for now.
    ![USB debugging](screenshots/install-usb-debugging.png)
 
 5. Swipe down the notification bar, long-press **Wi-Fi**, and join your home network.
-6. Go to **Settings → About tablet** and note the console's **IP address**.
+6. Go to **Settings → About tablet** (or **About phone**) and note the console's **IP address**.
 
    ![IP address](screenshots/install-ip-address.png)
 
@@ -198,6 +199,12 @@ adb devices
 ```
 
 ✅ You should see the console listed as `device` (not `unauthorized` or `offline`).
+
+If it says `unauthorized`, look at the console screen. Android asks **Allow USB
+debugging?** the first time a computer connects. Tick **Always allow from this
+computer** and tap **Allow**, then run `adb devices` again. A factory reset
+forgets this, so expect the prompt again after every reset. If you missed it,
+`adb disconnect` then `adb connect <console-ip>:5555` brings it back.
 
 **Gen 7 (Android 13 Wireless debugging):** If port 5555 is refused and Developer
 options has **Wireless debugging**, you'll need to pair first. Make sure you
@@ -264,6 +271,16 @@ look for is `Package com.ifit.eru new state: disabled-user`.
 board is attached. It only sends identity and read requests, so it cannot move
 the belt or incline. It detects both Gen 6 (FitPro 1, USB product `0x0002`) and
 Gen 7 (FitPro 2, `0x0003`) boards automatically.
+
+The easy way is the prebuilt probe. Download `usbprobe-*.apk` from
+[the latest release](https://github.com/keranm/strideApp/releases/latest) and run:
+
+```sh
+adb install -r usbprobe-*.apk
+adb shell am start -n dev.stride.usbprobe/.MainActivity
+```
+
+Or build it yourself (needs JDK 17 and the Android SDK):
 
 ```sh
 cd console/usbprobe

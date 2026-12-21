@@ -53,19 +53,6 @@ sh_ pm disable-user --user 0 com.ifit.eru
 sh_ appops set com.ifit.eru SYSTEM_ALERT_WINDOW deny
 sh_ appops set com.ifit.eru WRITE_SETTINGS deny
 
-# ---- 2. Snapshot state while we still have a shell, for diagnosis. ----
-say "Capturing device state"
-{
-    echo "=== date ==="; date
-    echo "=== owners ==="; sh_ dpm list-owners
-    echo "=== adb props ==="; sh_ getprop | grep -i adb
-    echo "=== selinux ==="; sh_ getenforce
-    echo "=== android ==="; sh_ getprop ro.build.version.release
-    echo "=== ifit packages ==="; sh_ pm list packages | grep -i ifit
-    echo "=== eru state ==="; sh_ dumpsys package com.ifit.eru | head -60
-} > "$HERE/device-state.txt" 2>&1
-echo "  -> saved to device-state.txt"
-
 # ---- 3. Make ADB survive reboot so we stop losing access. ----
 say "Persisting ADB"
 sh_ settings put global adb_enabled 1
@@ -125,6 +112,26 @@ if sh_ pm list packages 2>/dev/null | tr -d '\r' | grep -q 'package:com.ifit.gla
     sh_ pm disable-user --user 0 com.ifit.glassos_service
     echo "  to give the board back to iFit:  adb -s $DEV shell pm enable com.ifit.glassos_service"
 fi
+
+# ---- 3c. Snapshot state, for diagnosis. ----
+# Taken after eru and glassos_service are disabled, so it shows whether the
+# motor board was actually freed. `pm list packages` alone lists disabled
+# packages too, which hides exactly that, hence the -d list.
+say "Capturing device state"
+{
+    echo "=== date ==="; date
+    echo "=== owners ==="; sh_ dpm list-owners
+    echo "=== adb props ==="; sh_ getprop | grep -i adb
+    echo "=== selinux ==="; sh_ getenforce
+    echo "=== android ==="; sh_ getprop ro.build.version.release
+    echo "=== build ==="; sh_ getprop ro.build.display.id; sh_ getprop ro.product.model
+    echo "=== ifit packages ==="; sh_ pm list packages | grep -i ifit
+    echo "=== ifit packages disabled ==="; sh_ pm list packages -d | grep -i ifit
+    # The host section names the motor board (vendor 8508 = 0x213c) and which
+    # package holds permission for it.
+    echo "=== usb host ==="; sh_ dumpsys usb | sed -n '/host_manager/,$p'
+} > "$HERE/device-state.txt" 2>&1
+echo "  -> saved to device-state.txt"
 
 # ---- 4. Launcher replacement. ----
 say "Disabling com.ifit.launcher"

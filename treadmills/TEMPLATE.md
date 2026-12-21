@@ -11,7 +11,7 @@
 | Type | treadmill / incline trainer |
 | Generation | from Settings → Equipment info |
 | Embedded type | e.g. CLASSIC |
-| System version | Settings → About tablet → Build number |
+| System version | Settings → About tablet (or About phone) → Build number |
 | Android | |
 | iFit / GlassOS version | |
 | Board firmware | |

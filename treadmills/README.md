@@ -14,7 +14,7 @@ reference: which board, which protocol, which quirks, and what was tested.
 | Gen 7 | 13 | iFIT-LargeX, USB `0x213C`/`0x0003` | [FitPro 2](../protocol/FITPRO2_PROTOCOL.md) | Walked on, one machine | [gen7.md](gen7.md) |
 
 To find yours: **Settings → Equipment info** on the iFit console shows
-*Generation*. Or look at **Settings → About tablet → Build number**: `EKA2_…`
+*Generation*. Or look at **Settings → About tablet** (or **About phone**) **→ Build number**: `EKA2_…`
 has been Gen 6, `VKX1_…` Gen 7.
 
 ## Machines

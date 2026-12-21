@@ -102,6 +102,15 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           cp "$APK" "stride-${TAG}.apk"
 
+      # The read-only probe from INSTALL.md step 1.6, so testers can run it
+      # without a JDK. Debug-signed: it carries no secrets and is uninstalled
+      # straight after use.
+      - name: Build usbprobe
+        working-directory: console/usbprobe
+        run: |
+          ./gradlew --no-daemon --console=plain assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/usbprobe-${TAG}.apk"
+
       # Create-then-upload rather than the other way around: on a fresh tag
       # there is no release yet, and `upload` failing first would put a
       # misleading error in the log of a run that then succeeds.
@@ -113,4 +122,4 @@ jobs:
             gh release create "$TAG" --title "$TAG" \
               --notes-file docs/RELEASE_NOTES.md
           fi
-          gh release upload "$TAG" "stride-${TAG}.apk" --clobber
+          gh release upload "$TAG" "stride-${TAG}.apk" "usbprobe-${TAG}.apk" --clobber
