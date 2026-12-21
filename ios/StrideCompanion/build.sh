@@ -10,7 +10,10 @@ cd "$(dirname "$0")"
 LOCAL="Signing.local.xcconfig"
 if [ ! -f "$LOCAL" ]; then
   IDS="$(security find-identity -v -p codesigning 2>/dev/null || true)"
-  TEAM="$(printf '%s' "$IDS" | grep 'Apple Development' | sed -n 's/.*(\([A-Z0-9]\{10\}\)).*/\1/p' | head -1)"
+  # A Developer ID certificate's bracketed id is the team; an Apple Development
+  # one's is the person, so it is only the fallback.
+  TEAM="$(printf '%s' "$IDS" | grep 'Developer ID Application' | sed -n 's/.*(\([A-Z0-9]\{10\}\)).*/\1/p' | head -1)"
+  [ -n "$TEAM" ] || TEAM="$(printf '%s' "$IDS" | grep 'Apple Development' | sed -n 's/.*(\([A-Z0-9]\{10\}\)).*/\1/p' | head -1)"
   if [ -n "$TEAM" ]; then
     printf '// Written by build.sh from the login keychain. Not in git.\nDEVELOPMENT_TEAM = %s\n' "$TEAM" > "$LOCAL"
     echo ">>> signing team $TEAM -> $LOCAL"
