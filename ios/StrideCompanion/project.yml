@@ -1,0 +1,87 @@
+# XcodeGen spec for Stride Companion.
+#
+# The .xcodeproj is generated, not committed. Run ./build.sh, which checks the
+# route conversion, generates the project and builds for the simulator.
+
+name: StrideCompanion
+
+options:
+  bundleIdPrefix: dev.stride
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # Approachable concurrency, and the main actor as the default: the app is
+    # single-threaded until a profile says otherwise.
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    GENERATE_INFOPLIST_FILE: NO
+
+targets:
+  StrideCompanion:
+    type: application
+    platform: iOS
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
+    sources:
+      - path: StrideCompanion
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.stride.companion
+        PRODUCT_NAME: Stride Companion
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: StrideCompanion/Info.plist
+        CODE_SIGN_ENTITLEMENTS: StrideCompanion/StrideCompanion.entitlements
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+
+  StrideCompanionTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: StrideCompanionTests
+    dependencies:
+      - target: StrideCompanion
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.stride.companion.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Stride Companion.app/Stride Companion"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  StrideCompanionUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: StrideCompanionUITests
+    dependencies:
+      - target: StrideCompanion
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.stride.companion.uitests
+        # XCTestCase's overrides are nonisolated; the test methods opt in to the main actor.
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        TEST_TARGET_NAME: StrideCompanion
+
+schemes:
+  StrideCompanion:
+    build:
+      targets:
+        StrideCompanion: all
+        StrideCompanionTests: [test]
+        StrideCompanionUITests: [test]
+    test:
+      targets:
+        - StrideCompanionTests
+        - StrideCompanionUITests

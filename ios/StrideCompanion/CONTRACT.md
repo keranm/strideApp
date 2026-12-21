@@ -1,0 +1,167 @@
+# The console ↔ phone contract, version 1
+
+What STRIDE on the treadmill and Stride Companion on the phone say to each
+other over wifi. The Bluetooth channel, later, carries the same JSON bodies.
+
+The phone side is built (`StrideCompanion/Contract`). The console side is not
+built yet. `tools/mock_console.py` speaks this contract, so the app can be
+tested on a Mac before the Kotlin side exists.
+
+## Finding the console
+
+The console announces itself with Bonjour (Android's NSD):
+
+- **Service type:** `_stride._tcp`
+- **Name:** the machine, e.g. `NordicTrack C 1750`
+- **TXT record:** `api=1`, `id=<console id>`, `model=<machine>`
+
+The phone browses for `_stride._tcp`. iOS asks once for Local Network
+permission. Nobody types an IP address.
+
+## General rules
+
+- HTTP/1.1 and JSON (UTF-8). The service runs only on the local network.
+- Times are epoch **milliseconds**, the same as `History.kt`. Offsets and
+  durations are **seconds**.
+- Units are in the field names: `distanceM`, `speedKph`, `gradePct`, `hrBpm`.
+- Errors return `{"error": "<code>", "message": "<sentence>"}` with a 4xx or 5xx
+  status.
+- Unknown fields are ignored on both sides, so either side can add fields
+  without breaking the other.
+
+## Pairing
+
+A phone belongs to one person on the console.
+
+1. On the console: Settings → Users → name → **Pair phone**. The console opens
+   pairing for that person, for two minutes.
+2. The phone asks to pair:
+
+   `POST /v1/pair` with `{"phoneId": "<uuid>", "phoneName": "Keran's iPhone"}`
+
+   The reply is `200`:
+   `{"pairingId": "…", "personId": "p1", "personName": "Keran", "code": "481037", "expiresInS": 120}`.
+   If no Pair phone screen is open, the reply is `409 {"error": "not_pairing"}`.
+3. The console shows the same code, the phone's name, and **Allow** and
+   **Cancel** buttons.
+4. The person checks that the codes match and taps **Codes match** on the
+   phone. The phone then polls once a second:
+
+   `POST /v1/pair/<pairingId>/confirm`
+
+   The replies are:
+   - `{"status": "waiting"}`
+   - `{"status": "paired", "token": "<opaque>"}`, once Allow is tapped on the console
+   - `403 {"error": "refused"}` (Cancel)
+   - `410 {"error": "expired"}`
+
+The real gate is **Allow** on the console: someone has to be standing at the
+treadmill. The code proves to the person that the phone is talking to this
+console and not another one on the network.
+
+The phone keeps the token in its Keychain and sends it on every other request,
+as `Authorization: Bearer <token>`. Unpairing on the console revokes it, after
+which every request returns `401`. The phone then shows "Unpaired on the
+treadmill".
+
+## Info (no token needed)
+
+`GET /v1/info` returns
+`{"api": 1, "consoleId": "…", "model": "NordicTrack C 1750", "app": "0.9.6", "pairing": false}`
+
+`pairing` is true while a Pair phone screen is open.
+
+## Walks: console → phone
+
+### `GET /v1/walks`
+
+The paired person's walks that the phone has not yet confirmed as saved,
+oldest first:
+
+```json
+{"walks": [{
+  "id": "6f1c…",            // UUID minted by the console when the walk starts
+  "personId": "p1",
+  "startedAtMs": 1766300520000,
+  "endedAtMs": 1766303160000,
+  "activeS": 2490,           // excludes pauses
+  "distanceM": 5210,         // from the belt
+  "climbM": 186,
+  "boardKcal": 401,          // what the board reported; the phone recomputes
+  "avgHr": 128, "maxHr": 151, // 0 when there was no heart rate
+  "plan": "Hospital hill",    // "" for a free walk
+  "machine": "NordicTrack C 1750"
+}]}
+```
+
+### `GET /v1/walks/<id>`
+
+One walk in full:
+
+```json
+{
+  "summary": { …as above… },
+  "events": [
+    {"tS": 0,    "type": "segment", "label": "Warm up"},
+    {"tS": 600,  "type": "pause"},
+    {"tS": 640,  "type": "resume"},
+    {"tS": 900,  "type": "segment", "label": "Climb 1"}
+  ],
+  "trace": {
+    "columns": ["tS", "distanceM", "speedKph", "gradePct", "hrBpm"],
+    "rows": [[0, 0, 3.2, 2, 0], [1, 0.9, 3.4, 2, 0], …]
+  }
+}
+```
+
+- **Trace rows** are one a second **while the belt runs**. A pause leaves a gap
+  in `tS`, not a run of zero rows. `distanceM` is cumulative belt distance.
+  `hrBpm` is 0 when no heart rate source was connected.
+- **Columns are named.** The phone finds each column by name, so the console
+  can add columns later.
+- **Event types:** `pause`, `resume`, `segment`. A segment runs until the next
+  segment or the end of the walk.
+- An hour at 1 Hz is about 3,600 rows, roughly 70 KB.
+
+### `POST /v1/walks/<id>/saved`
+
+Sent with `{"healthId": "<uuid or null>"}`, and returns `204`.
+
+The phone has saved the walk, in Health or in its own history if Health is
+off. The console may now delete the trace. Its own summary in `history.json`
+stays. The console keeps unsaved traces for the last 30 walks, so a phone that
+never comes back can't fill the disk.
+
+## Phone → console
+
+### `PUT /v1/profile`
+
+Sent with `{"weightKg": 82.0, "age": 52, "restingHr": 58, "maxHr": null}`, and
+returns `204`.
+
+A `null` means Health doesn't know. The console keeps its own value for that
+field. Weight lets the console show the same energy figure the phone writes
+to Health.
+
+### `PUT /v1/routes`
+
+Sent with:
+
+```json
+{"routes": [{"id": "…", "name": "Coastal track", "distance_m": 6300,
+             "climb_m": 148, "segments": [[0, 120, 2], [120, 340, 4], …]}]}
+```
+
+It returns `204`. The body replaces this person's routes. The format is the
+existing `routes.json` format, so `Routes.kt` reads it as it is. Only the
+incline steps travel; no location leaves the phone.
+
+### `DELETE /v1/pair`
+
+Returns `204`. The phone unpairs itself, and the console forgets its token.
+
+## Later, not in version 1
+
+- `POST /v1/live/hr` with `{"bpm": 131}`: Watch heart rate for the coach,
+  during a walk.
+- The same bodies over a private Bluetooth GATT service, beside FTMS.
