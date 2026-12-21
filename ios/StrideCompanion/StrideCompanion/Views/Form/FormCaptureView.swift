@@ -1,7 +1,8 @@
 //
 //  FormCaptureView.swift
-//  The camera, a skeleton over you so you can see you're in frame, a spoken
-//  countdown, ten seconds of looking, then the report.
+//  The camera, a skeleton over you so you can see you're in frame. It starts
+//  by itself once you're running in view (or by hand) and beeps a countdown.
+//  A run: it coaches until the belt stops. A look: ten seconds. Then the report.
 //
 
 @preconcurrency import AVFoundation
@@ -10,8 +11,11 @@ import SwiftUI
 struct FormCaptureView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var camera = FormCamera()
-    @State private var saved = false
+    @State private var camera: FormCamera
+
+    init(mode: FormCamera.Mode) {
+        _camera = State(initialValue: FormCamera(mode: mode))
+    }
 
     var body: some View {
         ZStack {
@@ -38,8 +42,12 @@ struct FormCaptureView: View {
         }
         .task {
             UIApplication.shared.isIdleTimerDisabled = true
+            camera.belt = { [model] in await model.beltNow() }
+            camera.sendCue = { [model] line, detail in await model.sendCue(line, detail: detail) }
+            camera.heightCm = model.healthProfile?.heightCm
             await camera.start()
             if model.healthProfile == nil { await model.reloadHealthProfile() }
+            camera.heightCm = model.healthProfile?.heightCm
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -49,12 +57,12 @@ struct FormCaptureView: View {
                                               set: { if !$0 { camera.reset() } })) {
             if case .done(let report) = camera.state {
                 NavigationStack {
-                    FormReportView(report: report, previous: model.form.reports.first) {
+                    FormReportView(report: report, previous: model.form.previous(to: report)) {
                         camera.stop()
                         dismiss()
                     }
                 }
-                .onAppear { if !saved { model.form.add(report); saved = true } }
+                .onAppear { if !model.form.reports.contains(where: { $0.id == report.id }) { model.form.add(report) } }
             }
         }
     }
@@ -72,14 +80,29 @@ struct FormCaptureView: View {
                 if case .failed(let why) = camera.state {
                     Text(why).font(.subheadline).foregroundStyle(Color.warm).multilineTextAlignment(.center)
                 } else {
-                    Text("Stand the phone side-on, about 3 m away, with your whole body in view. Start, then get running: it counts down 5 seconds and looks for 10.")
+                    Text(camera.mode == .run
+                         ? "Stand the phone side-on, about 3 m away, with your whole body in view, and plug it in if you can. It coaches you until the belt stops."
+                         : "Stand the phone side-on, about 3 m away, with your whole body in view.")
                         .font(.subheadline).foregroundStyle(Color.ink).multilineTextAlignment(.center)
                 }
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().stroke(Color.white.opacity(0.15), lineWidth: 4)
+                        Circle().trim(from: 0, to: camera.autoProgress)
+                            .stroke(Color.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(.linear(duration: 0.1), value: camera.autoProgress)
+                        Image(systemName: "figure.run").font(.subheadline.weight(.semibold))
+                    }
+                    .frame(width: 36, height: 36)
+                    Text(camera.autoProgress > 0 ? "Hold that pace…" : "Start running in view and it begins by itself")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkSoft)
+                    Spacer(minLength: 0)
+                }
                 Button {
-                    saved = false
-                    camera.capture(heightCm: model.healthProfile?.heightCm) { await model.beltNow() }
+                    camera.capture()
                 } label: {
-                    Text("Start").font(.headline).frame(maxWidth: .infinity, minHeight: 54)
+                    Text("Start now").font(.headline).frame(maxWidth: .infinity, minHeight: 54)
                         .foregroundStyle(Color(hex: 0x04122E))
                         .background(Color.accent, in: .rect(cornerRadius: 16))
                 }
@@ -99,6 +122,8 @@ struct FormCaptureView: View {
             }
             .frame(maxWidth: .infinity)
             .animation(Motion.out(0.25), value: left)
+        case .coaching:
+            RunPanel(camera: camera)
         case .measuring:
             HStack(spacing: 10) { ProgressView(); Text("Measuring…").font(.headline) }
                 .frame(maxWidth: .infinity, minHeight: 80)
@@ -180,4 +205,47 @@ private struct CameraPreview: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PreviewView, context: Context) {}
+}
+
+/// During a run: the clock, your cadence against the aim, and the last thing the coach said.
+private struct RunPanel: View {
+    let camera: FormCamera
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                HStack(spacing: 8) { LiveDot(); Text("Coaching").font(.headline) }
+                Spacer()
+                Text(Duration.seconds(camera.runSeconds).formatted(.time(pattern: .minuteSecond)))
+                    .font(.system(size: 22, weight: .bold).monospacedDigit())
+            }
+            if let r = camera.latest {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(Int(r.cadenceSpm.rounded()))")
+                        .font(.system(size: 44, weight: .bold).monospacedDigit())
+                        .foregroundStyle(r.cadenceSpm >= (camera.cadenceAim ?? 158) - 1 ? Color.good : Color.warm)
+                        .contentTransition(.numericText())
+                    Text("steps/min").font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkSoft)
+                    Spacer()
+                    if let aim = camera.cadenceAim {
+                        Text("aim \(Int(aim))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkSoft)
+                    }
+                }
+                .animation(Motion.out(0.25), value: r.cadenceSpm)
+            } else {
+                Text("First reading in a few seconds…").font(.subheadline).foregroundStyle(Color.inkSoft)
+            }
+            if let cue = camera.lastCue {
+                Label(cue, systemImage: "quote.bubble")
+                    .font(.footnote).foregroundStyle(Color.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button { camera.finish() } label: {
+                Text("Finish").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                    .foregroundStyle(Color.ink)
+                    .background(Color.white.opacity(0.12), in: .rect(cornerRadius: 16))
+            }
+            .buttonStyle(PressStyle())
+        }
+    }
 }

@@ -35,6 +35,45 @@ nonisolated enum Joint: String, CaseIterable, Codable, Sendable {
 nonisolated struct PoseFrame: Sendable {
     let t: Double
     let points: [Joint: CGPoint]
+    /// The picture's size in pixels, when known, so a still can be drawn over.
+    var size: CGSize = .zero
+}
+
+/// One moment picked out to show you, with your joints, drawn against the aim.
+nonisolated struct FormSnapshot: Codable, Sendable, Equatable {
+    enum Kind: String, Codable, Sendable { case landing, posture }
+    var kind: Kind
+    var t: Double
+    /// Pixels of a picture `width` × `height`, y down.
+    var points: [Joint: CGPoint]
+    var width: Double
+    var height: Double
+    /// +1 when you face right in the picture.
+    var facing: Double
+    /// The still, in the form folder, if one was kept.
+    var file: String?
+    /// "Start" or "End" of a run; nil for a single look.
+    var label: String?
+}
+
+/// One stretch of a run, measured: what the run's charts are drawn from.
+nonisolated struct FormSample: Codable, Sendable, Equatable {
+    var atS: Double
+    var cadenceSpm: Double
+    var shinDeg: Double
+    var kneeBendDeg: Double
+    var trunkLeanDeg: Double
+    var headDeg: Double
+    var bounceCm: Double
+    var beltKph: Double?
+    var gradePct: Double?
+}
+
+/// Something the coach said during a run, and when.
+nonisolated struct FormCue: Codable, Sendable, Equatable {
+    var atS: Double
+    var metric: String
+    var line: String
 }
 
 nonisolated struct FormReport: Codable, Sendable, Equatable, Identifiable {
@@ -59,6 +98,13 @@ nonisolated struct FormReport: Codable, Sendable, Equatable, Identifiable {
     /// What the belt was doing, when the treadmill said.
     var beltKph: Double?
     var gradePct: Double?
+    /// A typical landing and a typical moment of posture, to draw over.
+    var snapshots: [FormSnapshot]?
+    /// For a coached run: each stretch measured, and what the coach said.
+    var timeline: [FormSample]?
+    var cues: [FormCue]?
+
+    var isRun: Bool { (timeline?.count ?? 0) > 1 }
 
     /// Belt speed ÷ cadence: the real length of each step.
     var stepLengthM: Double? {
@@ -138,6 +184,7 @@ nonisolated enum FormAnalysis {
 
         // Landing: the ankle's lowest point just after its furthest reach.
         var shins: [Double] = [], aheads: [Double] = [], knees: [Double] = []
+        var landingFrames: [(shin: Double, index: Int, side: Side)] = []
         for p in peaks {
             let side = reach[p].side
             let window = frames.indices.filter { frames[$0].t >= reach[p].t - 0.04 && frames[$0].t <= reach[p].t + 0.10 }
@@ -146,20 +193,24 @@ nonisolated enum FormAnalysis {
             }) else { continue }
             let f = frames[landing]
             guard let h = f.points[side.hip], let k = f.points[side.knee], let a = f.points[side.ankle] else { continue }
-            shins.append(degrees(atan2(fwd(a, from: k), Double(a.y - k.y))))
+            let shin = degrees(atan2(fwd(a, from: k), Double(a.y - k.y)))
+            shins.append(shin)
+            landingFrames.append((shin, landing, side))
             aheads.append(fwd(a, from: h))
             knees.append(180 - angle(at: k, h, a))
         }
 
         // Posture, every frame.
         var trunks: [Double] = [], heads: [Double] = [], elbows: [Double] = []
-        for f in frames {
+        var postureFrames: [(trunk: Double, head: Double, index: Int)] = []
+        for (index, f) in frames.enumerated() {
             guard let hip = hipMid(f), let sh = shoulderMid(f) else { continue }
             let trunk = atan2(fwd(sh, from: hip), Double(hip.y - sh.y))
             trunks.append(degrees(trunk))
             if let side = earSide(f), let ear = f.points[side.ear], let s = f.points[side.shoulder] {
                 let neck = atan2(fwd(ear, from: s), Double(s.y - ear.y))
                 heads.append(degrees(neck - trunk))
+                postureFrames.append((degrees(trunk), degrees(neck - trunk), index))
             }
             for side in Side.allCases {
                 if let s = f.points[side.shoulder], let e = f.points[side.elbow], let w = f.points[side.wrist] {
@@ -175,6 +226,28 @@ nonisolated enum FormAnalysis {
             if let lo = ys.min(), let hi = ys.max() { bounces.append(hi - lo) }
         }
 
+        // The landing nearest the typical shin angle, and the moment nearest the
+        // typical lean and head: what you usually do, not the odd step.
+        let medShin = median(shins) ?? 0, medTrunk = median(trunks) ?? 0, medHead = median(heads) ?? 0
+        func snapshot(_ kind: FormSnapshot.Kind, _ i: Int, only side: Side? = nil) -> FormSnapshot {
+            let f = frames[i]
+            var points = f.points
+            if let side {
+                // Draw only the landing leg, so the two aren't confused.
+                let other: Side = side == .left ? .right : .left
+                points[other.knee] = nil
+                points[other.ankle] = nil
+            }
+            return FormSnapshot(kind: kind, t: f.t, points: points, width: f.size.width, height: f.size.height, facing: facing)
+        }
+        var snapshots: [FormSnapshot] = []
+        if let best = landingFrames.min(by: { abs($0.shin - medShin) < abs($1.shin - medShin) }) {
+            snapshots.append(snapshot(.landing, best.index, only: best.side))
+        }
+        if let best = postureFrames.min(by: { abs($0.trunk - medTrunk) + abs($0.head - medHead) < abs($1.trunk - medTrunk) + abs($1.head - medHead) }) {
+            snapshots.append(snapshot(.posture, best.index))
+        }
+
         return FormReport(
             seconds: last.t - first.t,
             steps: peaks.count,
@@ -188,7 +261,8 @@ nonisolated enum FormAnalysis {
             bounceCm: (median(bounces) ?? 0) * cmPerPx,
             elbowDeg: median(elbows),
             heightCm: height,
-            heightFromHealth: heightCm != nil)
+            heightFromHealth: heightCm != nil,
+            snapshots: snapshots)
     }
 
     // MARK: - Helpers

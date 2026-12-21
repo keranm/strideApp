@@ -3,6 +3,7 @@
 //  One look: every measurement against its target, and the one thing to work on.
 //
 
+import Charts
 import SwiftUI
 
 struct FormReportView: View {
@@ -26,7 +27,7 @@ struct FormReportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Your form").font(.system(size: 28, weight: .bold))
+                    Text(report.isRun ? "Your run's form" : "Your form").font(.system(size: 28, weight: .bold))
                     Text("\(Self.when(report)) · \(Self.belt(report))").font(.subheadline).foregroundStyle(Color.inkSecondary)
                 }
                 .rise(0)
@@ -46,6 +47,18 @@ struct FormReportView: View {
                         .card(padding: 14).rise(1)
                 }
 
+                if let focus = FormTargets.focus(for: report), let guide = FormGuide.for(focus.id) {
+                    GuideCard(guide: guide).rise(2)
+                }
+
+                ForEach(Array((report.snapshots ?? []).enumerated()), id: \.offset) { _, snap in
+                    FormSnapshotView(snapshot: snap, report: report)
+                }
+
+                if report.isRun, let timeline = report.timeline {
+                    RunChart(timeline: timeline, cues: report.cues ?? [])
+                }
+
                 VStack(spacing: 0) {
                     let metrics = FormTargets.metrics(for: report)
                     ForEach(Array(metrics.enumerated()), id: \.element.id) { i, m in
@@ -54,7 +67,21 @@ struct FormReportView: View {
                     }
                 }
                 .background(Color.card, in: .rect(cornerRadius: 20))
-                .rise(2)
+
+                if let cues = report.cues, !cues.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("What the coach said").font(.headline)
+                        ForEach(Array(cues.enumerated()), id: \.offset) { _, cue in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(Duration.seconds(cue.atS).formatted(.time(pattern: .minuteSecond)))
+                                    .font(.footnote.monospacedDigit()).foregroundStyle(Color.inkSecondary)
+                                Text(cue.line).font(.footnote).foregroundStyle(Color.inkSoft)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card(padding: 14)
+                }
 
                 VStack(alignment: .leading, spacing: 6) {
                     detail("Foot lands ahead of hip", String(format: "%.0f cm (%.0f%% of leg)", report.footAheadCm, report.footAheadPctLeg))
@@ -130,5 +157,126 @@ private struct MetricRow: View {
         }
         .padding(.vertical, 12).padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// How to change the one thing: what it is, why, the steps, a drill, and what right feels like.
+private struct GuideCard: View {
+    let guide: FormGuide
+    @State private var open = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { withAnimation(Motion.out(0.25)) { open.toggle() } } label: {
+                HStack {
+                    Text("How to fix it: \(guide.title.lowercased())").font(.headline).foregroundStyle(Color.ink)
+                        .multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: "chevron.down").rotationEffect(.degrees(open ? 0 : -90))
+                        .foregroundStyle(Color.inkSecondary)
+                }
+            }
+            .buttonStyle(.plain)
+            if open {
+                Text(guide.what).font(.subheadline).foregroundStyle(Color.inkSoft)
+                Text(guide.why).font(.subheadline).foregroundStyle(Color.inkSoft)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(guide.how.enumerated()), id: \.offset) { i, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(i + 1)").font(.footnote.weight(.bold).monospacedDigit())
+                                .frame(width: 22, height: 22).background(Color.accent.opacity(0.18), in: .circle)
+                                .foregroundStyle(Color.accent)
+                            Text(step).font(.subheadline).foregroundStyle(Color.ink)
+                        }
+                    }
+                }
+                section("On the treadmill", guide.drill, "figure.run")
+                section("When it's right", guide.feel, "ear")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func section(_ title: String, _ body: String, _ icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Color.accent)
+            Text(body).font(.subheadline).foregroundStyle(Color.inkSoft)
+        }
+    }
+}
+
+/// One measurement across the run, with its target band, the incline behind
+/// it, and a mark where the coach spoke.
+private struct RunChart: View {
+    let timeline: [FormSample]
+    let cues: [FormCue]
+    @State private var pick = "cadence"
+
+    private static let choices: [(id: String, name: String)] = [
+        ("cadence", "Cadence"), ("shin", "Shin"), ("head", "Head"), ("bounce", "Bounce"), ("trunk", "Lean"),
+    ]
+
+    private func value(_ s: FormSample) -> Double {
+        switch pick {
+        case "shin": s.shinDeg
+        case "head": s.headDeg
+        case "bounce": s.bounceCm
+        case "trunk": s.trunkLeanDeg
+        default: s.cadenceSpm
+        }
+    }
+
+    private var band: ClosedRange<Double> {
+        switch pick {
+        case "shin": 0...5
+        case "head": -5...15
+        case "bounce": 6...8
+        case "trunk": 5...10
+        default: 158...168
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Through the run").font(.headline)
+            Picker("Measure", selection: $pick) {
+                ForEach(Self.choices, id: \.id) { Text($0.name).tag($0.id) }
+            }
+            .pickerStyle(.segmented)
+            Chart {
+                RectangleMark(xStart: .value("Start", 0), xEnd: .value("End", (timeline.last?.atS ?? 0) / 60),
+                              yStart: .value("Low", band.lowerBound), yEnd: .value("High", band.upperBound))
+                    .foregroundStyle(Color.good.opacity(0.15))
+                ForEach(Array(timeline.enumerated()), id: \.offset) { _, s in
+                    LineMark(x: .value("Minutes", s.atS / 60), y: .value("Value", value(s)))
+                        .foregroundStyle(Color.accent)
+                        .interpolationMethod(.monotone)
+                }
+                ForEach(Array(cues.enumerated()), id: \.offset) { _, c in
+                    RuleMark(x: .value("Cue", c.atS / 60))
+                        .foregroundStyle(Color.warm.opacity(0.6))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+            }
+            .chartXAxisLabel("minutes")
+            .chartYScale(domain: .automatic(includesZero: false))
+            .frame(height: 180)
+            .animation(Motion.out(0.25), value: pick)
+            if timeline.contains(where: { ($0.gradePct ?? 0) >= 5 }) {
+                Text(hillNote).font(.footnote).foregroundStyle(Color.inkSecondary)
+            }
+            Text("Green: the target. Dashed orange: where the coach spoke.")
+                .font(.caption).foregroundStyle(Color.inkSecondary)
+        }
+        .card()
+    }
+
+    /// On a run with a hill: the same measure on the flat and on the climb.
+    private var hillNote: String {
+        let hill = timeline.filter { ($0.gradePct ?? 0) >= 5 }.map(value)
+        let flat = timeline.filter { ($0.gradePct ?? 0) < 5 }.map(value)
+        guard let h = FormAnalysis.median(hill), let f = FormAnalysis.median(flat) else { return "" }
+        return String(format: "On the flat %.0f, on the climb %.0f.", f, h)
     }
 }

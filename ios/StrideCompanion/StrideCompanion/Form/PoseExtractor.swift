@@ -48,7 +48,7 @@ nonisolated enum PoseExtractor {
             guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
             let t = CMSampleBufferGetPresentationTimeStamp(sample).seconds
             if let points = detect(in: pixels, orientation: orientation, size: upright) {
-                frames.append(PoseFrame(t: t, points: points))
+                frames.append(PoseFrame(t: t, points: points, size: upright))
             }
             if total > 0 { progress?(min(1, (t - start) / total)) }
         }

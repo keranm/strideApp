@@ -45,6 +45,8 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
 
         // --- Base timing & rate limits ---
         const val MIN_GAP_MS = 90_000L
+        /** Form cues from the phone: one every three minutes at most. */
+        const val FORM_GAP_MS = 3 * 60_000L
         const val SEGMENT_GAP_MS = 15_000L
         const val LOOKAHEAD_S = 15.0
         const val LOOKAHEAD_M = 25.0
@@ -372,6 +374,20 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
 
         recordSpoken(moment, now)
         return moment
+    }
+
+    /**
+     * A line from outside the console: the phone's form coach. It goes through
+     * the same gaps as the console's own lines, so the two never talk over
+     * each other. Null when it isn't the moment; the phone tries again later.
+     */
+    @Synchronized fun offer(kind: String, line: String, detail: String, s: Snapshot): Moment? {
+        if (s.dmk || !config.enabled || s.session != Session.ACTIVE) return null
+        val now = clock()
+        if (!allowed(kind, now)) return null
+        val m = Moment(kind, line, detail)
+        recordSpoken(m, now)
+        return m
     }
 
     /**
@@ -1249,6 +1265,7 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
             "cardiac_drift" -> DRIFT_GAP_MS
             "hr_recovery" -> 6 * 60_000L
             "hill_conquered" -> 3 * 60_000L
+            "form" -> FORM_GAP_MS
             else -> 0L
         }
         val last = kindLastAt[kind] ?: return true

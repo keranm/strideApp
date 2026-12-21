@@ -1,14 +1,14 @@
 //
 //  FormView.swift
-//  Your form, from ten-second looks with the camera. Measured on the phone,
-//  kept as numbers, compared with last time.
+//  Your form. Coach a whole run with the camera watching, or take a quick
+//  ten-second look. Measured on the phone, compared with last time.
 //
 
 import SwiftUI
 
 struct FormView: View {
     @Environment(AppModel.self) private var model
-    @State private var looking = false
+    @State private var opening: FormCamera.Mode?
 
     var body: some View {
         NavigationStack {
@@ -18,21 +18,34 @@ struct FormView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Form").font(.system(size: 34, weight: .bold))
-                            Text("Ten seconds side-on, measured on this phone").font(.subheadline).foregroundStyle(Color.inkSoft)
+                            Text("The camera watches you run and the coach talks you through it").font(.subheadline).foregroundStyle(Color.inkSoft)
                         }
                         .rise(0)
 
-                        Button { looking = true } label: {
+                        Button { opening = .run } label: {
                             HStack(spacing: 14) {
                                 FeatureTile(name: "IconCamera", size: 48)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Take a look").font(.headline).foregroundStyle(Color.ink)
-                                    Text("Prop the phone beside the treadmill, whole body in view")
+                                    Text("Coach my run").font(.headline).foregroundStyle(Color.ink)
+                                    Text("Prop the phone side-on, whole body in view. It starts when you do and stops with the belt.")
                                         .font(.footnote).foregroundStyle(Color.inkSecondary)
+                                        .multilineTextAlignment(.leading)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundStyle(Color.inkSecondary)
                             }
+                            .card(padding: 14)
+                        }
+                        .buttonStyle(PressStyle())
+                        .rise(1)
+
+                        Button { opening = .look } label: {
+                            HStack {
+                                Label("Quick look, ten seconds", systemImage: "viewfinder").font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.inkSecondary)
+                            }
+                            .foregroundStyle(Color.ink)
                             .card(padding: 14)
                         }
                         .buttonStyle(PressStyle())
@@ -59,14 +72,14 @@ struct FormView: View {
                                 .rise(5)
                             }
                         } else {
-                            Label("Film yourself on the belt at your usual pace. Cadence, landing, knee, lean, head and bounce, with one thing to work on.",
+                            Label("Once a week is plenty. Cadence, landing, knee, lean, head and bounce, the one thing to work on and how, with pictures of you against the aim.",
                                   systemImage: "figure.run")
                                 .font(.subheadline).foregroundStyle(Color.inkSecondary)
                                 .card(padding: 14)
                                 .rise(2)
                         }
 
-                        Label("Only the measurements are kept. No video is saved or sent anywhere.", systemImage: "lock")
+                        Label("Measured on this phone. No video is saved; only the measurements and a few stills stay here, and nothing is uploaded.", systemImage: "lock")
                             .font(.footnote).foregroundStyle(Color.inkSoft)
                             .padding(.horizontal, 4)
                     }
@@ -82,7 +95,7 @@ struct FormView: View {
                     FormReportView(report: r, previous: model.form.previous(to: r))
                 }
             }
-            .fullScreenCover(isPresented: $looking) { FormCaptureView() }
+            .fullScreenCover(item: $opening) { mode in FormCaptureView(mode: mode) }
         }
     }
 }
@@ -107,7 +120,12 @@ private struct LatestCard: View {
                     }
                 }
                 Spacer()
-                Text(FormReportView.when(report)).font(.footnote).foregroundStyle(Color.inkSecondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(FormReportView.when(report)).font(.footnote).foregroundStyle(Color.inkSecondary)
+                    if report.isRun {
+                        Text("Run · \(Int((report.seconds / 60).rounded())) min").font(.footnote).foregroundStyle(Color.inkSecondary)
+                    }
+                }
             }
             if let focus = FormTargets.focus(for: report) {
                 Divider().overlay(Color.rule)
@@ -141,4 +159,8 @@ private struct HistoryRow: View {
         .padding(.vertical, 12).padding(.horizontal, 16)
         .contentShape(.rect)
     }
+}
+
+extension FormCamera.Mode: Identifiable {
+    var id: Self { self }
 }

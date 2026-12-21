@@ -149,6 +149,22 @@ What the belt is doing now, so a form look can be tagged with its speed and incl
 
 Read only: the phone never starts, stops or changes the belt.
 
+### `POST /v1/cue`
+
+A form cue from the phone's coach, during a walk: `{ "line": "...", "detail": "..." }`.
+The console passes it through its own coach's gaps (at most one form cue every three
+minutes, and never within 90 seconds of any other line), then shows it in the coach
+ribbon and has Home Assistant say it when that voice is on. Reply:
+
+```json
+{ "accepted": true, "voiced": false }
+{ "accepted": false, "voiced": false, "reason": "busy" }
+```
+
+`busy`: the coach spoke recently; offer it again later. Any other reason (`coach_off`,
+`not_walking`): the console won't say it, so the phone does. When accepted but not
+voiced, the phone speaks it too.
+
 ## Phone → console
 
 ### `PUT /v1/profile`

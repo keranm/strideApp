@@ -30,6 +30,23 @@ nonisolated struct LiveState: Codable, Sendable, Equatable {
     let gradePct: Double
 }
 
+/// A form cue for the console's coach (`POST /v1/cue`).
+nonisolated struct CueRequest: Codable, Sendable {
+    let line: String
+    let detail: String
+}
+
+/// Whether the coach took the cue, and whether it will say it aloud.
+nonisolated struct CueReply: Codable, Sendable, Equatable {
+    let accepted: Bool
+    let voiced: Bool
+    /// When not accepted: "busy" means try again later; anything else means
+    /// the console won't say it, so the phone should.
+    var reason: String? = nil
+
+    var tryLater: Bool { !accepted && reason == "busy" }
+}
+
 nonisolated struct PairRequest: Codable, Sendable {
     let phoneId: String
     let phoneName: String

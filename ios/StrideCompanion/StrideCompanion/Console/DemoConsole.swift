@@ -45,6 +45,9 @@ final class DemoConsole: ConsoleLink {
 
     func history() async throws -> [WalkSummary] { [] }
 
+    /// The demo has no coach: the phone says the cue itself.
+    func cue(line: String, detail: String) async throws -> CueReply { CueReply(accepted: false, voiced: false) }
+
     func live() async throws -> LiveState {
         LiveState(session: "running", moving: true, speedKph: 8.0, gradePct: 2)
     }

@@ -287,10 +287,16 @@ final class AppModel {
 
     // MARK: - Form
 
-    /// The belt's speed and incline now, if a walk is under way and the treadmill is reachable.
-    func beltNow() async -> (kph: Double, grade: Double)? {
-        guard let link, connection == .connected, let live = try? await link.live(), live.moving else { return nil }
-        return (live.speedKph, live.gradePct)
+    /// What the treadmill is doing, or nil when it can't be asked.
+    func beltNow() async -> LiveState? {
+        guard let link, connection == .connected else { return nil }
+        return try? await link.live()
+    }
+
+    /// Hand a form cue to the treadmill's coach. Nil when there's no treadmill to ask.
+    func sendCue(_ line: String, detail: String) async -> CueReply? {
+        guard let link, connection == .connected else { return nil }
+        return try? await link.cue(line: line, detail: detail)
     }
 
     // MARK: - Older walks

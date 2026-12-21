@@ -44,6 +44,10 @@ final class HTTPConsole: ConsoleLink {
         try await send("GET", "v1/live")
     }
 
+    func cue(line: String, detail: String) async throws -> CueReply {
+        try await send("POST", "v1/cue", body: CueRequest(line: line, detail: detail))
+    }
+
     func history() async throws -> [WalkSummary] {
         let list: WalkList = try await send("GET", "v1/history")
         return list.walks

@@ -74,3 +74,86 @@ struct FormAnalysisTests {
         #expect(["cadence", "head"].contains(focus.id))
     }
 }
+
+struct FormCoachTests {
+    static func window(spm: Double, head: Double = 10, shin: Double = 3, grade: Double = 2) -> FormReport {
+        FormReport(seconds: 15, steps: 36, cadenceSpm: spm, shinDeg: shin, footAheadCm: 10, footAheadPctLeg: 12,
+                   kneeBendDeg: 18, trunkLeanDeg: 7, headDeg: head, bounceCm: 7, elbowDeg: 90,
+                   heightCm: 175, heightFromHealth: true, beltKph: 8, gradePct: grade)
+    }
+
+    @Test func `cadence is aimed five percent above where you started`() {
+        var coach = FormCoach()
+        coach.observe(Self.window(spm: 140))
+        coach.observe(Self.window(spm: 142))
+        #expect(coach.cadenceAim == 148)
+    }
+
+    @Test func `a habit has to show twice before it is mentioned, with a click to follow`() throws {
+        var coach = FormCoach()
+        coach.observe(Self.window(spm: 140))
+        coach.observe(Self.window(spm: 140))
+        // Two windows below aim: it speaks, and offers the beat.
+        let cue = try #require(coach.next(at: 30))
+        #expect(cue.metric == "cadence")
+        #expect(cue.clickSpm == 147)
+    }
+
+    @Test func `a cue the treadmill couldn't take is offered again, a delivered one is not`() throws {
+        var coach = FormCoach()
+        for _ in 0..<3 { coach.observe(Self.window(spm: 140)) }
+        let cue = try #require(coach.next(at: 45))
+        #expect(coach.next(at: 60) == cue)            // not delivered: still waiting to be said
+        coach.delivered(cue, at: 60)
+        coach.observe(Self.window(spm: 140))
+        #expect(coach.next(at: 120) == nil)           // inside the three-minute gap
+    }
+
+    @Test func `when a cue works, it says so`() throws {
+        var coach = FormCoach()
+        for _ in 0..<3 { coach.observe(Self.window(spm: 140)) }
+        coach.delivered(try #require(coach.next(at: 45)), at: 45)
+        coach.observe(Self.window(spm: 149))
+        coach.observe(Self.window(spm: 150))
+        let praise = try #require(coach.next(at: 240))
+        #expect(praise.metric == "cadence_good")
+        #expect(praise.line.contains("150"))
+    }
+
+    @Test func `head is next once cadence is fine`() throws {
+        var coach = FormCoach()
+        coach.observe(Self.window(spm: 160, head: 50))
+        coach.observe(Self.window(spm: 160, head: 50))
+        #expect(try #require(coach.next(at: 30)).metric == "head")
+    }
+
+    @Test func `a climb gets the lower-gear cue`() throws {
+        var coach = FormCoach()
+        coach.observe(Self.window(spm: 160, grade: 2))
+        coach.observe(Self.window(spm: 160, grade: 9.5))
+        #expect(try #require(coach.next(at: 30)).metric == "hill")
+    }
+
+    @Test func `a run is summed up by the median of its stretches`() throws {
+        let windows = [140.0, 150, 160].enumerated().map { (Double($0.offset) * 15, Self.window(spm: $0.element)) }
+        let run = try #require(FormRun.combine(windows, cues: [], snapshots: [], startedAt: .now))
+        #expect(run.cadenceSpm == 150)
+        #expect(run.timeline?.count == 3)
+        #expect(run.isRun)
+        #expect(run.seconds == 45)
+    }
+
+    @Test func `every thing it can tell you to work on has a how-to`() {
+        for id in FormCoach.priority { #expect(FormGuide.for(id) != nil, "\(id)") }
+    }
+}
+
+struct FormSnapshotTests {
+    @Test func `a look picks a landing and a posture moment`() throws {
+        let frames = FormAnalysisTests.runner(spm: 150).map { PoseFrame(t: $0.t, points: $0.points, size: CGSize(width: 720, height: 1280)) }
+        let r = try FormAnalysis.analyse(frames, heightCm: 175)
+        let kinds = (r.snapshots ?? []).map(\.kind)
+        #expect(kinds == [.landing, .posture])
+        #expect(r.snapshots?.first?.width == 720)
+    }
+}

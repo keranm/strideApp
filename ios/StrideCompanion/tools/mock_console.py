@@ -150,6 +150,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"status": "paired", "token": token})
         if not self.authorised():
             return
+        if self.path == "/v1/cue":
+            print(f">>> coach, from the phone: {(self.body() or {}).get('line')}")
+            return self.reply(200, {"accepted": True, "voiced": False})
         m = re.fullmatch(r"/v1/walks/([0-9a-f-]+)/saved", self.path)
         if m:
             body = self.body() or {}

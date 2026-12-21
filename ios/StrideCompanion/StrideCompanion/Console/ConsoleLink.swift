@@ -16,6 +16,7 @@ protocol ConsoleLink: AnyObject {
     /// Walks from before the phone link: summaries only, never "pending".
     func history() async throws -> [WalkSummary]
     func live() async throws -> LiveState
+    func cue(line: String, detail: String) async throws -> CueReply
     func walk(_ id: UUID) async throws -> WalkDetail
     func markSaved(_ id: UUID, healthId: UUID?) async throws
     func putProfile(_ profile: ProfileUpdate) async throws

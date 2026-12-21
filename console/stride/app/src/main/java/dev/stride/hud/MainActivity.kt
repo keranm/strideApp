@@ -1910,6 +1910,34 @@ class MainActivity : Activity() {
                 .put("plan", planName)
         }
 
+        /**
+         * A form cue from the walker's phone. Through the coach's own gaps, then
+         * shown and said exactly like a console line: the ribbon, and Home
+         * Assistant's voice when it's on. The phone speaks it itself when the
+         * answer says the console won't.
+         */
+        override fun cue(personId: String, line: String, detail: String): JSONObject {
+            // "busy": try again later. Anything else: the console won't say it, so the phone should.
+            val out = JSONObject().put("accepted", false).put("voiced", false)
+            val snap = lastSnap ?: return out.put("reason", "not_walking")
+            val person = cfg.people().firstOrNull { it.id == personId } ?: return out.put("reason", "not_walking")
+            if (person.name != walker || session != Session.ACTIVE) return out.put("reason", "not_walking")
+            if (!coach.config.enabled) return out.put("reason", "coach_off")
+            val moment = coach.offer("form", line, detail, snap) ?: return out.put("reason", "busy")
+            val wantVoice = cfg.coachRemote() && cfg.coachedFor(walker) && mqtt.connected
+            Log.i(TAG, "coach [form, from phone]: \"$line\" ($detail)")
+            coachLog.record(snap, moment.kind, moment.line, "phone")
+            if (wantVoice) {
+                synchronized(pendingCoachLock) {
+                    pendingCoach = PendingCoach(moment.kind, moment.line, SystemClock.elapsedRealtime())
+                }
+                mqtt.publishEvent(coach.payload(moment, snap))
+            } else {
+                showCoach(JSONObject().put("line", moment.line).put("kind", moment.kind).toString())
+            }
+            return out.put("accepted", true).put("voiced", wantVoice)
+        }
+
         override fun acceptRoutes(personId: String, routes: JSONArray) {
             this@MainActivity.routes.acceptPhone(personId, routes)
         }
