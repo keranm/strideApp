@@ -1871,6 +1871,33 @@ class MainActivity : Activity() {
             Log.i(TAG, "phone: profile for $personId (weight ${weightKg ?: "-"}, age ${age ?: "-"})")
         }
 
+        /**
+         * Walks from before the phone link, as summaries in the contract's shape.
+         * Undated walks are left out (Health needs a time), and so is any walk
+         * still waiting as a full trace, which the phone will get properly.
+         */
+        override fun history(personId: String): List<JSONObject> {
+            val person = cfg.personById(personId) ?: return emptyList()
+            val traced = walkTrace.pending(personId).map { it.optLong("startedAtMs") }.toHashSet()
+            return history.recent(person.name, History.KEEP)
+                .filter { it.startedAt > 0L && it.startedAt !in traced }
+                .map { w ->
+                    JSONObject()
+                        .put("id", java.util.UUID.nameUUIDFromBytes("stride-history|$personId|${w.startedAt}".toByteArray()).toString())
+                        .put("personId", personId)
+                        .put("startedAtMs", w.startedAt)
+                        .put("endedAtMs", w.startedAt + Math.round(w.elapsed * 1000))
+                        .put("activeS", Math.round(w.elapsed))
+                        .put("distanceM", Math.round(w.distance))
+                        .put("climbM", Math.round(w.climbM))
+                        .put("boardKcal", Math.round(w.calories))
+                        .put("avgHr", w.avgPulse)
+                        .put("maxHr", w.maxPulse)
+                        .put("plan", w.plan)
+                        .put("machine", MACHINE_NAME)
+                }
+        }
+
         override fun acceptRoutes(personId: String, routes: JSONArray) {
             this@MainActivity.routes.acceptPhone(personId, routes)
         }
@@ -1885,7 +1912,21 @@ class MainActivity : Activity() {
         pairDialog?.dismiss()
         bridge.dim(false)
         val people = cfg.people()
-        val pad = (24 * resources.displayMetrics.density).toInt()
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        fun rounded(fill: Int, radius: Int, stroke: Int = 0) = android.graphics.drawable.GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = px(radius).toFloat()
+            if (stroke != 0) setStroke(px(1), stroke)
+        }
+        // Neutral enough for all five interfaces; the code is the phone app's
+        // cyan, so the two screens visibly belong together.
+        val panel = 0xFF141719.toInt()
+        val raised = 0xFF1F2428.toInt()
+        val ink = 0xFFEEF3F5.toInt()
+        val dim = 0xFF9AA6AD.toInt()
+        val accent = 0xFF39E0FF.toInt()
+
         var answered = false
         fun reply(personId: String?) {
             if (answered) return
@@ -1894,48 +1935,74 @@ class MainActivity : Activity() {
             pairDialog?.dismiss()
             pairDialog = null
         }
+        fun text(t: String, size: Float, color: Int, bold: Boolean = false) =
+            android.widget.TextView(this).apply {
+                text = t
+                textSize = size
+                setTextColor(color)
+                if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+
         val body = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-            addView(android.widget.TextView(context).apply {
-                text = "$phoneName wants your walks. Check this code matches the phone:"
-                textSize = 20f
-            })
-            addView(android.widget.TextView(context).apply {
-                text = code.chunked(3).joinToString(" ")
-                textSize = 44f
-                letterSpacing = 0.1f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = rounded(panel, 24, 0xFF2A3136.toInt())
+            setPadding(px(36), px(30), px(36), px(26))
+
+            addView(text("Pair a phone", 30f, ink, bold = true))
+            addView(text("$phoneName wants your walks. Check the phone shows the same code.", 18f, dim)
+                .apply { setPadding(0, px(6), 0, 0) })
+
+            val digits = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER
-                setPadding(0, pad / 2, 0, pad / 2)
-            })
-            addView(android.widget.TextView(context).apply {
-                text = "Whose phone is it?"
-                textSize = 20f
-            })
+                setPadding(0, px(22), 0, px(22))
+            }
+            code.forEachIndexed { i, c ->
+                digits.addView(text(c.toString(), 40f, accent, bold = true).apply {
+                    gravity = android.view.Gravity.CENTER
+                    background = rounded(raised, 14, 0x3339E0FF)
+                }, android.widget.LinearLayout.LayoutParams(px(62), px(78)).apply {
+                    marginEnd = if (i == 2) px(26) else px(10)
+                })
+            }
+            addView(digits)
+
+            addView(text("Whose phone is it?", 18f, dim))
             val row = android.widget.LinearLayout(context).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
-                setPadding(0, pad / 2, 0, pad / 2)
+                setPadding(0, px(12), 0, px(18))
             }
-            for (person in people) {
-                row.addView(android.widget.Button(context).apply {
-                    text = person.name
-                    textSize = 22f
-                    isAllCaps = false
-                    minHeight = (72 * resources.displayMetrics.density).toInt()
+            people.forEachIndexed { i, person ->
+                row.addView(text(person.name, 24f, ink, bold = true).apply {
+                    gravity = android.view.Gravity.CENTER
+                    background = rounded(raised, 16, 0x22FFFFFF)
+                    isClickable = true
                     setOnClickListener { reply(person.id) }
-                }, android.widget.LinearLayout.LayoutParams(0,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = pad / 3 })
+                }, android.widget.LinearLayout.LayoutParams(0, px(84), 1f).apply {
+                    if (i < people.size - 1) marginEnd = px(12)
+                })
             }
             addView(row)
+
+            addView(text("Cancel", 20f, dim).apply {
+                gravity = android.view.Gravity.CENTER
+                setPadding(px(24), px(12), px(24), px(12))
+                isClickable = true
+                setOnClickListener { reply(null) }
+            }, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                gravity = android.view.Gravity.END
+            })
         }
-        pairDialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Pair a phone?")
-            .setView(body)
-            .setNegativeButton("Cancel") { _, _ -> reply(null) }
+
+        pairDialog = android.app.AlertDialog.Builder(this).setView(body)
             .setOnCancelListener { reply(null) }
             .create().apply {
+                window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
                 show()
+                window?.setLayout((resources.displayMetrics.widthPixels * 0.62).toInt(),
+                                  android.view.WindowManager.LayoutParams.WRAP_CONTENT)
                 window?.decorView?.systemUiVisibility = this@MainActivity.window.decorView.systemUiVisibility
             }
         Log.i(TAG, "phone: asking who $phoneName belongs to")
