@@ -6,7 +6,7 @@ Research notes, 21 December 2026. Nothing here is built yet.
 
 | Question | Answer |
 |---|---|
-| Per-user Strava upload of treadmill workouts | Yes. Each console owner registers their own Strava API app, and each person on the console connects their own account. |
+| Per-user Strava upload of treadmill workouts | Yes. STRIDE registers one Strava app; each person just logs in to Strava from their profile. A tiny token service keeps the app secret out of the APK. |
 | Pull someone's past outdoor runs from Strava and turn them into a guided route | Yes, and it is the easier half. Distance and altitude streams feed the route converter we already have. |
 | Treadmill workouts in Apple Fitness | Yes, but only through an iPhone app that writes a HealthKit workout. Strava will not do it for us. AH for HA is the obvious app. |
 
@@ -28,40 +28,70 @@ per point. FIT is better supported but needs Garmin's SDK.
 
 ## Strava upload, per user
 
-### Why each owner registers their own Strava app
+### One STRIDE app, people just log in
 
-A single "STRIDE" Strava app shared by everyone doesn't work for us:
+What a walker should see: **Settings → Users → their name → Connections →
+Strava → Connect.** They log in to Strava, approve, and that's it. No keys, no
+developer pages, nothing to pay.
 
-- **The secret would ship in the APK.** Strava's token exchange needs the client
-  secret, and I found no sign that it supports PKCE without one. In an
-  open-source APK that secret is public.
-- **Capacity.** New apps start at 1 athlete. You can raise that to 10 yourself;
-  beyond 10, Strava reviews the app, with no deadline and no guarantee.
-- **No middleman.** Since June 2026 Strava doesn't support apps that route data
-  through a third-party platform. A STRIDE relay server would be one.
+That means STRIDE (The Idea Works) registers one Strava app. The costs land on
+the project, not on users:
 
-What works is a Strava app per console owner. They create one at
-strava.com/settings/api, paste the client ID and secret into STRIDE's settings,
-and get up to 10 athletes, which covers a household. Since 1 June 2026 creating
-API apps needs a paid Strava subscription on the developer's account. That is a
-real cost to tell people about, but it's the owner's account, not ours.
+- **A Strava subscription on the project's account.** Since 1 June 2026 the
+  account that owns an API app needs one. The athletes who connect don't. One
+  subscription covers every STRIDE user.
+- **Capacity.** A new app serves 1 athlete, raisable to 10 without asking.
+  Beyond 10, Strava reviews the app, with no deadline and no guarantee. Ten is
+  enough for us plus a few testers. Apply for review once real users want it.
+- **Rate limits are shared by every STRIDE user:** about 200 requests every
+  15 minutes and 2,000 a day. A walk costs roughly five (one upload, a few status
+  polls, a token refresh), so that's a few hundred walks a day before it pinches.
+
+### The secret problem, and a token service
+
+Strava's token exchange needs the app's client secret, and I found no sign that
+Strava supports PKCE without one. Two ways to handle it:
+
+1. **Bake the secret into release builds** from a CI secret, the way the signing
+   key is handled now. It isn't in the source, but anyone can pull it out of the
+   APK. If someone abuses it, Strava can revoke the app and every user loses
+   Strava at once.
+2. **A small token service** (for example a Cloudflare Worker on the free tier)
+   that holds the secret and does exactly two things: swap a login code for
+   tokens, and refresh tokens. Workouts and routes go straight between the
+   console and Strava; the service never sees them.
+
+I'd go with 2. It keeps the secret secret, and it fixes the login screen too:
+
+- **Logging in on a treadmill is bad.** Typing an email and password on the
+  console is clumsy, and Google and Apple sign-in refuse to run inside an
+  embedded WebView, so anyone who signs in to Strava with those can't log in
+  on the console at all.
+- **With the service, the console shows a QR code instead.** The person scans
+  it, logs in to Strava on their own phone, and the service's callback stores
+  the tokens against a one-time code. The console polls until they arrive,
+  usually a few seconds. It's the TV-app style of login.
+
+Strava's June 2026 rule against middlemen is aimed at third-party data
+platforms that pass activity data along. An app's own backend that only handles
+tokens shouldn't count, but it's worth a one-line question to Strava's developer
+support before building.
+
+Forks and self-builds without the secret simply don't show Strava. An owner who
+wants it badly can point their build at their own Strava app, but that's an
+escape hatch, not the plan.
 
 ### The flow on the console
 
-1. Settings → Strava: client ID and secret, once per console.
-2. Each person's profile gets a **Connect Strava** button. It opens Strava's
-   OAuth page with the redirect set to `localhost` (Strava allows `localhost` as
-   the callback domain). The console catches the redirect and swaps the code for
-   tokens.
-3. Tokens are stored per person. Scopes: `activity:write` to upload,
-   `activity:read_all` to read past runs.
-4. When a walk ends: build the TCX, `POST /api/v3/uploads` with
+1. Settings → Users → name → Connections → Strava → **Connect**: a QR code.
+2. The phone logs in to Strava; the console receives the tokens and stores them
+   for that person. Scopes: `activity:write` to upload, `activity:read_all` to
+   read past runs.
+3. When a walk ends: build the TCX, `POST /api/v3/uploads` with
    `sport_type=Run` or `Walk`, then poll the upload until Strava says it's
    processed. If there's no network, queue it and retry later. Guests are never
    uploaded, same as `History`.
-
-Rate limits are per app, roughly 200 requests every 15 minutes and 2,000 a day.
-A household won't come near that.
+4. **Disconnect** deletes the tokens and calls Strava's deauthorize.
 
 ### Open risks
 
@@ -146,14 +176,18 @@ cycling, and I couldn't confirm any handles treadmill runs.
 
 1. **Session trace and TCX export on the console.** Everything else needs it.
 2. **A one-off Strava upload test by hand,** to settle the elevation question.
-3. **Strava route import.** Read-only, lowest risk, and reuses the converter.
-4. **Strava upload,** per person, with a retry queue.
-5. **AH for HA writing workouts to Health.**
+3. **Register the STRIDE Strava app and the token service,** with QR login under
+   Settings → Users → Connections.
+4. **Strava route import.** Read-only, lowest risk, and reuses the converter.
+5. **Strava upload,** per person, with a retry queue.
+6. **AH for HA writing workouts to Health.**
 
 ## Questions for you
 
-- Are you OK with telling people they need a Strava subscription to use Strava
-  sync? That comes from Strava, not from us.
+- Does The Idea Works' Strava account already have a subscription? That's the
+  one cost, and it's ours, not the users'.
+- Token service or secret-in-the-APK? I'd pick the service, for the QR login as
+  much as the secret.
 - Should Strava-imported routes live next to the HealthKit ones, tagged by
   owner, or replace that path for people who use Strava?
 - Is the AH for HA write-back the one you want for Apple Fitness, accepting
