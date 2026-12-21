@@ -4,7 +4,7 @@ Research notes, 21 December 2026. Builds on `StrideV2.md`. Nothing here is built
 yet.
 
 No Home Assistant, no Strava, no cloud. The console and the phone talk to each
-other directly over Bluetooth, and the phone is the only thing that touches
+other directly, over Bluetooth or wifi, and the phone is the only thing that touches
 Apple Health. Strava is parked (see `workout-sync.md`): too much hassle for
 what it returns.
 
@@ -20,19 +20,29 @@ what it returns.
 - **The console still works alone.** No phone, no app: everything runs as it
   does today. Walks done without the phone sync the next time it's in range.
 
-## Transport: Bluetooth only
+## Transport: Bluetooth or wifi
 
-Everything goes over Bluetooth, so it needs no wifi and no network setup.
+Both, and the app uses whichever is there. The same messages go over either.
 
-- **Live data:** the FTMS service the console already broadcasts (`Ftms.kt`).
-  Speed, incline, distance, elapsed time, heart rate, energy. It's standard, so
-  the app can read it with no STRIDE-specific code.
-- **Everything else:** a private STRIDE service next to it: walk history and
-  traces, profile, routes, Watch heart rate. `StrideV2.md` already planned this
-  service.
-- **Size isn't a problem.** An hour-long walk at 1 Hz is about 3,600 rows of
-  ~20 bytes, roughly 70 KB. That takes seconds over Bluetooth, even on an old
-  radio.
+- **Bluetooth** needs no network at all.
+  - **Live:** the FTMS service the console already broadcasts (`Ftms.kt`) gives
+    speed, incline, distance, elapsed time, heart rate and energy. It's
+    standard, so this needs no STRIDE-specific code.
+  - **Everything else** goes over a private STRIDE service next to it, which
+    `StrideV2.md` already planned.
+- **Wifi**, when the phone and console are on the same network. The console
+  runs a small local web service and announces it with Bonjour (Android's NSD),
+  so the phone finds it with no IP address to type. iOS asks once for Local
+  Network permission.
+- **The console's Bluetooth does one connection at a time** (tested). A chest
+  strap and the phone can't both be on Bluetooth. So:
+  - **Strap on:** the phone uses wifi.
+  - **Watch on:** the phone sends the Watch's heart rate, so the strap isn't
+    needed and the phone can use Bluetooth.
+  - **No network and a strap:** no phone link during the walk. It syncs
+    afterwards, once the strap disconnects.
+- **Size isn't a problem either way.** An hour-long walk at 1 Hz is about 3,600
+  rows of ~20 bytes, roughly 70 KB.
 
 ## Linking a phone to a person
 
@@ -44,8 +54,10 @@ The console has several people on it. Each phone belongs to one of them.
 3. From then on, the phone only gets your walks, and only it can write to your
    profile.
 
-Bonding is also the security gate `StrideV2.md` asks for. Anyone in Bluetooth
-range can read the live numbers. Only a bonded phone can change anything.
+Pairing is also the security gate `StrideV2.md` asks for. Anyone in Bluetooth
+range can read the live numbers. Only a paired phone can change anything. On
+wifi, pairing hands the phone a per-phone token, which it sends with every
+request. Unpairing on the console revokes it.
 
 ## Data: console → phone
 
@@ -142,7 +154,8 @@ Two rules from `StrideV2.md` stay:
 **On the console:**
 
 1. A per-second walk trace, with events, kept until synced.
-2. The private Bluetooth service: list unsynced walks, fetch one, confirm saved;
+2. One set of messages, over both the private Bluetooth service and a local
+   web service with Bonjour: list unsynced walks, fetch one, confirm saved;
    receive profile, routes and live heart rate.
 3. Pairing from Settings → Users, linking a phone to a person.
 4. Per-person routes. `routes.json` is shared by everyone today.
@@ -151,15 +164,14 @@ Two rules from `StrideV2.md` stay:
 its route converter, and adds writing workouts, Bluetooth, and the Watch
 workout.
 
-**Apple:** a paid developer account ($99 a year). Apps signed with a free
-account stop working after 7 days, and TestFlight, which other people would
-need to install it, needs the paid one.
+**Apple:** the existing paid developer account covers HealthKit, background
+Bluetooth, and TestFlight for testers.
 
 ## Risks
 
-- **Two Bluetooth roles at once.** The console has to talk to a heart-rate strap
-  (as a client) and to the phone (as a server) at the same time. On the MT8163
-  that's still unproven. Test it on your console first.
+- **One Bluetooth connection at a time** is settled, not a risk. It's handled by
+  falling back to wifi, or by using the Watch instead of the strap (see
+  Transport).
 - **Older consoles.** Some Android 7 boards can't broadcast Bluetooth at all.
   They get no companion app and keep working as now.
 - **Background sync on iOS** reconnects when it suits iOS. Opening the app always
@@ -168,7 +180,8 @@ need to install it, needs the paid one.
 ## Suggested order
 
 1. **Trace and events on the console,** stored per walk. Useful by itself.
-2. **Prove both Bluetooth roles together** on the console, with a strap on.
+2. **The local web service and Bonjour on the console.** Wifi is the easier
+   transport to build and debug, so start there.
 3. **A bare iPhone app:** pair, pull one walk, write it to Health. Check the
    Fitness app and the rings.
 4. **Profile and routes,** phone → console.
