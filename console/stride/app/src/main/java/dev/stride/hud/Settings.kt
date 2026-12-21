@@ -137,12 +137,18 @@ class Settings(context: Context) {
          * be wrong for all but one of them.
          */
         val age: Int = 0,
+        /**
+         * Kilograms, or 0 for unknown. Arrives from Stride Companion, out of
+         * Apple Health, and is never asked for on the console.
+         */
+        val weightKg: Double = 0.0,
     ) {
         fun json(): JSONObject = JSONObject()
             .put("id", id).put("name", name)
             .put("coached", coached).put("publish", publish)
             .put("ha_person", haPerson)
             .put("age", age)
+            .put("weight_kg", weightKg)
 
         /**
          * Maximum heart rate, or 0 if unknown.
@@ -225,6 +231,7 @@ class Settings(context: Context) {
                     // Absent for everyone who existed before zones did, which
                     // is the same as declining to say — see Person.age.
                     age = o.optInt("age", 0),
+                    weightKg = o.optDouble("weight_kg", 0.0).takeIf { !it.isNaN() } ?: 0.0,
                 )
             }
         } catch (e: Exception) {

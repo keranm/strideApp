@@ -224,6 +224,9 @@ class MainActivity : Activity() {
         const val DEFAULT_UI = "original"
 
         const val PREFS = "stride"
+
+        /** How the console names itself to phones on the network. */
+        const val MACHINE_NAME = "STRIDE treadmill"
         const val PREF_UI = "ui"
 
         /** How briskly a ramp winds the belt up. */
@@ -1386,6 +1389,7 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface fun removePerson(name: String): String {
+            cfg.person(name)?.let { phoneLink.forgetPerson(it.id) }
             cfg.savePeople(cfg.people().filterNot { it.name == name })
             // Whoever is mid-walk keeps walking; only the list changed.
             Log.i(TAG, "settings: removed $name")
@@ -1827,6 +1831,118 @@ class MainActivity : Activity() {
     /** Every walk this console has recorded — see History. */
     private val history by lazy { History(this) }
 
+    /** Each walk second by second, held until the walker's phone has it. */
+    private val walkTrace by lazy { WalkTrace(this) }
+
+    /** Stride Companion over wifi — see PhoneLink. */
+    private val phoneLink by lazy { PhoneLink(this, PhoneHost(), walkTrace) }
+
+    /** The page's bridge, kept so native code can call it too (the pairing dialog wakes the screen). */
+    private val bridge by lazy { Bridge() }
+
+    /** The open "pair this phone?" dialog, if any. Main thread only. */
+    private var pairDialog: android.app.AlertDialog? = null
+
+    /**
+     * What PhoneLink may ask of the console. Narrow on purpose: walks, a
+     * profile and routes. Nothing here reaches the belt or the session.
+     */
+    private inner class PhoneHost : PhoneLink.Host {
+        override fun machineName(): String = MACHINE_NAME
+        override fun appVersion(): String = BuildConfig.VERSION_NAME
+        override fun people(): List<Settings.Person> = cfg.people()
+        override fun pairingAllowed(): Boolean =
+            (session == Session.WELCOME || session == Session.SUMMARY) && !stopping
+
+        override fun askToPair(code: String, phoneName: String, answer: (String?) -> Unit) {
+            runOnUiThread { showPairDialog(code, phoneName, answer) }
+        }
+
+        override fun closePairing() {
+            runOnUiThread { pairDialog?.dismiss(); pairDialog = null }
+        }
+
+        override fun applyProfile(personId: String, weightKg: Double?, age: Int?) {
+            cfg.savePeople(cfg.people().map {
+                if (it.id != personId) it
+                else it.copy(weightKg = weightKg ?: it.weightKg, age = age ?: it.age)
+            })
+            refreshWalkerHrMax()
+            Log.i(TAG, "phone: profile for $personId (weight ${weightKg ?: "-"}, age ${age ?: "-"})")
+        }
+
+        override fun acceptRoutes(personId: String, routes: JSONArray) {
+            this@MainActivity.routes.acceptPhone(personId, routes)
+        }
+    }
+
+    /**
+     * A phone asks to pair: show its name and the code, and let whoever is
+     * standing here say who it belongs to. Native rather than in the page, so
+     * it looks the same whichever interface is loaded. Wakes the screen.
+     */
+    private fun showPairDialog(code: String, phoneName: String, answer: (String?) -> Unit) {
+        pairDialog?.dismiss()
+        bridge.dim(false)
+        val people = cfg.people()
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        var answered = false
+        fun reply(personId: String?) {
+            if (answered) return
+            answered = true
+            answer(personId)
+            pairDialog?.dismiss()
+            pairDialog = null
+        }
+        val body = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(android.widget.TextView(context).apply {
+                text = "$phoneName wants your walks. Check this code matches the phone:"
+                textSize = 20f
+            })
+            addView(android.widget.TextView(context).apply {
+                text = code.chunked(3).joinToString(" ")
+                textSize = 44f
+                letterSpacing = 0.1f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, pad / 2, 0, pad / 2)
+            })
+            addView(android.widget.TextView(context).apply {
+                text = "Whose phone is it?"
+                textSize = 20f
+            })
+            val row = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                setPadding(0, pad / 2, 0, pad / 2)
+            }
+            for (person in people) {
+                row.addView(android.widget.Button(context).apply {
+                    text = person.name
+                    textSize = 22f
+                    isAllCaps = false
+                    minHeight = (72 * resources.displayMetrics.density).toInt()
+                    setOnClickListener { reply(person.id) }
+                }, android.widget.LinearLayout.LayoutParams(0,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = pad / 3 })
+            }
+            addView(row)
+        }
+        pairDialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Pair a phone?")
+            .setView(body)
+            .setNegativeButton("Cancel") { _, _ -> reply(null) }
+            .setOnCancelListener { reply(null) }
+            .create().apply {
+                show()
+                window?.decorView?.systemUiVisibility = this@MainActivity.window.decorView.systemUiVisibility
+            }
+        Log.i(TAG, "phone: asking who $phoneName belongs to")
+        // Closes itself when the pairing window does.
+        mainHandler.postDelayed({ if (!answered) reply(null) }, PhoneLink.PAIR_WINDOW_MS)
+    }
+
     /** The session's average pulse so far, or 0 if nothing ever read. */
     private fun avgPulseNow(): Int =
         if (pulseSamples > 0) (pulseSum / pulseSamples).toInt() else 0
@@ -2131,6 +2247,23 @@ class MainActivity : Activity() {
             plan = planName,
         ))
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
+        // Kept for the walker's phone on the same terms History keeps it:
+        // a named walker and a walk long enough to be one.
+        if (sessionDistance >= History.MIN_DISTANCE_M && accumulatedMs / 1000.0 >= History.MIN_ELAPSED_S) {
+            walkTrace.finish(
+                personId = cfg.person(walker)?.id ?: "",
+                startedAtMs = sessionStartWall(),
+                nowUptimeMs = SystemClock.elapsedRealtime(),
+                activeS = accumulatedMs / 1000.0,
+                distanceM = sessionDistance,
+                climbM = climbM,
+                boardKcal = sessionCalories,
+                avgHr = avgPulseNow(),
+                maxHr = maxPulse,
+                plan = planName,
+                machine = MACHINE_NAME,
+            )
+        }
         // If no 98% plan summary ran (free run or early finish), generate a local closing line now.
         if (summaryLine.isEmpty()) {
             lastSnap?.copy(
@@ -2385,6 +2518,7 @@ class MainActivity : Activity() {
         earned = emptyList()
         sessionStartedAt = System.currentTimeMillis()
         sessionStartedUptime = SystemClock.elapsedRealtime()
+        walkTrace.begin(sessionStartedUptime)
     }
 
     /**
@@ -2459,7 +2593,7 @@ class MainActivity : Activity() {
                handover invisible. Navy was only ever right for one of the five
                interfaces. */
             setBackgroundColor(0xFF100F0E.toInt())
-            addJavascriptInterface(Bridge(), "Stride")
+            addJavascriptInterface(bridge, "Stride")
             /* A UI switch reloads the page, and the plan is the one thing sent
                once rather than at poll rate — so it has to go over again or the
                new document draws a guided walk with no ground ahead of it. */
@@ -2471,6 +2605,7 @@ class MainActivity : Activity() {
             loadUrl(assetFor(ui))
         }
         setContentView(web)
+        phoneLink.start()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -3142,6 +3277,7 @@ class MainActivity : Activity() {
 
             val snap = accumulate(v)
             lastSnap = snap
+            walkTrace.tick(snap, SystemClock.elapsedRealtime())
             watchSlip(snap)
             ftms.update(snap)
             // Through repaint() rather than push(), so the session stamped on
@@ -4109,6 +4245,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         running = false
+        phoneLink.stop()
+        pairDialog?.dismiss()
         mainHandler.removeCallbacks(deepSleepRunnable)
         ftms.stop()
         voice.close()

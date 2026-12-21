@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONException
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -31,6 +32,18 @@ class Routes(context: Context) {
     @Volatile
     private var raw: String = "[]"
 
+    /**
+     * Routes sent straight from Stride Companion, per person: `{personId: [route…]}`.
+     *
+     * A separate file because Home Assistant's payload replaces [raw] wholesale,
+     * and MQTT redelivers it on every connect. Kept together, the phone's routes
+     * would vanish each time the console reached the broker.
+     */
+    private val phoneFile = File(context.filesDir, "phone-routes.json")
+
+    @Volatile
+    private var phone: JSONObject = JSONObject()
+
     init {
         raw = try {
             if (file.exists()) file.readText() else "[]"
@@ -38,7 +51,52 @@ class Routes(context: Context) {
             Log.w(TAG, "cache unreadable (${e.message})")
             "[]"
         }
+        phone = try {
+            if (phoneFile.exists()) JSONObject(phoneFile.readText()) else JSONObject()
+        } catch (e: Exception) {
+            Log.w(TAG, "phone routes unreadable (${e.message})")
+            JSONObject()
+        }
         Log.i(TAG, "loaded ${count()} route(s) from disk")
+    }
+
+    /**
+     * One person's routes from their phone, replacing what that phone sent before.
+     * Malformed entries are dropped rather than letting one break the picker.
+     */
+    @Synchronized
+    fun acceptPhone(personId: String, routes: JSONArray) {
+        val clean = JSONArray()
+        for (i in 0 until routes.length()) {
+            val o = routes.optJSONObject(i) ?: continue
+            val segs = o.optJSONArray("segments") ?: continue
+            if (o.optString("id").isBlank() || segs.length() == 0) continue
+            clean.put(o)
+        }
+        val next = JSONObject(phone.toString()).put(personId, clean)
+        phone = next
+        try {
+            phoneFile.writeText(next.toString())
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot write phone routes (${e.message})")
+        }
+        Log.i(TAG, "phone routes for $personId: ${clean.length()}")
+    }
+
+    /** Home Assistant's routes, then every phone's, as one array. */
+    private fun merged(): JSONArray {
+        val out = try { JSONArray(raw) } catch (e: Exception) { JSONArray() }
+        val seen = HashSet<String>()
+        for (i in 0 until out.length()) out.optJSONObject(i)?.optString("id")?.let { seen.add(it) }
+        val keys = phone.keys()
+        while (keys.hasNext()) {
+            val arr = phone.optJSONArray(keys.next()) ?: continue
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (seen.add(o.optString("id"))) out.put(o)
+            }
+        }
+        return out
     }
 
     /**
@@ -69,9 +127,9 @@ class Routes(context: Context) {
     }
 
     /** The array as it will be handed to the UI. */
-    fun json(): String = raw
+    fun json(): String = merged().toString()
 
-    fun count(): Int = try { JSONArray(raw).length() } catch (e: Exception) { 0 }
+    fun count(): Int = merged().length()
 
     /**
      * One route by id, or null.
@@ -82,7 +140,7 @@ class Routes(context: Context) {
      */
     fun byId(id: String): Route? {
         try {
-            val arr = JSONArray(raw)
+            val arr = merged()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 if (o.optString("id") != id) continue
