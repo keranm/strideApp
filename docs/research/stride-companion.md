@@ -178,10 +178,13 @@ A Mac version (a laptop as the camera) can follow. The Swift code carries over.
 - **AH for HA is retired.** Stride Companion replaces it. Data goes iOS →
   STRIDE, not to Home Assistant.
 
-## Still open
+## To test as we go
 
-- **Watch running metrics on a treadmill.** Stride length, bounce and ground
-  contact time could cover some of the form numbers with no camera. Check what
-  the Watch records indoors.
-- **Android consoles that can't broadcast Bluetooth** get wifi only. Is that
-  fine?
+Nothing left blocks a decision. These get answered by building:
+
+- **Watch running metrics on a treadmill.** Once the basics connect, check
+  which of stride length, bounce, ground contact time and power the Watch
+  records indoors. Whatever it gives us, the form coaching can use.
+- **Wifi-only consoles.** The assumption is that wifi alone is fine for consoles
+  that can't broadcast over Bluetooth. That needs community testing on other
+  boards.
