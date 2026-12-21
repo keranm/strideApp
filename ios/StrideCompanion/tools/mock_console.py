@@ -16,6 +16,7 @@ import argparse
 import json
 import random
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -185,6 +186,9 @@ def main():
     advert = subprocess.Popen(["dns-sd", "-R", MODEL, "_stride._tcp", "local", str(args.port),
                                "api=1", f"id={CONSOLE_ID}", f"model={MODEL}"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # A plain kill skips `finally`, which would leave the Bonjour advert running
+    # with nothing behind it; turn SIGTERM into a normal exit.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     print(f">>> {MODEL} on port {args.port}, advertised as _stride._tcp, {len(STATE['walks'])} walks waiting")
     try:
         ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
