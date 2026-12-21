@@ -3,9 +3,9 @@
 What STRIDE on the treadmill and Stride Companion on the phone say to each
 other over wifi. The Bluetooth channel, later, carries the same JSON bodies.
 
-The phone side is built (`StrideCompanion/Contract`). The console side is not
-built yet. `tools/mock_console.py` speaks this contract, so the app can be
-tested on a Mac before the Kotlin side exists.
+The phone side is `StrideCompanion/Contract`; the console side is
+`PhoneLink.kt` and `WalkTrace.kt`. `tools/mock_console.py` speaks this
+contract too, for testing the app on a Mac.
 
 ## Finding the console
 
@@ -31,33 +31,34 @@ permission. Nobody types an IP address.
 
 ## Pairing
 
-A phone belongs to one person on the console.
+A phone belongs to one person on the console, chosen at the treadmill.
 
-1. On the console: Settings → Users → name → **Pair phone**. The console opens
-   pairing for that person, for two minutes.
-2. The phone asks to pair:
+1. The phone asks to pair:
 
    `POST /v1/pair` with `{"phoneId": "<uuid>", "phoneName": "Keran's iPhone"}`
 
-   The reply is `200`:
-   `{"pairingId": "…", "personId": "p1", "personName": "Keran", "code": "481037", "expiresInS": 120}`.
-   If no Pair phone screen is open, the reply is `409 {"error": "not_pairing"}`.
-3. The console shows the same code, the phone's name, and **Allow** and
-   **Cancel** buttons.
-4. The person checks that the codes match and taps **Codes match** on the
-   phone. The phone then polls once a second:
+   The reply is `200`: `{"pairingId": "…", "code": "481037", "expiresInS": 120}`.
+   While a walk is under way the reply is `409 {"error": "busy", "message": "…"}`,
+   so a dialog never covers the belt controls. With nobody set up on the
+   console it is `409 {"error": "no_people", "message": "…"}`. The phone shows
+   `message` as it is.
+2. The console wakes its screen and shows the phone's name, the same code, a
+   button for each person and **Cancel**.
+3. The person checks the codes match, taps **Codes match** on the phone, and
+   taps their own name on the console. The phone polls once a second:
 
    `POST /v1/pair/<pairingId>/confirm`
 
    The replies are:
    - `{"status": "waiting"}`
-   - `{"status": "paired", "token": "<opaque>"}`, once Allow is tapped on the console
+   - `{"status": "paired", "token": "<opaque>", "personId": "keran", "personName": "Keran"}`
    - `403 {"error": "refused"}` (Cancel)
    - `410 {"error": "expired"}`
 
-The real gate is **Allow** on the console: someone has to be standing at the
+The real gate is a tap on the console: someone has to be standing at the
 treadmill. The code proves to the person that the phone is talking to this
-console and not another one on the network.
+console and not another one on the network. The console stores only a hash of
+the token. Removing a person on the console unpairs their phones.
 
 The phone keeps the token in its Keychain and sends it on every other request,
 as `Authorization: Bearer <token>`. Unpairing on the console revokes it, after

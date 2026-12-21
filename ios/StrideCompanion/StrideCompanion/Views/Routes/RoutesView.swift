@@ -11,6 +11,14 @@ struct RoutesView: View {
     @State private var loaded = false
     @State private var converting: UUID?
     @State private var noRoute: Set<UUID> = []
+    @State private var previewing: Health.OutdoorWalk?
+
+    /// "Sun 14 Dec", or "Today" / "Yesterday".
+    static func title(for walk: Health.OutdoorWalk) -> String {
+        if Calendar.current.isDateInToday(walk.start) { return "Today" }
+        if Calendar.current.isDateInYesterday(walk.start) { return "Yesterday" }
+        return walk.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
 
     var body: some View {
         ScrollView {
@@ -61,11 +69,16 @@ struct RoutesView: View {
                                 .padding(16)
                         } else {
                             ForEach(Array(candidates.prefix(12).enumerated()), id: \.element.id) { index, walk in
-                                row(index: index + 5, values: [], title: Format.day(walk.start) + " · " + walk.start.formatted(.dateTime.day().month(.abbreviated)),
-                                    detail: "\(Format.km(walk.distanceM)) km" + (walk.ascentM.map { " · \(Int($0)) m up" } ?? ""),
-                                    colour: .inkSecondary) {
-                                    addButton(walk, primary: index == 0)
+                                Button { previewing = walk } label: {
+                                    row(index: index + 5, values: [], title: Self.title(for: walk),
+                                        detail: "\(Format.km(walk.distanceM)) km" + (walk.ascentM.map { " · \(Int($0)) m up" } ?? ""),
+                                        colour: .inkSecondary) {
+                                        addButton(walk, primary: index == 0)
+                                    }
+                                    .contentShape(.rect)
                                 }
+                                .buttonStyle(PressStyle())
+                                .accessibilityHint("Shows the route's hills")
                                 if index < min(candidates.count, 12) - 1 { Divider().overlay(Color.rule) }
                             }
                         }
@@ -83,6 +96,13 @@ struct RoutesView: View {
             }
         }
         .background(Color.ground)
+        .sheet(item: $previewing) { walk in
+            RoutePreview(walk: walk) { profile in
+                model.addRoute(from: walk, profile: profile)
+                await model.sendRoutes()
+            }
+            .presentationBackground(Color.ground)
+        }
         .task {
             guard !loaded else { return }
             if model.health.isAvailable { try? await model.health.requestAccess() }

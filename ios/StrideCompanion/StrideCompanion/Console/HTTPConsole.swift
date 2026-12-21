@@ -103,13 +103,17 @@ final class HTTPConsole: ConsoleLink {
         }
         guard let http = response as? HTTPURLResponse else { throw ConsoleError.unreachable }
         guard (200..<300).contains(http.statusCode) else {
-            let code = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? "unknown"
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+            let code = body?.error ?? "unknown"
             switch (http.statusCode, code) {
             case (401, _): throw ConsoleError.unauthorised
             case (409, "not_pairing"): throw ConsoleError.notPairing
             case (403, "refused"): throw ConsoleError.refused
             case (410, _): throw ConsoleError.expired
-            default: throw ConsoleError.server(status: http.statusCode, code: code)
+            default:
+                // The console words its own refusals ("Finish the walk first…"); show those as they are.
+                if let message = body?.message, !message.isEmpty { throw ConsoleError.said(message) }
+                throw ConsoleError.server(status: http.statusCode, code: code)
             }
         }
         return data

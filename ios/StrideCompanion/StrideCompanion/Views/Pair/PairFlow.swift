@@ -119,7 +119,13 @@ struct PairFlow: View {
 
             VStack(spacing: 12) {
                 CodeDigits(code: pending.offer.code)
-                Text("Pairing as \(Text(pending.offer.personName).bold())")
+                Group {
+                    if let name = pending.offer.personName {
+                        Text("Pairing as \(Text(name).bold())")
+                    } else {
+                        Text("Then tap your name on the treadmill.")
+                    }
+                }
                     .font(.subheadline).foregroundStyle(Color.inkSoft)
             }
             .frame(maxWidth: .infinity)
@@ -142,7 +148,7 @@ struct PairFlow: View {
                 Button { Task { await confirm(pending) } } label: {
                     Group {
                         if busy != nil {
-                            HStack(spacing: 10) { ProgressView().tint(Color.ground); Text("Tap Allow on the treadmill") }
+                            HStack(spacing: 10) { ProgressView().tint(Color.ground); Text("Tap your name on the treadmill") }
                         } else {
                             Text("Codes match, pair")
                         }

@@ -97,11 +97,12 @@ final class AppModel {
             switch try await pending.link.confirmPairing(pending.offer.pairingId) {
             case .waiting:
                 try await Task.sleep(for: .seconds(1))
-            case .paired(let token):
+            case .paired(let token, let personId, let personName):
                 Keychain.save(token)
                 pending.link.token = token
                 let console = PairedConsole(consoleId: pending.info.consoleId, model: pending.info.model,
-                                            personId: pending.offer.personId, personName: pending.offer.personName,
+                                            personId: personId ?? pending.offer.personId ?? "",
+                                            personName: personName ?? pending.offer.personName ?? "You",
                                             serviceName: pending.serviceName, lastURL: pending.url,
                                             isDemo: pending.info.consoleId == PairedConsole.demoId)
                 console.store()
@@ -276,11 +277,16 @@ final class AppModel {
     func addRoute(from walk: Health.OutdoorWalk) async -> Bool {
         let reader = RouteReader(store: health.store)
         guard let profile = await reader.profile(forWorkoutId: walk.id) else { return false }
+        addRoute(from: walk, profile: profile)
+        await sendRoutes()
+        return true
+    }
+
+    /// Keeps an already-converted route (the preview has read it once).
+    func addRoute(from walk: Health.OutdoorWalk, profile: RouteProfile) {
         routes.save(SavedRoute(id: walk.id,
                                name: SavedRoute.defaultName(recordedAt: walk.start, distanceM: profile.distanceM),
                                recordedAt: walk.start, distanceM: profile.distanceM,
                                segments: profile.segments, grades: profile.grades))
-        await sendRoutes()
-        return true
     }
 }

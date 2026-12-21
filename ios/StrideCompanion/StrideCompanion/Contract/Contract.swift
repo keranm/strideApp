@@ -29,27 +29,31 @@ nonisolated struct PairRequest: Codable, Sendable {
 
 nonisolated struct PairOffer: Codable, Sendable, Equatable {
     let pairingId: String
-    let personId: String
-    let personName: String
+    /// Absent when the person is chosen on the treadmill, at Allow.
+    let personId: String?
+    let personName: String?
     let code: String
     let expiresInS: Int
 }
 
 nonisolated enum PairStatus: Sendable, Equatable {
     case waiting
-    case paired(token: String)
+    /// The person comes with the token when it was chosen on the treadmill.
+    case paired(token: String, personId: String? = nil, personName: String? = nil)
 }
 
 nonisolated struct PairStatusBody: Codable, Sendable {
     let status: String
     let token: String?
+    var personId: String? = nil
+    var personName: String? = nil
 
     func decoded() throws -> PairStatus {
         switch status {
         case "waiting": return .waiting
         case "paired":
             guard let token, !token.isEmpty else { throw ConsoleError.malformed("paired without a token") }
-            return .paired(token: token)
+            return .paired(token: token, personId: personId, personName: personName)
         default: throw ConsoleError.malformed("unknown pairing status \(status)")
         }
     }
@@ -176,16 +180,19 @@ nonisolated enum ConsoleError: Error, Equatable, LocalizedError {
     case expired
     case unauthorised
     case server(status: Int, code: String)
+    /// A refusal the console put into words.
+    case said(String)
     case malformed(String)
 
     var errorDescription: String? {
         switch self {
         case .unreachable: "Can't reach the treadmill. Check it's on and on the same Wi‑Fi."
-        case .notPairing: "Open Settings → Users → your name → Pair phone on the treadmill first."
+        case .notPairing: "The treadmill isn't taking new phones right now."
         case .refused: "Pairing was cancelled on the treadmill."
         case .expired: "The pairing code expired. Start again on the treadmill."
         case .unauthorised: "This phone was unpaired on the treadmill."
         case .server(let status, let code): "The treadmill answered \(status) (\(code))."
+        case .said(let message): message
         case .malformed(let what): "The treadmill sent something unexpected: \(what)."
         }
     }
