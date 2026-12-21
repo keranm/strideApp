@@ -32,3 +32,10 @@ docs/journal/
 archive/
 
 .DS_Store
+
+# --- Stride Companion (iOS) -------------------------------------------------
+# The signing team for this machine, and the project XcodeGen generates from
+# project.yml on every build.
+ios/*/Signing.local.xcconfig
+ios/*/*.xcodeproj/
+ios/*/build/
