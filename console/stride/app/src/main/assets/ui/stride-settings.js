@@ -932,7 +932,7 @@
   // --- interface ---
   function paneUi(pane) {
     var sc = head(pane, 'Interface',
-      'Five ways to walk. The treadmill behaves identically in all of them — these ' +
+      'Six ways to work out. The treadmill behaves identically in all of them — these ' +
       'change what the screen is made of, not just its colours.');
     var wrap = el('div', 'sx-uis');
     sc.appendChild(wrap);
