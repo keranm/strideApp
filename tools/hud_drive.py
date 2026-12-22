@@ -55,6 +55,7 @@ TAPS = {
     "daylight": [(185, 455), (335, 450), (944, 450)],
     "pacer":    [(197, 430), (397, 445), (883, 450)],
     "cluster":  [(205, 390), (403, 400), (877, 400)],
+    "vista":    [(200, 335), (300, 345), (980, 345)],
 }
 
 # Rolling hills at 30 minutes, resolved the way Plan.kt would.

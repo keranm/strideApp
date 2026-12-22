@@ -876,7 +876,7 @@ function flow(onStep) {
 }
 
 /* ===========================================================================
-   3b. THE FIVE INTERFACES
+   3b. THE INTERFACES
    ---------------------------------------------------------------------------
    Every UI carries a settings screen that can reach the other four, so the
    list of what exists — and what each one looks like — is shared rather than
@@ -958,7 +958,19 @@ var UI_META = [
       '<rect x="10" y="44" width="86" height="26" rx="13" fill="#c6f24e"/>' +
       '<g fill="#2b2340"><rect x="10" y="78" width="34" height="16" rx="8"/><rect x="48" y="78" width="30" height="16" rx="8"/>' +
       '<rect x="82" y="78" width="30" height="16" rx="8"/></g>' +
-      '<rect x="116" y="78" width="34" height="16" rx="8" fill="#ff4d3d"/>' }
+      '<rect x="116" y="78" width="34" height="16" rx="8" fill="#ff4d3d"/>' },
+
+  { id: 'vista', name: 'Vista', blurb: 'A trail through the hills that lights up as you go. The sky keeps your time of day.',
+    sketch:
+      '<rect width="160" height="100" fill="#4a3f8f"/>' +
+      '<rect y="26" width="160" height="20" fill="#e8788a"/><circle cx="58" cy="42" r="8" fill="#ffc46b"/>' +
+      '<path d="M0 44 L30 38 L58 44 L92 34 L126 43 L160 38 V72 H0Z" fill="#4b5596"/>' +
+      '<path d="M0 60 C40 52 70 44 104 42 S150 50 160 54 V72 H0Z" fill="#3c4a2c"/>' +
+      '<path d="M66 72 C76 62 84 62 78 57 S92 50 98 48 S96 44 106 42" fill="none" stroke="#ffd08a" stroke-width="4" stroke-linecap="round"/>' +
+      '<rect y="72" width="160" height="28" fill="#1c1a3d"/>' +
+      '<g fill="#f1e0ca"><rect x="8" y="80" width="26" height="13" rx="4"/><rect x="38" y="80" width="20" height="13" rx="4"/>' +
+      '<rect x="62" y="80" width="20" height="13" rx="4"/><rect x="86" y="80" width="26" height="13" rx="4"/></g>' +
+      '<rect x="118" y="80" width="34" height="13" rx="4" fill="#dd3b45"/>' }
 ];
 
 /** Ask the bridge what is actually in this build; fall back to all of them. */
@@ -1282,7 +1294,7 @@ function stub() {
   var pretendUi = 'original';
   s.currentUi = function () { return pretendUi; };
   s.availableUis = function () {
-    return '["original","ember","cluster","daylight","pacer"]';
+    return '["original","ember","cluster","daylight","pacer","vista"]';
   };
   s.setUi = function (name) { pretendUi = name; console.log('Stride.setUi', name); };
 
