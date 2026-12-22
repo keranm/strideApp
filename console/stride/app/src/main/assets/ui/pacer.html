@@ -404,14 +404,14 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
 
   <div class="step gone" id="stControl">
-    <div class="ask" id="controlAsk" style="top:130px">Free run, or a route?</div>
+    <div class="ask" id="controlAsk" style="top:130px">Free, or a route?</div>
     <div class="row2">
       <button class="slab" id="pickCasual">
         <span class="nm">Free</span><span class="bl">Flat lane, your pace. Laps stack up as you go.</span></button>
       <button class="slab pick" id="pickGuided">
         <span class="nm">Route</span><span class="bl">Hills in the lane ahead, and a coach in your ear.</span></button>
       <button class="slab gone" id="pickRoutes">
-        <span class="nm">My routes</span><span class="bl">A walk you have already done, hills and all.</span></button>
+        <span class="nm">My routes</span><span class="bl">A workout you have already done, hills and all.</span></button>
     </div>
   </div>
 
@@ -428,7 +428,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 <!-- ===================== 05–09 · LIVE ================================== -->
 <div class="screen" id="scLive">
   <div class="tag l" id="tagLeft">&mdash;</div>
-  <div class="badge"><span id="badge">WALKING</span></div>
+  <div class="badge"><span id="badge">WORKING OUT</span></div>
   <div class="tag r" id="tagRight">&mdash;</div>
 
   <div class="fig l">
@@ -778,7 +778,7 @@ function renderPlan() {
 function refreshControl() {
   $('pickRoutes').classList.toggle('gone', flow.routes().length === 0);
   $('controlAsk').textContent =
-    flow.routes().length ? 'Free, shaped, or one of yours?' : 'Free run, or a route?';
+    flow.routes().length ? 'Free, shaped, or one of yours?' : 'Free, or a route?';
 }
 
 renderPlan();

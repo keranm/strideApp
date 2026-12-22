@@ -530,7 +530,7 @@
   };
 
   var SECTIONS = [
-    ['people', 'Who walks',      paneWho],
+    ['people', 'Who works out',  paneWho],
     ['hr',     'Heart rate',     paneHeart],
     ['ha',     'Home Assistant', paneHa],
     ['deck',   'Treadmill',      paneDeck],
@@ -551,7 +551,7 @@
 
   // --- who walks ---
   function paneWho(pane) {
-    var sc = head(pane, 'Who walks',
+    var sc = head(pane, 'Who works out',
       'Everyone who uses this treadmill. Each person keeps their own distance and ' +
       'history, and chooses whether any of it leaves the console.');
 
@@ -620,7 +620,7 @@
       wrap.appendChild(press(el('button', 'sx-pill sx-go', 'ADD'), commit));
 
       detail.appendChild(row('Their name',
-        'Everyone who walks gets their own totals. Coaching and recording are ' +
+        'Everyone who works out gets their own totals. Coaching and recording are ' +
         'set per person once they are here.', wrap));
 
       // Straight into the keyboard — the only reason to be on this screen is
@@ -635,7 +635,7 @@
       detail.appendChild(el('div', 'sx-gh', global.STRIDE.esc(p.name)));
       detail.appendChild(row('Home Assistant',
         p.ha_person
-          ? 'Linked, so walks recorded here line up with the person Home '
+          ? 'Linked, so workouts recorded here line up with the person Home '
             + 'Assistant already knows.'
           : 'Not linked. This person exists only on the console — recording '
             + 'them still works, it just creates a device with no matching '
@@ -643,7 +643,7 @@
         el('div', 'sx-ro', p.ha_person
           ? '<b>' + p.ha_person + '</b>' : 'console only')));
       detail.appendChild(row('Coaching',
-        'Send this walk to Home Assistant to be turned into words. The prompt there ' +
+        'Send this workout to Home Assistant to be turned into words. The prompt there ' +
         'carries one person\'s weight and blood pressure, which is why this is per person.',
         toggle(null, p.coached, function (on) {
           try { S = JSON.parse(bridge().setPersonFlag(p.name, 'coached', on)); } catch (e) {}
@@ -652,7 +652,7 @@
       detail.appendChild(row('Age',
         'Only used for heart-rate zones. With it the coach can tell "taking it ' +
         'easy" from "working hard"; without it, it can still tell "harder than ' +
-        'earlier in this walk" and says so. Leaving it unset costs the first of ' +
+        'earlier in this workout" and says so. Leaving it unset costs the first of ' +
         'those and nothing else — the estimate behind it is rough anyway, so ' +
         'the coach talks in words rather than numbers either way.',
         ageStepper(p)));
@@ -668,7 +668,7 @@
           save('default_walker', p.name); drawPeople(); drawDefault();
         })));
       detail.appendChild(row('Remove ' + global.STRIDE.esc(p.name),
-        'Their recorded walks are not deleted.',
+        'Their recorded workouts are not deleted.',
         press(el('button', 'sx-pill sx-warn', 'REMOVE'), function () {
           try { S = JSON.parse(bridge().removePerson(p.name)); } catch (e) {}
           detail.innerHTML = ''; drawPeople(); drawDefault(); drawHa();
@@ -707,8 +707,8 @@
     var g2 = group('When nobody chooses');
     var defRow = el('div');
     g2.appendChild(defRow);
-    g2.appendChild(row('Guest walks',
-      'A one-off walk counted on the console but never recorded against a person. ' +
+    g2.appendChild(row('Guest workouts',
+      'A one-off workout counted on the console but never recorded against a person. ' +
       'Guests are never coached and never published.',
       toggle('allow_guest', S.allow_guest !== false)));
     sc.appendChild(g2);
@@ -872,7 +872,7 @@
       'are preferences within them, never overrides of them.');
 
     var g2 = group('Starting and stopping');
-    g2.appendChild(row('Warm-up', 'Skippable. Zero starts every walk at your chosen pace.',
+    g2.appendChild(row('Warm-up', 'Skippable. Zero starts every workout at your chosen pace.',
       stepper('warmup_min', S.warmup_min || 0, 0, 10, 1, 'min')));
     g2.appendChild(row('Cool-down', '',
       stepper('cooldown_min', S.cooldown_min || 0, 0, 10, 1, 'min')));
@@ -880,7 +880,7 @@
       speedStepper('warmup_kph', S.warmup_kph || 2, 1, 6)));
     sc.appendChild(g2);
 
-    var g3 = group('Guided walks');
+    var g3 = group('Guided workouts');
     g3.appendChild(row('Incline changes',
       'How fast the deck may move during a plan. Gentler is kinder underfoot, and no ' +
       'plan is ever allowed to move it all at once.',
@@ -910,7 +910,7 @@
       'belt — every pace change is yours.');
 
     var g = group('');
-    g.appendChild(row('Coach', 'Off means a silent walk with no ribbon at all.',
+    g.appendChild(row('Coach', 'Off means a silent workout with no ribbon at all.',
       toggle('coach_on', S.coach_on !== false)));
     g.appendChild(row('How much it talks',
       'Sparing marks kilometres and little else. Chatty adds pace and rhythm observations.',
@@ -961,7 +961,7 @@
   function paneScreen(pane) {
     var sc = head(pane, 'Display',
       'The console is a screen in a room, on all day. These are about living with it ' +
-      'rather than walking on it.');
+      'rather than working out on it.');
 
     /* Units live here rather than under Treadmill, where they sat until
        somebody asked on Reddit for an MPH setting that had existed for
@@ -986,8 +986,8 @@
       'Dimmer is easier to live with in a dark room and reads fine at arm\'s length.',
       segment('brightness', [['dim', 'Dim'], ['normal', 'Normal'], ['bright', 'Bright']],
         S.brightness || 'normal')));
-    g.appendChild(row('Keep the screen on while walking',
-      'Off lets it sleep even mid-walk, which saves the panel on long sessions.',
+    g.appendChild(row('Keep the screen on while working out',
+      'Off lets it sleep even mid-workout, which saves the panel on long sessions.',
       toggle('keep_awake', S.keep_awake !== false)));
     sc.appendChild(g);
   }
@@ -999,8 +999,8 @@
      screen is for is answering "did it arrive" without a laptop. */
   function paneRoutes(pane) {
     var sc = head(pane, 'My routes',
-      'Walks you have already done outdoors, converted into ground this ' +
-      'treadmill can walk. They arrive from the STRIDE Health app on your ' +
+      'Workouts you have already done outdoors, converted into ground this ' +
+      'treadmill can follow. They arrive from the STRIDE Health app on your ' +
       'phone and are kept on the console, so they work with the network down.');
 
     /* Live, because routes arrive while you are looking at this.
@@ -1035,7 +1035,7 @@
       var g0 = group('');
       g0.appendChild(row('No routes yet',
         'Open STRIDE Health on your phone, go to Workouts & Routes, convert an ' +
-        'outdoor walk and keep it. It arrives here on the next sync.',
+        'outdoor workout and keep it. It arrives here on the next sync.',
         el('div', 'sx-ro', '—')));
       sc.appendChild(g0);
       return;
