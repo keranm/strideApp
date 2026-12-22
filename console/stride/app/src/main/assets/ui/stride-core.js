@@ -893,7 +893,7 @@ var UI_META = [
      top straight plus the right bend, which is exactly half the perimeter. An
      approximate arc reads as a mistake at this size, because the eye has the
      rail sitting right there to compare it against. */
-  { id: 'original', name: 'Original', blurb: 'Oval track, big flanking numbers. The one it has been walked on.',
+  { id: 'original', name: 'Original', blurb: 'Oval track, big flanking numbers. The one it was built on.',
     sketch:
       '<rect width="160" height="100" fill="#0a1533"/>' +
       '<rect x="54" y="24" width="52" height="34" rx="17" fill="none" stroke="#16255a" stroke-width="1.5"/>' +
