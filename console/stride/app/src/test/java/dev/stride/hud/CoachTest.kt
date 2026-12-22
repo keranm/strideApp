@@ -337,6 +337,28 @@ class CoachTest {
     }
 
     @Test
+    fun cardiacDrift_staysQuietOnceTheBeltHasBeenTurnedDown() {
+        var nowMs = 10_000L
+        val coach = Coach { nowMs }
+        coach.config = Coach.Config(talk = Coach.TALK_NORMAL, milestones = false)
+        coach.observe(baseSnap(session = Session.WELCOME))
+        var dist = 0.0
+        val kinds = mutableListOf<String>()
+        for (sec in 0..2000) {
+            nowMs += 1_000L
+            // The rise is real at 10 km/h, but the belt drops to 8 before it can be said.
+            val speed = if (sec < 1727) 10.0 else 8.0
+            val hr = if (sec < 1620) 128 else 139
+            dist += speed / 3.6
+            coach.observe(baseSnap(
+                session = Session.ACTIVE, speed = speed, incline = 0.0, distance = dist,
+                elapsed = sec.toDouble(), pulse = hr, avgSpeed = 9.7, avgPulse = 130, hrMax = 175,
+            ))?.let { kinds += it.kind }
+        }
+        assertFalse("The pace has changed, so it is not the same pace", "cardiac_drift" in kinds)
+    }
+
+    @Test
     fun settings_enabledSparingMilestonesImperialAndVoicesWork() {
         // 1. Disabled coach stays completely silent.
         val (silent, silentSum) = simulatePlan(
