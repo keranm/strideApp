@@ -779,6 +779,16 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         if (abs(rSpeed - eSpeed) > DRIFT_SPEED_TOL_KPH) return null
         if (abs(rGrade - eGrade) > DRIFT_GRADE_TOL) return null
 
+        // "Same pace" has to be true of the whole stretch and of right now. On
+        // 23 December 2026 a real rise at 10 km/h was announced just after the
+        // belt had been turned down, as "same 8.0 km/h pace".
+        if (abs(s.speed - eSpeed) > DRIFT_SPEED_TOL_KPH) return null
+        for (i in earlierIdx - 1 until minuteHistory.size) {
+            val m = minuteHistory.elementAt(i)
+            if (abs(m.speed - eSpeed) > DRIFT_SPEED_TOL_KPH) return null
+            if (abs(m.incline - eGrade) > DRIFT_GRADE_TOL) return null
+        }
+
         val drift = (rHr - eHr).roundToInt()
         if (drift !in DRIFT_MIN_BPM..DRIFT_MAX_BPM) return null
         // Verify gradual rise rather than a sudden strap glitch: midpoint shouldn't

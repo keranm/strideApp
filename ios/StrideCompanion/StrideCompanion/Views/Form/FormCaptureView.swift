@@ -211,10 +211,35 @@ private struct CameraPreview: UIViewRepresentable {
 private struct RunPanel: View {
     let camera: FormCamera
 
+    private var title: String {
+        switch camera.stage {
+        case .warmUp: "Warming up"
+        case .run: "Coaching"
+        case .easy: "Easing off"
+        case .coolDown: "Cooling down"
+        case .offBelt: "Off the belt"
+        }
+    }
+
+    private var note: String? {
+        switch camera.stage {
+        case .warmUp: "Coaching starts once you're running."
+        case .run: camera.cadenceAim == nil ? "Settle in. Your cadence aim comes once this pace is steady." : nil
+        case .easy, .offBelt: "Coaching picks up again when you do."
+        case .coolDown: "Nothing to work on now. Your report comes when the belt stops."
+        }
+    }
+
+    /// Only judged once there's an aim to judge it by.
+    private func cadenceColour(_ spm: Double) -> Color {
+        guard camera.stage == .run, let aim = camera.cadenceAim else { return .ink }
+        return spm >= aim - 1 ? .good : .warm
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                HStack(spacing: 8) { LiveDot(); Text("Coaching").font(.headline) }
+                HStack(spacing: 8) { LiveDot(); Text(title).font(.headline) }
                 Spacer()
                 Text(Duration.seconds(camera.runSeconds).formatted(.time(pattern: .minuteSecond)))
                     .font(.system(size: 22, weight: .bold).monospacedDigit())
@@ -223,15 +248,16 @@ private struct RunPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(Int(r.cadenceSpm.rounded()))")
                         .font(.system(size: 44, weight: .bold).monospacedDigit())
-                        .foregroundStyle(r.cadenceSpm >= (camera.cadenceAim ?? 158) - 1 ? Color.good : Color.warm)
+                        .foregroundStyle(cadenceColour(r.cadenceSpm))
                         .contentTransition(.numericText())
                     Text("steps/min").font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkSoft)
                     Spacer()
-                    if let aim = camera.cadenceAim {
+                    if camera.stage == .run, let aim = camera.cadenceAim {
                         Text("aim \(Int(aim))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkSoft)
                     }
                 }
                 .animation(Motion.out(0.25), value: r.cadenceSpm)
+                if let note { Text(note).font(.footnote).foregroundStyle(Color.inkSoft) }
             } else {
                 Text("First reading in a few seconds…").font(.subheadline).foregroundStyle(Color.inkSoft)
             }

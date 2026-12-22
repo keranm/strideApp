@@ -143,9 +143,12 @@ same shape as `GET /v1/walks`. Walks that also have a trace are left out.
 What the belt is doing now, so a form look can be tagged with its speed and incline:
 
 ```json
-{ "session": "ACTIVE", "moving": true, "speedKph": 8.0, "gradePct": 2.0,
+{ "session": "running", "moving": true, "speedKph": 8.0, "gradePct": 2.0,
   "elapsedS": 912, "who": "Keran", "plan": "" }
 ```
+
+`session` is `warmup`, `running`, `paused`, `cooldown`, `summary` or `welcome`. A cool-down
+done by hand, by turning the speed down, stays `running`.
 
 Read only: the phone never starts, stops or changes the belt.
 

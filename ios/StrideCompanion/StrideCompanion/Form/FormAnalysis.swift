@@ -52,8 +52,45 @@ nonisolated struct FormSnapshot: Codable, Sendable, Equatable {
     var facing: Double
     /// The still, in the form folder, if one was kept.
     var file: String?
-    /// "Start" or "End" of a run; nil for a single look.
+    /// "Early" or "Late" in a run; nil for a single look.
     var label: String?
+    /// When in the run it was taken, and the belt speed then.
+    var atS: Double?
+    var beltKph: Double?
+}
+
+/// The angles in this one picture, measured the way the report measures them.
+extension FormSnapshot {
+    private nonisolated func ahead(_ p: CGPoint, of origin: CGPoint) -> Double { Double(p.x - origin.x) * facing }
+    private nonisolated var side: FormAnalysis.Side { points[.leftAnkle] != nil ? .left : .right }
+
+    nonisolated var shinDeg: Double? {
+        guard let k = points[side.knee], let a = points[side.ankle] else { return nil }
+        return FormAnalysis.degrees(atan2(ahead(a, of: k), Double(a.y - k.y)))
+    }
+
+    nonisolated var kneeBendDeg: Double? {
+        guard let h = points[side.hip], let k = points[side.knee], let a = points[side.ankle] else { return nil }
+        return 180 - FormAnalysis.angle(at: k, h, a)
+    }
+
+    nonisolated func footAheadCm(heightCm: Double) -> Double? {
+        guard let h = points[side.hip], let k = points[side.knee], let a = points[side.ankle] else { return nil }
+        let leg = FormAnalysis.dist(h, k) + FormAnalysis.dist(k, a)
+        return leg > 0 ? ahead(a, of: h) * FormAnalysis.legShareOfHeight * heightCm / leg : nil
+    }
+
+    nonisolated var trunkLeanDeg: Double? {
+        let f = PoseFrame(t: 0, points: points)
+        guard let hip = FormAnalysis.hipMid(f), let sh = FormAnalysis.shoulderMid(f) else { return nil }
+        return FormAnalysis.degrees(atan2(ahead(sh, of: hip), Double(hip.y - sh.y)))
+    }
+
+    nonisolated var headDeg: Double? {
+        guard let trunk = trunkLeanDeg, let side = FormAnalysis.earSide(PoseFrame(t: 0, points: points)),
+              let ear = points[side.ear], let s = points[side.shoulder] else { return nil }
+        return FormAnalysis.degrees(atan2(ahead(ear, of: s), Double(s.y - ear.y))) - trunk
+    }
 }
 
 /// One stretch of a run, measured: what the run's charts are drawn from.
@@ -67,6 +104,8 @@ nonisolated struct FormSample: Codable, Sendable, Equatable {
     var bounceCm: Double
     var beltKph: Double?
     var gradePct: Double?
+    /// Warm-up, run or cool-down; nil in runs kept before this was worked out.
+    var stage: FormStage?
 }
 
 /// Something the coach said during a run, and when.
@@ -98,6 +137,10 @@ nonisolated struct FormReport: Codable, Sendable, Equatable, Identifiable {
     /// What the belt was doing, when the treadmill said.
     var beltKph: Double?
     var gradePct: Double?
+    /// The treadmill's own stage ("warmup", "running", "cooldown"), when it said.
+    var session: String?
+    /// For a coached run: seconds of it that were the run itself.
+    var runSeconds: Double?
     /// A typical landing and a typical moment of posture, to draw over.
     var snapshots: [FormSnapshot]?
     /// For a coached run: each stretch measured, and what the coach said.

@@ -132,7 +132,7 @@ struct PairFlow: View {
             .rise(2)
 
             Label {
-                Text("This phone sees only your walks. The belt never starts from your phone: a hand on the console starts every walk.")
+                Text("This phone sees only your workouts. The belt never starts from your phone: a hand on the console starts every workout.")
             } icon: {
                 Image(systemName: "lock").foregroundStyle(Color.inkSecondary)
             }
@@ -326,7 +326,7 @@ struct PairedSheet: View {
             }
             .padding(.top, 30)
             Text("Paired").font(.system(size: 26, weight: .bold))
-            Text("Your walks come to this phone after each session. Next, Apple Health asks what Stride may save.")
+            Text("Your workouts come to this phone after each session. Next, Apple Health asks what Stride may save.")
                 .multilineTextAlignment(.center)
                 .font(.callout)
                 .foregroundStyle(Color.inkSoft)

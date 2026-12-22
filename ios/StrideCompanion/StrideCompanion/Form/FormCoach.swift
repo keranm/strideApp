@@ -6,8 +6,10 @@
 //  One thing at a time, cadence and gaze first, as the Antigravity report
 //  advises. A cue only once a habit has shown up in two stretches running,
 //  at most one every three minutes, and the same thing not twice inside five.
-//  Cadence is aimed 5% above where you started, not straight at 160: that is
-//  the step the report says to take first. When a cue has worked, it says so.
+//  Cadence is aimed 5% above what you do once settled at this pace, not
+//  straight at 160: that is the step the report says to take first. When a cue
+//  has worked, it says so. Only the run is coached: nothing is said while you
+//  warm up, ease off, cool down or step off the belt (see FormStages).
 //
 
 import Foundation
@@ -26,8 +28,18 @@ nonisolated struct FormCoach: Sendable {
     /// Stretches in a row a habit must show before it's mentioned.
     static let streak = 2
 
+    /// Stretches at a new pace before cadence is measured: it takes a minute to settle.
+    static let settle = 2
+    /// A change of belt speed this big is a new pace, with its own cadence to start from.
+    static let newPaceKph = 0.75
+
+    /// Where you are in the workout, as far as can be told so far.
+    private(set) var stage = FormStage.warmUp
     private(set) var startCadence: Double?
-    private var openingCadences: [Double] = []
+    private var moments: [FormStages.Moment] = []
+    private var paceKph: Double?
+    private var atPace = 0
+    private var paceCadences: [Double] = []
     private var off: [String: Int] = [:]
     private var good: [String: Int] = [:]
     private var lastCueAt: Double?
@@ -38,23 +50,50 @@ nonisolated struct FormCoach: Sendable {
     private var hillAhead = false
     private var latest: FormReport?
 
-    /// The cadence to aim for now: 5% up on where you started, never past 160.
-    var cadenceAim: Double {
-        guard let startCadence else { return 158 }
-        return min(158, (startCadence * 1.05).rounded())
-    }
+    /// The cadence to aim for now: 5% up on what you do at this pace, never
+    /// past 158. Nil until you've settled into the run.
+    var cadenceAim: Double? { startCadence.map { min(158, ($0 * 1.05).rounded()) } }
 
     /// Order matters: the first one that needs saying is the one said.
     static let priority = ["cadence", "head", "shin", "bounce", "trunk", "knee"]
 
     mutating func observe(_ r: FormReport) {
-        if openingCadences.count < 3 {
-            openingCadences.append(r.cadenceSpm)
-            if openingCadences.count >= 2 { startCadence = FormAnalysis.median(openingCadences) }
+        let moment = FormStages.moment(r)
+        moments.append(moment)
+        stage = stageNow(moment)
+        guard stage == .run else {
+            // Nothing seen here counts towards a cue, and nothing is said.
+            latest = nil
+            off = [:]
+            good = [:]
+            hillAhead = false
+            previousGrade = nil
+            return
         }
+
+        if let kph = r.beltKph, paceKph.map({ abs(kph - $0) >= Self.newPaceKph }) ?? true {
+            paceKph = kph
+            atPace = 0
+            paceCadences = []
+            startCadence = nil
+            off["cadence"] = 0
+            good["cadence"] = 0
+        }
+        atPace += 1
+        if atPace > Self.settle, paceCadences.count < 3 {
+            paceCadences.append(r.cadenceSpm)
+            if paceCadences.count >= 2 { startCadence = FormAnalysis.median(paceCadences) }
+        }
+
         for m in FormTargets.metrics(for: r) {
-            let isOff = m.id == "cadence" ? r.cadenceSpm < cadenceAim - 2 : m.verdict == .work
-            let isGood = m.id == "cadence" ? r.cadenceSpm >= cadenceAim - 1 : m.verdict == .good
+            let isOff: Bool, isGood: Bool
+            if m.id == "cadence" {
+                isOff = cadenceAim.map { r.cadenceSpm < $0 - 2 } ?? false
+                isGood = cadenceAim.map { r.cadenceSpm >= $0 - 1 } ?? false
+            } else {
+                isOff = m.verdict == .work
+                isGood = m.verdict == .good
+            }
             off[m.id] = isOff ? (off[m.id] ?? 0) + 1 : 0
             good[m.id] = isGood ? (good[m.id] ?? 0) + 1 : 0
         }
@@ -64,6 +103,15 @@ nonisolated struct FormCoach: Sendable {
             previousGrade = grade
         }
         latest = r
+    }
+
+    /// Without the rest of the workout to look at, dropping well under your
+    /// usual pace is easing off. If you pick it up again, coaching does too.
+    private func stageNow(_ m: FormStages.Moment) -> FormStage {
+        if let console = m.consoleStage { return console }
+        if m.steppedOff { return .offBelt }
+        if m.isRunning, FormStages.atRunPace(m, usual: FormStages.usualEffort(moments)) { return .run }
+        return paceKph == nil && latest == nil && atPace == 0 ? .warmUp : .easy
     }
 
     /// What to say now, if anything. Nothing changes until `delivered`, so a
@@ -76,7 +124,7 @@ nonisolated struct FormCoach: Sendable {
         if hillAhead, free("hill") {
             return Cue(metric: "hill", line: "Hill. Shorten your steps and keep the beat quick, like a lower gear. Lean in from the ankles.",
                        detail: String(format: "grade %.1f%%, cadence %.0f", r.gradePct ?? 0, r.cadenceSpm),
-                       clickSpm: max(cadenceAim, (r.cadenceSpm * 1.05).rounded()))
+                       clickSpm: max(cadenceAim ?? 0, (r.cadenceSpm * 1.05).rounded()))
         }
         // Praise first: hearing that a change worked is what makes it stick.
         for id in Self.priority where waiting.contains(id) && (good[id] ?? 0) >= Self.streak {
@@ -114,13 +162,13 @@ nonisolated struct FormCoach: Sendable {
         case "shin":
             "Your foot's landing out in front. Shorten the step and let it drop under your knee. Listen for a soft pat, not a thud."
         case "bounce":
-            "You're bouncing. Keep your head level, as if under a low ceiling, and push the belt back, not up."
+            "A lot of up and down. Quicker, lighter steps, and keep your head level."
         case "trunk":
             r.trunkLeanDeg < (FormTargets.metrics(for: r).first { $0.id == "trunk" }?.target.lowerBound ?? 5)
                 ? "Tip forward slightly from your ankles, body straight, no bend at the waist."
                 : "You're folding forward. Stand tall, hips under your shoulders."
         case "knee":
-            r.kneeBendDeg < 16 ? "Landing on a straight leg. Let the knee give a little as each foot touches, like a small hop."
+            r.kneeBendDeg < 16 ? "Firm landings. Bring each foot down closer under you, knee soft, and land quietly."
                                : "Sinking into each landing. Stay a little taller through the leg."
         default: nil
         }
@@ -131,7 +179,7 @@ nonisolated struct FormCoach: Sendable {
         case "cadence": "That's it. \(Int(r.cadenceSpm.rounded())) steps a minute. Hold that rhythm."
         case "head": "Better. Eyes on your spot, keep them there."
         case "shin": "Good. Your foot's landing under you now."
-        case "bounce": "Smoother. Less bounce."
+        case "bounce": "Smoother. Less up and down."
         case "trunk": "Good lean."
         case "knee": "Good, softer landings."
         default: nil
@@ -139,23 +187,29 @@ nonisolated struct FormCoach: Sendable {
     }
 
     private func describe(_ r: FormReport) -> String {
-        String(format: "cadence %.0f (aim %.0f), shin %+.0f°, head %+.0f°, trunk %+.0f°, bounce %.0f cm",
-               r.cadenceSpm, cadenceAim, r.shinDeg, r.headDeg, r.trunkLeanDeg, r.bounceCm)
+        String(format: "cadence %.0f (aim %@), shin %+.0f°, head %+.0f°, trunk %+.0f°, bounce %.0f cm",
+               r.cadenceSpm, cadenceAim.map { "\(Int($0))" } ?? "not set", r.shinDeg, r.headDeg, r.trunkLeanDeg, r.bounceCm)
     }
 }
 
 nonisolated enum FormRun {
-    /// One report for a whole run: the median of every stretch, the stretches
-    /// themselves for the charts, the cues, and stills from the start and end.
+    /// One report for a whole run: the median of every stretch of the run
+    /// itself, all the stretches for the charts, the cues, and the pictures.
+    /// Warm-up and cool-down are kept in the timeline but not in the numbers.
     static func combine(_ windows: [(atS: Double, report: FormReport)], cues: [FormCue],
                         snapshots: [FormSnapshot], startedAt: Date) -> FormReport? {
         guard let first = windows.first?.report else { return nil }
-        func med(_ k: KeyPath<FormReport, Double>) -> Double { FormAnalysis.median(windows.map { $0.report[keyPath: k] }) ?? 0 }
+        let stages = FormStages.classify(windows.map { FormStages.moment($0.report) })
+        var run = zip(windows, stages).filter { $0.1 == .run }.map(\.0.report)
+        if run.isEmpty { run = windows.map(\.report) }
+        func med(_ k: KeyPath<FormReport, Double>) -> Double { FormAnalysis.median(run.map { $0[keyPath: k] }) ?? 0 }
         var r = first
         r.id = UUID()
         r.recordedAt = startedAt
+        r.session = nil
         r.seconds = (windows.last?.atS ?? 0) + (windows.last?.report.seconds ?? 0)
-        r.steps = windows.reduce(0) { $0 + $1.report.steps }
+        r.runSeconds = run.reduce(0) { $0 + $1.seconds }
+        r.steps = run.reduce(0) { $0 + $1.steps }
         r.cadenceSpm = med(\.cadenceSpm)
         r.shinDeg = med(\.shinDeg)
         r.footAheadCm = med(\.footAheadCm)
@@ -164,18 +218,49 @@ nonisolated enum FormRun {
         r.trunkLeanDeg = med(\.trunkLeanDeg)
         r.headDeg = med(\.headDeg)
         r.bounceCm = med(\.bounceCm)
-        r.elbowDeg = FormAnalysis.median(windows.compactMap(\.report.elbowDeg))
-        let speeds = windows.compactMap(\.report.beltKph), grades = windows.compactMap(\.report.gradePct)
-        r.beltKph = speeds.isEmpty ? nil : speeds.reduce(0, +) / Double(speeds.count)
-        r.gradePct = grades.isEmpty ? nil : grades.reduce(0, +) / Double(grades.count)
-        r.timeline = windows.map { w in
+        r.elbowDeg = FormAnalysis.median(run.compactMap(\.elbowDeg))
+        r.beltKph = mean(run.compactMap(\.beltKph))
+        r.gradePct = mean(run.compactMap(\.gradePct))
+        r.timeline = zip(windows, stages).map { w, stage in
             FormSample(atS: w.atS, cadenceSpm: w.report.cadenceSpm, shinDeg: w.report.shinDeg,
                        kneeBendDeg: w.report.kneeBendDeg, trunkLeanDeg: w.report.trunkLeanDeg,
                        headDeg: w.report.headDeg, bounceCm: w.report.bounceCm,
-                       beltKph: w.report.beltKph, gradePct: w.report.gradePct)
+                       beltKph: w.report.beltKph, gradePct: w.report.gradePct, stage: stage)
         }
         r.cues = cues
         r.snapshots = snapshots
         return r
     }
+
+    /// Which of the stretches with pictures to show: one early in the run and
+    /// one late. Indexes into `windows`; never the warm-up or cool-down.
+    static func pictured(_ windows: [FormReport], withStills: [Int]) -> (early: Int?, late: Int?) {
+        let stages = FormStages.classify(windows.map(FormStages.moment))
+        let usable = withStills.filter { windows.indices.contains($0) && stages[$0] == .run }
+        guard let early = usable.first else { return (nil, nil) }
+        return (early, usable.count > 1 ? usable.last : nil)
+    }
+
+    /// A run kept before stages were worked out: the same numbers again, from
+    /// the run alone. Its pictures were taken in the warm-up and cool-down.
+    static func restaged(_ report: FormReport) -> FormReport {
+        guard let timeline = report.timeline, timeline.count > 1, timeline.allSatisfy({ $0.stage == nil }) else { return report }
+        let stages = FormStages.classify(timeline.map(FormStages.moment))
+        var r = report
+        r.timeline = zip(timeline, stages).map { s, stage in var s = s; s.stage = stage; return s }
+        let run = zip(timeline, stages).filter { $0.1 == .run }.map(\.0)
+        guard !run.isEmpty else { return r }
+        func med(_ k: KeyPath<FormSample, Double>) -> Double { FormAnalysis.median(run.map { $0[keyPath: k] }) ?? 0 }
+        r.cadenceSpm = med(\.cadenceSpm)
+        r.shinDeg = med(\.shinDeg)
+        r.kneeBendDeg = med(\.kneeBendDeg)
+        r.trunkLeanDeg = med(\.trunkLeanDeg)
+        r.headDeg = med(\.headDeg)
+        r.bounceCm = med(\.bounceCm)
+        r.beltKph = mean(run.compactMap(\.beltKph))
+        r.gradePct = mean(run.compactMap(\.gradePct))
+        return r
+    }
+
+    private static func mean(_ xs: [Double]) -> Double? { xs.isEmpty ? nil : xs.reduce(0, +) / Double(xs.count) }
 }

@@ -51,8 +51,16 @@ struct FormReportView: View {
                     GuideCard(guide: guide).rise(2)
                 }
 
-                ForEach(Array((report.snapshots ?? []).enumerated()), id: \.offset) { _, snap in
+                ForEach(Array(pictures.enumerated()), id: \.offset) { _, snap in
                     FormSnapshotView(snapshot: snap, report: report)
+                }
+                if report.isRun, pictures.isEmpty {
+                    Label(report.snapshots?.isEmpty == false
+                          ? "The pictures from this run were taken while you warmed up and cooled down, so they're left out. Your next run's will be of you running."
+                          : "No pictures from this run. They're taken once a minute while you're running in view.",
+                          systemImage: "photo")
+                        .font(.footnote).foregroundStyle(Color.inkSecondary)
+                        .card(padding: 14)
                 }
 
                 if report.isRun, let timeline = report.timeline {
@@ -87,7 +95,7 @@ struct FormReportView: View {
                     detail("Foot lands ahead of hip", String(format: "%.0f cm (%.0f%% of leg)", report.footAheadCm, report.footAheadPctLeg))
                     if let step = report.stepLengthM { detail("Step length", String(format: "%.2f m", step)) }
                     if let elbow = report.elbowDeg { detail("Elbow angle", String(format: "%.0f°", elbow)) }
-                    detail("Steps measured", "\(report.steps) in \(Int(report.seconds.rounded())) s")
+                    detail("Steps measured", "\(report.steps) in \(Duration.seconds(report.runSeconds ?? report.seconds).formatted(.time(pattern: .minuteSecond)))")
                 }
                 .card(padding: 14)
                 .rise(3)
@@ -116,6 +124,11 @@ struct FormReportView: View {
         }
     }
 
+    /// A run's pictures say when they were taken. Older ones don't: those came from the warm-up and cool-down.
+    private var pictures: [FormSnapshot] {
+        (report.snapshots ?? []).filter { !report.isRun || $0.atS != nil }
+    }
+
     private func detail(_ label: String, _ value: String) -> some View {
         HStack {
             Text(label).foregroundStyle(Color.inkSecondary)
@@ -126,17 +139,21 @@ struct FormReportView: View {
     }
 }
 
-private struct MetricRow: View {
-    let metric: FormMetric
-    let before: FormMetric?
-
-    private var colour: Color {
-        switch metric.verdict {
+extension FormMetric.Verdict {
+    var colour: Color {
+        switch self {
         case .good: .good
         case .close: .accent
         case .work: .warm
         }
     }
+}
+
+private struct MetricRow: View {
+    let metric: FormMetric
+    let before: FormMetric?
+
+    private var colour: Color { metric.verdict.colour }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -214,12 +231,13 @@ private struct RunChart: View {
     @State private var pick = "cadence"
 
     private static let choices: [(id: String, name: String)] = [
-        ("cadence", "Cadence"), ("shin", "Shin"), ("head", "Head"), ("bounce", "Bounce"), ("trunk", "Lean"),
+        ("cadence", "Cadence"), ("shin", "Shin"), ("knee", "Knee"), ("head", "Head"), ("bounce", "Bounce"), ("trunk", "Lean"),
     ]
 
     private func value(_ s: FormSample) -> Double {
         switch pick {
         case "shin": s.shinDeg
+        case "knee": s.kneeBendDeg
         case "head": s.headDeg
         case "bounce": s.bounceCm
         case "trunk": s.trunkLeanDeg
@@ -230,6 +248,7 @@ private struct RunChart: View {
     private var band: ClosedRange<Double> {
         switch pick {
         case "shin": 0...5
+        case "knee": 16...22
         case "head": -5...15
         case "bounce": 6...8
         case "trunk": 5...10
@@ -240,11 +259,27 @@ private struct RunChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Through the run").font(.headline)
-            Picker("Measure", selection: $pick) {
-                ForEach(Self.choices, id: \.id) { Text($0.name).tag($0.id) }
+            // Six names don't fit a segmented control without cutting them short.
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Self.choices, id: \.id) { choice in
+                        Button { pick = choice.id } label: {
+                            Text(choice.name).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(pick == choice.id ? Color(hex: 0x04122E) : Color.inkSoft)
+                                .padding(.horizontal, 14).frame(minHeight: 36)
+                                .background(pick == choice.id ? Color.accent : Color.white.opacity(0.08), in: .capsule)
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityAddTraits(pick == choice.id ? .isSelected : [])
+                    }
+                }
             }
-            .pickerStyle(.segmented)
+            .scrollIndicators(.hidden)
             Chart {
+                ForEach(Array(outside.enumerated()), id: \.offset) { _, span in
+                    RectangleMark(xStart: .value("Start", span.lowerBound / 60), xEnd: .value("End", span.upperBound / 60))
+                        .foregroundStyle(Color.white.opacity(0.07))
+                }
                 RectangleMark(xStart: .value("Start", 0), xEnd: .value("End", (timeline.last?.atS ?? 0) / 60),
                               yStart: .value("Low", band.lowerBound), yEnd: .value("High", band.upperBound))
                     .foregroundStyle(Color.good.opacity(0.15))
@@ -266,16 +301,27 @@ private struct RunChart: View {
             if timeline.contains(where: { ($0.gradePct ?? 0) >= 5 }) {
                 Text(hillNote).font(.footnote).foregroundStyle(Color.inkSecondary)
             }
-            Text("Green: the target. Dashed orange: where the coach spoke.")
+            Text("Green: the target. Dashed orange: where the coach spoke." + (outside.isEmpty ? "" : " Shaded: warm-up, cool-down and breaks, not counted."))
                 .font(.caption).foregroundStyle(Color.inkSecondary)
         }
         .card()
     }
 
+    /// The stretches that weren't the run, joined up, in seconds.
+    private var outside: [ClosedRange<Double>] {
+        var spans: [ClosedRange<Double>] = []
+        for (i, s) in timeline.enumerated() where (s.stage ?? .run) != .run {
+            let end = i + 1 < timeline.count ? timeline[i + 1].atS : s.atS + 15
+            if let last = spans.last, last.upperBound >= s.atS { spans[spans.count - 1] = last.lowerBound...max(end, last.upperBound) }
+            else { spans.append(s.atS...max(end, s.atS)) }
+        }
+        return spans
+    }
+
     /// On a run with a hill: the same measure on the flat and on the climb.
     private var hillNote: String {
-        let hill = timeline.filter { ($0.gradePct ?? 0) >= 5 }.map(value)
-        let flat = timeline.filter { ($0.gradePct ?? 0) < 5 }.map(value)
+        let hill = timeline.filter { ($0.stage ?? .run) == .run && ($0.gradePct ?? 0) >= 5 }.map(value)
+        let flat = timeline.filter { ($0.stage ?? .run) == .run && ($0.gradePct ?? 0) < 5 }.map(value)
         guard let h = FormAnalysis.median(hill), let f = FormAnalysis.median(flat) else { return "" }
         return String(format: "On the flat %.0f, on the climb %.0f.", f, h)
     }

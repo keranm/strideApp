@@ -210,8 +210,8 @@ private struct HealthCard: View {
     private var footnote: String {
         switch record.state {
         case .failed(let why): "\(why) It stays on the treadmill and is tried again next sync."
-        case .onPhone: "Saving to Health is off, or this walk came from the demo treadmill."
-        default: "Indoor walk. Distance from the belt; energy from your weight in Health."
+        case .onPhone: "Saving to Health is off, or this workout came from the demo treadmill."
+        default: "Indoor workout. Distance from the belt; energy from your weight in Health."
         }
     }
 

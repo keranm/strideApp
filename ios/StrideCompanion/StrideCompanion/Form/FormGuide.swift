@@ -30,7 +30,7 @@ nonisolated struct FormGuide: Sendable {
                 "Shorten the swing forward, not the push back. Think of your feet tapping down, not reaching out.",
                 "Drive your elbows back a little quicker. Your legs follow your arms.",
             ],
-            drill: "Every few minutes, run one minute to the click at the aim the app gives you (about 5% above where you started), then a minute without it, trying to keep the same beat.",
+            drill: "Every few minutes, run one minute to the click at the aim the app gives you (about 5% above your usual at that speed), then a minute without it, trying to keep the same beat.",
             feel: "Steps feel short, almost shuffly, at first. The sound of each landing gets quieter. That's right; it settles within a couple of weeks."),
         "head": FormGuide(
             title: "Eyes on the wall ahead",
@@ -84,9 +84,9 @@ nonisolated struct FormGuide: Sendable {
             why: "A slightly bent knee works like a spring and absorbs the landing.",
             how: [
                 "Land with your foot closer under you: a foot out in front lands with a straighter knee.",
-                "Let the knee give a little as the foot touches, like landing from a small hop.",
+                "Let the knee give a little as the foot touches, and listen for a quiet landing.",
             ],
-            drill: "A few small hops on the spot before you start, landing softly. Carry that softness into the first minute of running.",
+            drill: "For one minute in every five, run as quietly as you can. Quicker, shorter steps get you there; pushing up doesn't.",
             feel: "Landings feel cushioned rather than jarring."),
     ]
 }

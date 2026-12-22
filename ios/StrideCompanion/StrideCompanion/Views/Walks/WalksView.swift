@@ -13,7 +13,7 @@ struct WalksView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
-                        Text("Walks").font(.system(size: 34, weight: .bold))
+                        Text("Workouts").font(.system(size: 34, weight: .bold))
                         Spacer()
                         ConnectionPill()
                     }
@@ -47,7 +47,7 @@ struct WalksView: View {
                         .background(Color.card, in: .rect(cornerRadius: 20))
                         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.accent.opacity(0.08)))
 
-                        Text("Walks done without your phone wait on the treadmill and sync next time you're nearby.")
+                        Text("Workouts done without your phone wait on the treadmill and sync next time you're nearby.")
                             .font(.footnote)
                             .foregroundStyle(Color.inkSecondary)
                             .padding(.horizontal, 4)
@@ -113,7 +113,7 @@ private struct WeekCard: View {
                 Text(weekRange).font(.footnote).foregroundStyle(Color.inkSecondary)
             }
             HStack(alignment: .top) {
-                stat(value: "\(week.count)", unit: nil, label: week.count == 1 ? "walk" : "walks")
+                stat(value: "\(week.count)", unit: nil, label: week.count == 1 ? "workout" : "workouts")
                 stat(value: Format.km(distance), unit: "km", label: "distance")
                 stat(value: "\(Int(climb.rounded()))", unit: "m", label: "climbed")
             }
@@ -197,9 +197,9 @@ private struct EmptyWalks: View {
     var body: some View {
         VStack(spacing: 12) {
             FeatureTile(name: "IconTreadmill", size: 64)
-            Text(syncing ? "Checking the treadmill…" : "No walks yet")
+            Text(syncing ? "Checking the treadmill…" : "No workouts yet")
                 .font(.headline)
-            Text("Walk on the treadmill as usual. When you finish, the walk comes to this phone and goes into Apple Health.")
+            Text("Use the treadmill as usual. When you finish, the workout comes to this phone and goes into Apple Health.")
                 .font(.subheadline)
                 .foregroundStyle(Color.inkSecondary)
                 .multilineTextAlignment(.center)

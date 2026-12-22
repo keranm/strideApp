@@ -14,9 +14,16 @@ struct FormSnapshotView: View {
     let snapshot: FormSnapshot
     let report: FormReport
     @State private var image: UIImage?
+    @State private var missing = false
 
+    /// The targets, against what's in this picture rather than the run's average.
     private var metrics: [String: FormMetric] {
-        Dictionary(uniqueKeysWithValues: FormTargets.metrics(for: report).map { ($0.id, $0) })
+        var r = report
+        if let v = snapshot.shinDeg { r.shinDeg = v }
+        if let v = snapshot.kneeBendDeg { r.kneeBendDeg = v }
+        if let v = snapshot.trunkLeanDeg { r.trunkLeanDeg = v }
+        if let v = snapshot.headDeg { r.headDeg = v }
+        return Dictionary(uniqueKeysWithValues: FormTargets.metrics(for: r).map { ($0.id, $0) })
     }
 
     var body: some View {
@@ -26,23 +33,48 @@ struct FormSnapshotView: View {
                 Spacer()
                 Legend()
             }
-            Canvas { context, size in draw(&context, size) }
+            // The lines wait for the photo: on their own, on black, they mean nothing.
+            // Reading `image` here, not only inside the drawing, is what redraws it when it arrives.
+            ZStack {
+                if let image {
+                    Canvas { context, size in draw(&context, size, image) }
+                } else if missing {
+                    Text("Photo not available").font(.footnote).foregroundStyle(Color.inkSecondary)
+                } else {
+                    ProgressView()
+                }
+            }
+                .frame(maxWidth: .infinity)
                 .frame(height: 360)
                 .background(Color.black, in: .rect(cornerRadius: 14))
                 .clipShape(.rect(cornerRadius: 14))
                 .accessibilityLabel(accessibility)
+            if let moment { Text(moment).font(.footnote).foregroundStyle(Color.inkSecondary) }
             FlowChips(chips: chips)
         }
         .card(padding: 14)
-        .task {
-            guard image == nil, let name = snapshot.file else { return }
-            image = UIImage(contentsOfFile: FormStore.still(name).path)
+        .task(id: snapshot.file) {
+            guard let name = snapshot.file else { missing = true; return }
+            image = await Self.load(FormStore.still(name))
+            missing = image == nil
         }
     }
 
     private var title: String {
         let kind = snapshot.kind == .landing ? "Landing" : "Posture"
         return snapshot.label.map { "\(kind) · \($0)" } ?? kind
+    }
+
+    /// "4:15 into the run, 8.0 km/h"
+    private var moment: String? {
+        guard let atS = snapshot.atS else { return nil }
+        let time = Duration.seconds(atS).formatted(.time(pattern: .minuteSecond))
+        return snapshot.beltKph.map { String(format: "At %@, %.1f km/h", time, $0) } ?? "At \(time)"
+    }
+
+    @concurrent
+    private static func load(_ url: URL) async -> UIImage? {
+        UIImage(contentsOfFile: url.path)?.preparingForDisplay()
     }
 
     // MARK: Drawing
@@ -60,7 +92,7 @@ struct FormSnapshotView: View {
         return CGRect(x: (minX + maxX) / 2 - w / 2, y: top, width: w, height: h)
     }
 
-    private func draw(_ context: inout GraphicsContext, _ size: CGSize) {
+    private func draw(_ context: inout GraphicsContext, _ size: CGSize, _ image: UIImage) {
         let c = crop
         let scale = min(size.width / c.width, size.height / c.height)
         let ox = (size.width - c.width * scale) / 2 - c.minX * scale
@@ -68,11 +100,9 @@ struct FormSnapshotView: View {
         func at(_ p: CGPoint) -> CGPoint { CGPoint(x: ox + p.x * scale, y: oy + p.y * scale) }
         let px = snapshot.points
 
-        if let image {
-            context.draw(Image(uiImage: image),
-                         in: CGRect(x: ox, y: oy, width: snapshot.width * scale, height: snapshot.height * scale))
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(0.25)))
-        }
+        context.draw(Image(uiImage: image),
+                     in: CGRect(x: ox, y: oy, width: snapshot.width * scale, height: snapshot.height * scale))
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(0.25)))
 
         // The rest of you, faint, for context.
         var bones = Path()
@@ -144,7 +174,8 @@ struct FormSnapshotView: View {
         case .landing:
             var out: [Chip] = []
             if let shin = m["shin"] { out.append(Chip(metric: shin, label: "Shin")) }
-            out.append(Chip(text: String(format: "Foot lands %.0f cm ahead of hip", report.footAheadCm), good: report.shinDeg <= 5))
+            out.append(Chip(text: String(format: "Foot lands %.0f cm ahead of hip", snapshot.footAheadCm(heightCm: report.heightCm) ?? report.footAheadCm),
+                            colour: (snapshot.shinDeg ?? report.shinDeg) <= 5 ? .good : .warm))
             if let knee = m["knee"] { out.append(Chip(metric: knee, label: "Knee bend")) }
             return out
         case .posture:
@@ -169,12 +200,12 @@ struct FormSnapshotView: View {
 private struct Chip: Identifiable {
     let id = UUID()
     let text: String
-    let good: Bool
+    let colour: Color
 
-    init(text: String, good: Bool) { self.text = text; self.good = good }
+    init(text: String, colour: Color) { self.text = text; self.colour = colour }
     init(metric: FormMetric, label: String) {
         text = "\(label) \(metric.formatted) · aim \(metric.targetText)"
-        good = metric.verdict == .good
+        colour = metric.verdict.colour
     }
 }
 
@@ -184,7 +215,7 @@ private struct FlowChips: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(chips) { chip in
                 HStack(spacing: 6) {
-                    Circle().fill(chip.good ? Color.good : Color.warm).frame(width: 8, height: 8)
+                    Circle().fill(chip.colour).frame(width: 8, height: 8)
                     Text(chip.text).font(.footnote.weight(.semibold)).foregroundStyle(Color.inkSoft)
                 }
             }

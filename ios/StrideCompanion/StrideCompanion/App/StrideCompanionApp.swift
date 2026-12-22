@@ -43,7 +43,7 @@ struct RootView: View {
                     .transition(.opacity)
             } else {
                 TabView(selection: $tab) {
-                    Tab("Walks", systemImage: "figure.walk", value: "walks") { WalksView() }
+                    Tab("Workouts", systemImage: "figure.walk", value: "walks") { WalksView() }
                     Tab("Form", systemImage: "figure.run.square.stack", value: "form") { FormView() }
                     Tab("Routes", systemImage: "mountain.2", value: "routes") { RoutesView() }
                     Tab("Treadmill", systemImage: "figure.walk.treadmill", value: "treadmill") { TreadmillView() }

@@ -55,7 +55,7 @@ struct TreadmillView: View {
                 .rise(2)
 
                 VStack(spacing: 0) {
-                    toggleRow(icon: "IconHealth", title: "Save walks to Apple Health",
+                    toggleRow(icon: "IconHealth", title: "Save workouts to Apple Health",
                               detail: model.canWriteToHealth ? "Counts toward your Move ring" : "Off for the demo treadmill on a real phone",
                               isOn: $model.saveToHealth)
                         .disabled(!model.canWriteToHealth)
@@ -91,7 +91,7 @@ struct TreadmillView: View {
                         HStack(spacing: 12) {
                             FeatureTile(name: "IconHealth", size: 34)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Bring over older walks").foregroundStyle(Color.ink)
+                                Text("Bring over older workouts").foregroundStyle(Color.ink)
                                 Text(imported ?? "Summaries of walks from before this app. Skips any your Watch already has.")
                                     .font(.footnote).foregroundStyle(Color.inkSecondary)
                                     .contentTransition(.opacity)
@@ -121,7 +121,7 @@ struct TreadmillView: View {
                 .confirmationDialog("Unpair this phone?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                     Button("Unpair", role: .destructive) { Task { await model.unpair() } }
                 } message: {
-                    Text("Walks already on this phone stay here. New walks wait on the treadmill until you pair again.")
+                    Text("Workouts already on this phone stay here. New ones wait on the treadmill until you pair again.")
                 }
             }
             .padding(.horizontal, 20)
@@ -160,7 +160,7 @@ struct TreadmillView: View {
         if r.added > 0 { parts.append("\(r.added) added to Apple Health") }
         if r.kept > 0 { parts.append("\(r.kept) kept on this phone") }
         if r.alreadyInHealth > 0 { parts.append("\(r.alreadyInHealth) skipped, already in Health") }
-        return parts.isEmpty ? "No older walks to bring over." : parts.joined(separator: ", ") + "."
+        return parts.isEmpty ? "No older workouts to bring over." : parts.joined(separator: ", ") + "."
     }
 
     private var connectionText: String {

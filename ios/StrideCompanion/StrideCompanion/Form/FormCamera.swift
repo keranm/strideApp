@@ -56,6 +56,7 @@ final class FormCamera {
     private(set) var latest: FormReport?
     private(set) var cadenceAim: Double?
     private(set) var lastCue: String?
+    private(set) var stage = FormStage.warmUp
 
     /// Set by the screen before the camera starts.
     var heightCm: Double?
@@ -216,12 +217,12 @@ final class FormCamera {
         var coach = FormCoach()
         var windows: [(atS: Double, report: FormReport)] = []
         var cues: [FormCue] = []
-        var first: (report: FormReport, stills: [Double: Data])?
-        var last: (report: FormReport, stills: [Double: Data])?
+        // Pictures by stretch; which ones belong to the run is only known at the end.
+        var pictures: [Int: [Double: Data]] = [:]
         var unseen = 0, beltStopped = 0, index = 0
-        runSeconds = 0; latest = nil; lastCue = nil; cadenceAim = nil
+        runSeconds = 0; latest = nil; lastCue = nil; cadenceAim = nil; stage = .warmUp
         state = .coaching
-        worker.begin(stills: true)
+        worker.begin(stills: false)
 
         while true {
             for _ in 0..<Self.windowSeconds {
@@ -231,24 +232,24 @@ final class FormCamera {
             }
             if Task.isCancelled { _ = worker.end(); voice.stop(); state = .ready; return }
 
-            // Stills only now and then: the first two stretches, then once a minute.
+            // Stills only now and then: once a minute is plenty to choose from.
             index += 1
-            let (frames, stills) = worker.swap(stills: index < 2 || index % 4 == 0)
+            let (frames, stills) = worker.swap(stills: index % 4 == 0)
             let atS = max(0, Date().timeIntervalSince(started) - Double(Self.windowSeconds))
             let live = await belt()
             beltStopped = live.map { $0.moving ? 0 : beltStopped + 1 } ?? 0
 
             if var r = try? await Self.analyse(frames, heightCm: heightCm) {
                 unseen = 0
-                if let live, live.moving { r.beltKph = live.speedKph; r.gradePct = live.gradePct }
+                if let live, live.moving { r.beltKph = live.speedKph; r.gradePct = live.gradePct; r.session = live.session }
                 windows.append((atS, r))
                 latest = r
                 coach.observe(r)
                 cadenceAim = coach.cadenceAim
+                stage = coach.stage
+                if stage != .run { metronome.stop() }
                 let keep = Self.picked(stills, for: r)
-                if !keep.isEmpty {
-                    if first == nil { first = (r, keep) } else { last = (r, keep) }
-                }
+                if !keep.isEmpty { pictures[windows.count - 1] = keep }
             } else {
                 unseen += 1
             }
@@ -263,9 +264,9 @@ final class FormCamera {
                     lastCue = cue.line
                     if let spm = cue.clickSpm {
                         // After the words, so the clicks don't talk over them.
-                        Task { [metronome] in
+                        Task {
                             try? await Task.sleep(for: .seconds(7))
-                            metronome.start(spm: spm)
+                            if state == .coaching, stage == .run { metronome.start(spm: spm) }
                         }
                     }
                 }
@@ -281,10 +282,18 @@ final class FormCamera {
         state = .measuring
         var snapshots: [FormSnapshot] = []
         var images: [Double: Data] = [:]
-        for (pick, label) in [(first, "Start"), (last, "End")] {
-            guard let pick else { continue }
-            images.merge(pick.stills) { a, _ in a }
-            snapshots += (pick.report.snapshots ?? []).map { var s = $0; s.label = label; return s }
+        let chosen = FormRun.pictured(windows.map(\.report), withStills: pictures.keys.sorted())
+        for (index, label) in [(chosen.early, "Early"), (chosen.late, "Late")] {
+            guard let index, let stills = pictures[index] else { continue }
+            let window = windows[index]
+            images.merge(stills) { a, _ in a }
+            snapshots += (window.report.snapshots ?? []).filter { stills[$0.t] != nil }.map {
+                var s = $0
+                s.label = label
+                s.atS = window.atS
+                s.beltKph = window.report.beltKph
+                return s
+            }
         }
         guard let report = FormRun.combine(windows, cues: cues, snapshots: snapshots, startedAt: started) else {
             if auto { autoFailures += 1 }

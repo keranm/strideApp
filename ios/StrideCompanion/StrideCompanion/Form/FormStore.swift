@@ -18,10 +18,11 @@ final class FormStore {
     static func keep(_ images: [Double: Data], for report: FormReport) -> FormReport {
         var report = report
         try? FileManager.default.createDirectory(at: stills, withIntermediateDirectories: true)
-        report.snapshots = report.snapshots?.map { snap in
+        report.snapshots = report.snapshots?.enumerated().map { i, snap in
             var snap = snap
             if let data = images[snap.t] {
-                let name = "\(report.id.uuidString)-\(snap.kind.rawValue).jpg"
+                // Numbered: a run has two of each kind, and one must not overwrite the other.
+                let name = "\(report.id.uuidString)-\(i)-\(snap.kind.rawValue).jpg"
                 if (try? data.write(to: still(name), options: [.atomic, .completeFileProtection])) != nil { snap.file = name }
             }
             return snap
@@ -32,7 +33,7 @@ final class FormStore {
     init() {
         if let data = try? Data(contentsOf: file),
            let saved = try? JSONDecoder().decode([FormReport].self, from: data) {
-            reports = saved
+            reports = saved.map(FormRun.restaged)
         }
     }
 
@@ -49,9 +50,19 @@ final class FormStore {
         persist()
     }
 
-    /// The look before this one, for "since last time".
+    /// The one before this to compare with: a run with a run, a look with a
+    /// look, at something like the same pace. A walk says nothing about a run.
     func previous(to report: FormReport) -> FormReport? {
-        reports.first { $0.recordedAt < report.recordedAt }
+        Self.comparable(to: report, in: reports)
+    }
+
+    nonisolated static func comparable(to report: FormReport, in reports: [FormReport]) -> FormReport? {
+        reports.first { r in
+            guard r.recordedAt < report.recordedAt, r.isRun == report.isRun,
+                  (r.cadenceSpm >= FormStages.runningSpm) == (report.cadenceSpm >= FormStages.runningSpm) else { return false }
+            guard let a = r.beltKph, let b = report.beltKph else { return true }
+            return abs(a - b) <= max(a, b) * 0.25
+        }
     }
 
     private func persist() {

@@ -54,6 +54,6 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Stride watches your running form side-on and measures it on this phone, to coach you as you run. No video is saved, and nothing is uploaded.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Stride saves each treadmill walk to Apple Health, with its distance, energy and heart rate, so it counts toward your rings.</string>
+	<string>Stride saves each treadmill workout to Apple Health, with its distance, energy and heart rate, so it counts toward your rings.</string>
 </dict>
 </plist>
