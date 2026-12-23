@@ -34,7 +34,7 @@
   --bg-1:#0a1533;
   --ink:#eaf0ff;
   --ink-dim:#7f92c4;
-  --ink-faint:#44548a;
+  --ink-faint:#7186bf;
   --accent:#39e0ff;        /* primary cyan */
   --accent-warm:#ff9d3c;   /* progress / effort */
   --good:#5dff9b;
@@ -54,13 +54,25 @@ html,body{
 }
 *:focus{outline:none}
 button{-webkit-tap-highlight-color:rgba(0,0,0,0);outline:none}
+
+/* The backdrop is a layer of its own. Left on the page itself, the console
+   repaints the gradients on every frame that anything moves: 20 fps, not 55. */
 /* Depth: a soft radial lift behind the track, like the reference. */
-body::before{
-  content:"";position:absolute;top:0;right:0;bottom:0;left:0;
+#backdrop{
+  position:absolute;left:0;top:0;width:1280px;height:800px;will-change:transform;
   background:radial-gradient(ellipse 900px 520px at 50% 44%,
     rgba(28,58,140,.55) 0%, rgba(10,21,51,.25) 45%, transparent 72%);
   pointer-events:none;
 }
+/* ---- the cockpit ---------------------------------------------------------
+   One still drawing of the frame everything sits in and the floor under it. A
+   band of light comes towards you along the floor while the belt is moving:
+   one small layer. A whole moving floor in 3D cost the console half its frames. */
+#sweep{position:absolute;left:190px;top:330px;width:900px;height:44px;opacity:0;pointer-events:none;will-change:transform,opacity;
+  background:radial-gradient(450px 20px at 50% 60%,rgba(110,215,255,.34),rgba(110,215,255,0))}
+#sweep.go{animation:sweep 5.5s cubic-bezier(.55,.05,.9,.6) infinite}
+@keyframes sweep{0%{transform:translateY(0) scale(.5,.3);opacity:0}25%{opacity:.7}85%{opacity:.8}100%{transform:translateY(190px) scale(1.25,1);opacity:0}}
+#frame{position:absolute;left:0;top:0;width:1280px;height:800px;pointer-events:none}
 
 .screen{position:absolute;top:0;right:0;bottom:0;left:0;display:none}
 .screen.on{display:block}
@@ -72,32 +84,38 @@ body::before{
   padding:0 32px;color:var(--ink-dim);font-size:16px;letter-spacing:.04em;
 }
 .topbar .state{
+  position:absolute;left:50%;top:12px;-webkit-transform:translateX(-50%);transform:translateX(-50%);white-space:nowrap;
   color:var(--accent);font-weight:600;text-transform:uppercase;
   letter-spacing:.18em;font-size:15px;
   border:2px solid currentColor;border-radius:16px;padding:5px 20px;
   transition:color .2s,border-color .2s,background .2s;
 }
 .topbar .state[data-mode="running"]{
-  background:rgba(93,255,155,.12);color:var(--good);
+  box-shadow:0 0 16px rgba(93,255,155,.3),inset 0 0 12px rgba(93,255,155,.14);background:rgba(10,60,56,.8);color:var(--good);
 }
 .topbar .state[data-mode="ready"]{color:var(--ink-faint)}
 .topbar .state[data-mode="paused"]{color:var(--accent-warm)}
 
 /* ---- side gauges -------------------------------------------------------- */
-.side{position:absolute;top:142px;width:250px;text-align:center}
+.side{position:absolute;top:134px;width:250px;text-align:center}
 .side.left{left:24px}
 .side.right{right:24px}
 .side .label{
-  font-size:15px;letter-spacing:.22em;text-transform:uppercase;
-  color:var(--ink-dim);margin-bottom:6px;
+  font-size:19px;letter-spacing:.08em;font-weight:500;text-transform:uppercase;
+  color:#9fc6ea;margin-bottom:6px;
 }
 .side .value{
-  font-size:104px;font-weight:200;line-height:1;
+  font-size:98px;font-weight:300;line-height:1;letter-spacing:-.03em;
   font-variant-numeric:tabular-nums;
+  text-shadow:0 0 22px rgba(120,200,255,.5);
 }
+/* the arcs either side of the hero */
+.arcs{position:absolute;left:0;top:110px;width:1280px;height:400px;pointer-events:none}
+.breath{will-change:opacity;animation:breath 6s ease-in-out infinite}
+@keyframes breath{0%,100%{opacity:.55}50%{opacity:1}}
 .side .unit{font-size:18px;color:var(--ink-dim);margin-top:4px}
 .side .target{
-  margin-top:14px;font-size:15px;color:var(--ink-faint);
+  margin-top:12px;font-size:15px;color:#7f9cc8;
   font-variant-numeric:tabular-nums;
 }
 .side .target b{color:var(--accent);font-weight:600}
@@ -105,9 +123,9 @@ body::before{
 /* Simple tick column, stands in for the reference's arc gauge. Ends clear of
    the coach band at 478 — a column running under the ribbon looked severed. */
 .ticks{margin-top:16px;height:112px;display:flex;flex-direction:column-reverse;align-items:center}
-.ticks i{display:block;width:44px;height:3px;margin-top:5px;background:var(--track-line);border-radius:2px;transition:background .25s}
-.ticks i.on{background:var(--accent)}
-.side.right .ticks i.on{background:var(--accent-warm)}
+.ticks i{display:block;width:44px;height:3px;margin-top:5px;background:#1f3a6e;border-radius:2px;transition:background .25s}
+.ticks i.on{background:var(--accent);box-shadow:0 0 7px rgba(57,224,255,.7)}
+.side.right .ticks i.on{background:var(--accent-warm);box-shadow:0 0 7px rgba(255,157,60,.7)}
 
 /* ---- centre: track ------------------------------------------------------
    The rail, the lanes and the head dot are all generated from STRIDE.track
@@ -117,10 +135,10 @@ body::before{
 .stage svg{width:732px;height:404px}
 .lap{
   position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;pointer-events:none;
+  align-items:center;justify-content:center;pointer-events:none;padding-top:22px;
 }
 .lap .n{
-  font-size:144px;font-weight:200;line-height:.9;
+  font-size:128px;font-weight:200;line-height:.9;
   font-variant-numeric:tabular-nums;
   text-shadow:0 0 44px rgba(57,224,255,.45);
 }
@@ -163,10 +181,10 @@ body::before{
   position:absolute;left:0;right:0;top:566px;height:92px;
   display:flex;align-items:center;justify-content:center;
 }
-.metric{display:flex;flex-direction:column;align-items:center;min-width:150px;margin:0 37px}
+.metric{display:flex;flex-direction:column;align-items:center;min-width:150px;margin:0 0;width:220px}
 .metric .k{
   font-size:13px;letter-spacing:.2em;text-transform:uppercase;
-  color:var(--ink-faint);margin-bottom:6px;
+  color:#8fb0da;margin-bottom:6px;
 }
 .metric .v{font-size:42px;font-weight:300;font-variant-numeric:tabular-nums}
 .metric .v small{font-size:17px;color:var(--ink-dim);margin-left:4px}
@@ -180,24 +198,33 @@ body::before{
   padding:0 34px;
 }
 button{
-  flex:1;max-width:160px;height:76px;margin:0 8px;
+  flex:1;max-width:152px;height:74px;margin:0 11px;
   /* Without this the WebView waits ~300ms disambiguating a double-tap. */
   touch-action:manipulation;
-  background:rgba(22,37,90,.55);
-  border:2px solid var(--track-line);
-  border-radius:30px;
-  color:var(--ink);font-size:16px;letter-spacing:.08em;
+  background:linear-gradient(180deg,rgba(38,74,132,.62),rgba(16,34,78,.72));
+  border:1.5px solid #3f78b8;
+  border-radius:12px;
+  box-shadow:inset 0 0 16px rgba(80,170,255,.16),0 0 0 6px rgba(12,26,60,.75),0 0 0 7px rgba(66,120,180,.35);
+  color:var(--ink);font-size:16px;letter-spacing:.06em;
   font-family:inherit;
   transition:background .15s,border-color .15s,transform .06s;
 }
 button:active,button.down{transform:scale(.96);background:rgba(57,224,255,.28)}
+/* a lit bar let into the top and bottom of each control */
+.controls button{position:relative}
+.controls button:before,.controls button:after{content:"";position:absolute;left:28%;right:28%;height:3px;border-radius:2px;
+  background:#5fe3ff;box-shadow:0 0 9px rgba(95,227,255,.9)}
+.controls button:before{top:-2px}
+.controls button:after{bottom:-2px}
+.controls button.active:before,.controls button.active:after{background:#7dffb0;box-shadow:0 0 9px rgba(93,255,155,.9)}
+.controls button.stop:before,.controls button.stop:after{background:#ff7d93;box-shadow:0 0 9px rgba(255,92,122,.9)}
 button.primary{border-color:var(--accent);color:var(--accent)}
-button.stop{border-color:var(--alert);color:var(--alert)}
+button.stop{border-color:var(--alert);color:#ff8095;background:linear-gradient(180deg,rgba(112,28,52,.72),rgba(64,16,38,.8))}
 /* Dim what isn't useful in the current state, so START/STOP read clearly. */
 button.muted{opacity:.4}
 button.active{
   border-color:var(--good);color:var(--good);
-  background:rgba(93,255,155,.14);opacity:1;
+  background:linear-gradient(180deg,rgba(28,112,84,.7),rgba(12,60,56,.78));opacity:1;
 }
 button.pulse{animation:pulse .9s ease-out 2}
 @keyframes pulse{
@@ -247,14 +274,14 @@ button.pulse{animation:pulse .9s ease-out 2}
 .picks{margin-top:66px;display:flex;justify-content:center}
 .pick{
   flex:none;width:288px;height:224px;margin:0 20px;
-  background:rgba(22,37,90,.5);border:2px solid var(--track-line);
-  border-radius:38px;color:var(--ink);font-family:inherit;
+  background:linear-gradient(180deg,rgba(30,60,116,.55),rgba(12,26,62,.62));border:1.5px solid #34629c;box-shadow:inset 0 0 26px rgba(80,170,255,.10);
+  border-radius:18px;color:var(--ink);font-family:inherit;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   max-width:none;
   transition:background .15s,border-color .15s,transform .08s;
 }
 .pick:active,.pick.down{transform:scale(.97);background:rgba(57,224,255,.2)}
-.pick .glyph{font-size:66px;line-height:1}
+.pick .glyph{display:block;width:186px;height:130px;margin:-22px auto -14px}
 .pick .name{margin-top:18px;font-size:26px;letter-spacing:.22em;text-transform:uppercase}
 .pick .hint{margin-top:8px;font-size:15px;color:var(--ink-faint)}
 .welcome .foot{position:absolute;bottom:44px;color:var(--ink-faint);font-size:16px}
@@ -270,7 +297,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 .card{
   /* Six of these have to fit 1280px with room to breathe at both ends. */
   flex:none;width:178px;margin:0 8px;padding:26px 0;
-  background:rgba(22,37,90,.4);border:2px solid var(--track-line);border-radius:26px;
+  background:linear-gradient(180deg,rgba(30,60,116,.55),rgba(12,26,62,.62));border:1.5px solid #34629c;box-shadow:inset 0 0 26px rgba(80,170,255,.10);border-radius:14px;
   display:flex;flex-direction:column;align-items:center;
 }
 .card .k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
@@ -295,7 +322,7 @@ button.pulse{animation:pulse .9s ease-out 2}
   background:rgba(10,21,51,.96);
   border:2px solid rgba(57,224,255,.34);
   border-left:3px solid var(--accent);
-  border-radius:18px;
+  border-radius:12px;
   z-index:40;                       /* over the fan menu, under the overlays */
   opacity:0;
   transform:translateY(10px);
@@ -335,14 +362,14 @@ button.pulse{animation:pulse .9s ease-out 2}
 .chips{margin-top:26px;display:flex;justify-content:center}
 .chip{
   flex:none;width:112px;height:64px;margin:0 7px;max-width:none;
-  border-radius:20px;font-size:19px;
+  border-radius:12px;font-size:19px;
 }
 .chip.on{border-color:var(--accent);color:var(--accent);background:rgba(57,224,255,.14)}
 .plans{margin-top:30px;display:flex;justify-content:center}
 .plan{
   position:relative;
   flex:none;width:250px;margin:0 11px;padding:22px 16px 18px;max-width:none;height:auto;
-  background:rgba(22,37,90,.5);border:2px solid var(--track-line);border-radius:30px;
+  background:linear-gradient(180deg,rgba(30,60,116,.55),rgba(12,26,62,.62));border:1.5px solid #34629c;box-shadow:inset 0 0 26px rgba(80,170,255,.10);border-radius:16px;
   color:var(--ink);font-family:inherit;display:block;text-align:center;
 }
 .plan:active,.plan.down{transform:scale(.97);background:rgba(57,224,255,.2)}
@@ -410,14 +437,17 @@ button.pulse{animation:pulse .9s ease-out 2}
    Canvas rather than SVG: this repaints at 5 Hz on a 2016 MediaTek, and
    rebuilding a few dozen path nodes per frame as DOM would not hold up. */
 .path{position:absolute;left:274px;top:62px;width:732px;height:404px}
+#ping{position:absolute;left:0;top:0;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:20px;
+      border:2px solid #9fefff;will-change:transform,opacity;animation:ping 3.2s ease-out infinite}
+@keyframes ping{0%{transform:scale(.5);opacity:.85}75%,100%{transform:scale(1.9);opacity:0}}
 .path canvas{display:block;width:732px;height:404px}
 .pathinfo{
-  position:absolute;left:0;right:0;top:16px;text-align:center;pointer-events:none;
+  position:absolute;left:0;right:0;top:8px;text-align:center;pointer-events:none;
 }
 .pathinfo .seg{
-  font-size:15px;letter-spacing:.26em;text-transform:uppercase;color:var(--accent);
+  font-size:20px;font-weight:600;letter-spacing:.06em;text-shadow:0 0 14px rgba(57,224,255,.5);text-transform:uppercase;color:var(--accent);
 }
-.pathinfo .sub{margin-top:6px;font-size:14px;color:var(--ink-faint)}
+.pathinfo .sub{margin-top:5px;font-size:15px;color:#8fb0da}
 .suggest{
   position:absolute;left:0;right:0;bottom:8px;text-align:center;pointer-events:none;
   font-size:16px;color:var(--ink-dim);
@@ -436,6 +466,24 @@ button.pulse{animation:pulse .9s ease-out 2}
 <body>
 
 <!-- ======================= WELCOME ==================================== -->
+<div id="backdrop"><svg id="frame" viewBox="0 0 1280 800">
+  <defs><linearGradient id="trayG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16305f" stop-opacity=".85"/><stop offset="1" stop-color="#0a1734" stop-opacity=".9"/></linearGradient>
+    <radialGradient id="poolG" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(640 330) scale(430 260)"><stop offset="0" stop-color="#265cbe" stop-opacity=".34"/><stop offset="1" stop-color="#265cbe" stop-opacity="0"/></radialGradient>
+    <radialGradient id="floorG" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(640 500) scale(620 190)"><stop offset="0" stop-color="#46aae6" stop-opacity=".36"/><stop offset="1" stop-color="#46aae6" stop-opacity="0"/></radialGradient></defs>
+  <rect width="1280" height="800" fill="url(#poolG)"/>
+  <path d="M276 300L-1981 700M302 300L-1794 700M328 300L-1606 700M354 300L-1419 700M380 300L-1232 700M406 300L-1045 700M432 300L-858 700M458 300L-670 700M484 300L-483 700M510 300L-296 700M536 300L-109 700M562 300L78 700M588 300L266 700M614 300L453 700M640 300L640 700M666 300L827 700M692 300L1014 700M718 300L1202 700M744 300L1389 700M770 300L1576 700M796 300L1763 700M822 300L1950 700M848 300L2138 700M874 300L2325 700M900 300L2512 700M926 300L2699 700M952 300L2886 700M978 300L3074 700M1004 300L3261 700M-20 347H1300M-20 351H1300M-20 356H1300M-20 361H1300M-20 367H1300M-20 375H1300M-20 385H1300M-20 398H1300M-20 415H1300M-20 440H1300M-20 479H1300M-20 547H1300M-20 700H1300" fill="none" stroke="url(#floorG)" stroke-width="1.2"/>
+  <g id="frameTop"><path d="M0 0H1280V56H1026L990 28H792L764 56H516L488 28H290L254 56H0Z" fill="url(#trayG)" opacity=".55"/>
+  <path d="M0 56H254L290 28H488L516 56H764L792 28H990L1026 56H1280" fill="none" stroke="#3d6fa8" stroke-width="1.5" opacity=".75"/>
+  <path d="M400 38H452L462 46H508M880 38H828L818 46H772" fill="none" stroke="#4d8fc8" stroke-width="3" opacity=".5"/></g>
+  <g id="frameTray"><path d="M0 646H146Q160 646 167 634L200 578Q207 564 222 564H1058Q1073 564 1080 578L1113 634Q1120 646 1134 646H1280V800H0Z" fill="url(#trayG)" opacity=".5"/>
+  <path d="M0 646H146Q160 646 167 634L200 578Q207 564 222 564H1058Q1073 564 1080 578L1113 634Q1120 646 1134 646H1280" fill="none" stroke="#4680bc" stroke-width="1.5"/>
+  <path d="M530 584V642M640 584V642M750 584V642" stroke="none"/>
+  <path d="M52 604H98L118 588H172M52 622H128L140 610H158M1228 604H1182L1162 588H1108M1228 622H1152L1140 610H1122" fill="none" stroke="#3d6fa8" stroke-width="1.3" opacity=".75"/>
+  <path d="M49 601h6v6h-6zM49 619h6v6h-6zM1225 601h6v6h-6zM1225 619h6v6h-6z" fill="#4d8fc8" opacity=".8"/>
+  <path d="M420 584V640M640 584V640M860 584V640" stroke="#4680bc" stroke-width="1" opacity=".6"/>
+  <rect x="20" y="662" width="1240" height="120" rx="14" fill="#0e1f45" fill-opacity=".75" stroke="#39659c" stroke-width="1.3"/></g>
+</svg></div>
+<div id="sweep"></div>
 <div class="screen" id="screenWelcome">
   <div class="topbar">
     <div id="wClock">—</div>
@@ -455,11 +503,11 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="hello" id="whoName">Welcome</div>
       <div class="ask">On your own, or guided?</div>
       <div class="picks">
-        <button class="pick" id="pickCasual"><span class="glyph">🚶</span>
+        <button class="pick" id="pickCasual"><img class="glyph" src="original/casual.webp" alt="">
           <span class="name">Casual</span><span class="hint">you choose everything</span></button>
-        <button class="pick" id="pickRoutes" style="display:none"><span class="glyph">🗺️</span>
+        <button class="pick" id="pickRoutes" style="display:none"><img class="glyph" src="original/routes.webp" alt="">
           <span class="name">My routes</span><span class="hint">a workout you have already done</span></button>
-        <button class="pick" id="pickGuided"><span class="glyph">⛰️</span>
+        <button class="pick" id="pickGuided"><img class="glyph" src="original/guided.webp" alt="">
           <span class="name">Guided</span><span class="hint">the hill is handled for you</span></button>
       </div>
     </div>
@@ -486,6 +534,21 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div class="state" id="mode" data-mode="ready">ready</div>
     <div id="date">—</div>
   </div>
+
+  <svg class="arcs breath" style="left:240px;width:110px" viewBox="240 0 110 400" fill="none"><path id="incHalo" stroke="#39e0ff" stroke-width="19" opacity=".22" pathLength="1000" stroke-dasharray="0 1000"/></svg>
+  <svg class="arcs breath" style="left:930px;width:110px;animation-delay:-3s" viewBox="930 0 110 400" fill="none"><path id="spdHalo" stroke="#ff9d3c" stroke-width="19" opacity=".22" pathLength="1000" stroke-dasharray="0 1000"/></svg>
+  <svg class="arcs" viewBox="0 0 1280 400">
+    <g fill="none">
+      <path id="arcTicksL" stroke="#4d8fc8" stroke-width="1.6" opacity=".75"/>
+      <path id="arcTicksR" stroke="#b9803f" stroke-width="1.6" opacity=".75"/>
+      <path class="arcBedL" stroke="#17345f" stroke-width="7"/><path class="arcBedR" stroke="#3d2f2a" stroke-width="7"/>
+      <path class="arcRimL" stroke="#4d8fc8" stroke-width="1.2" opacity=".8"/><path class="arcRimR" stroke="#b9803f" stroke-width="1.2" opacity=".8"/>
+      <path id="incArc" stroke="#6fe6ff" stroke-width="6" pathLength="1000" stroke-dasharray="0 1000"/>
+      <path id="spdArc" stroke="#ffb05c" stroke-width="6" pathLength="1000" stroke-dasharray="0 1000"/>
+      <path d="M216 38H246L268 62" stroke="#4d8fc8" stroke-width="1.4"/><path d="M1064 38H1034L1012 62" stroke="#b9803f" stroke-width="1.4"/>
+      <circle cx="268" cy="62" r="3" fill="#6fe6ff"/><circle cx="1012" cy="62" r="3" fill="#ffb05c"/>
+    </g>
+  </svg>
 
   <!-- incline -->
   <div class="side left">
@@ -517,7 +580,8 @@ button.pulse{animation:pulse .9s ease-out 2}
   </div>
 
   <div class="path" id="path">
-    <canvas id="pathCanvas" width="732" height="404"></canvas>
+    <canvas id="pathCanvas" width="549" height="303"></canvas>
+    <div id="ping"></div>
     <div class="pathinfo">
       <div class="seg" id="segName"></div>
       <div class="sub" id="segSub"></div>
@@ -544,18 +608,12 @@ button.pulse{animation:pulse .9s ease-out 2}
       <!-- lanes, inside the rail -->
       <g id="lanes" fill="none" stroke="var(--track-line)" stroke-width="2"></g>
       <!-- The lap just finished, being erased from behind by the new one, so
-           the ring stays whole and the dot never stops to wait for a redraw. -->
-      <path id="tail"
-            fill="none" stroke="rgba(57,224,255,.22)" stroke-width="6"
-            stroke-linecap="round"
-            pathLength="1000" stroke-dasharray="0 1000"/>
-      <!-- lap progress -->
-      <path id="progress"
-            fill="none" stroke="url(#prog)" stroke-width="7"
-            stroke-linecap="round" filter="url(#glow)"
-            pathLength="1000" stroke-dasharray="0 1000"/>
-      <line id="startTick" stroke="var(--ink-dim)" stroke-width="2"/>
-      <circle id="dot" cx="0" cy="0" r="9" fill="#eaf0ff" filter="url(#glow)"/>
+           the ring stays whole. -->
+      <path id="tail" fill="rgba(57,224,255,.2)"/>
+      <path id="progHalo" fill="url(#prog)" opacity=".2"/>
+      <path id="progress" fill="url(#prog)"/>
+      <path id="startTick" stroke="#cfe6ff" stroke-width="2.5"/>
+      <circle id="dot" cx="0" cy="0" r="9" fill="#eaf0ff" stroke="#bfe9ff" stroke-opacity=".28" stroke-width="14"/>
     </svg>
     <div class="lap">
       <div class="n" id="lap">0</div>
@@ -1003,33 +1061,50 @@ function ticks(el, n, active){
 }
 
 /* --- the 400 m track -----------------------------------------------------
-   The canonical stadium: two 248px straights closed by r=158 semicircles,
-   centred in the 732x404 hero. Face-on here — the oblique squash exists for
-   the UIs that are short of vertical space, and this one is not.
-
-   Everything the ring needs comes out of this one object, so the rail the dot
-   runs on and the rail that is drawn cannot drift apart. */
-const TRACK = STRIDE.track({straight:248, radius:158, cx:366, cy:202, squash:1});
-
+   Lying on the floor of light rather than standing up on the glass: the near
+   straight is longer and thicker than the far one. The rail, the lanes, the lit
+   lap and the dot all come out of this one object, so they cannot drift apart. */
+const TRACK = STRIDE.groundTrack({half:.8, d:4, cx:366, hy:-216, fx:628, fy:1720});
+const LANE_W = .036;
 const progress = $('progress'), tail = $('tail'), dot = $('dot');
-progress.setAttribute('d', TRACK.pathD(0));
-tail.setAttribute('d', TRACK.pathD(0));
-
-/* Four lanes inside the rail. A stadium offset inwards keeps its straights and
-   loses radius, which is exactly what keeps lanes parallel round the bends. */
-[20, 36, 52, 68].forEach(inset => {
+[.09, -.09, -.19, -.29, -.39].forEach(out => {
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', TRACK.pathD(inset));
+  p.setAttribute('d', TRACK.line(out));
   $('lanes').appendChild(p);
 });
-
-/* Start/finish, struck outwards along the rail's own normal. */
 (() => {
-  const p = TRACK.atFraction(0);
-  const t = $('startTick');
-  t.setAttribute('x1', p.x); t.setAttribute('y1', p.y);
-  t.setAttribute('x2', p.x + p.nx * 15); t.setAttribute('y2', p.y + p.ny * 15);
+  const a = TRACK.at(0, .2), b = TRACK.at(0, -.42);
+  $('startTick').setAttribute('d', 'M' + a.x + ' ' + a.y + 'L' + b.x + ' ' + b.y);
 })();
+
+/* --- the arcs ------------------------------------------------------------- */
+(() => {
+  // One circle each side, bulging away from the middle. Bottom to top, so a
+  // dash grows upwards.
+  const R = 300, SPREAD = .60, C = [566, 714], cy = 198;
+  const pt = (side, a, r) => {
+    const x = C[side] + (side ? 1 : -1) * r * Math.cos(a);
+    return x.toFixed(1) + ' ' + (cy - r * Math.sin(a)).toFixed(1);
+  };
+  const arc = (side, r) => 'M' + pt(side, -SPREAD, r) + 'A' + r + ' ' + r + ' 0 0 ' + (side ? 0 : 1) + ' ' + pt(side, SPREAD, r);
+  [['L', 0], ['R', 1]].forEach(q => {
+    document.querySelector('.arcBed' + q[0]).setAttribute('d', arc(q[1], R));
+    document.querySelector('.arcRim' + q[0]).setAttribute('d', arc(q[1], R + 8));
+    let d = '';
+    for (let i = 0; i <= 40; i++){
+      const a = -SPREAD + 2 * SPREAD * i / 40;
+      d += 'M' + pt(q[1], a, R + 13) + 'L' + pt(q[1], a, R + (i % 10 ? 19 : 30));
+    }
+    $('arcTicks' + q[0]).setAttribute('d', d);
+  });
+  ['incArc', 'incHalo'].forEach(id => $(id).setAttribute('d', arc(0, R)));
+  ['spdArc', 'spdHalo'].forEach(id => $(id).setAttribute('d', arc(1, R)));
+})();
+function arcTo(id, f){
+  const d = (Math.max(0, Math.min(1, f)) * 1000).toFixed(1) + ' 1000';
+  $(id + 'Arc').setAttribute('stroke-dasharray', d);
+  $(id + 'Halo').setAttribute('stroke-dasharray', d);
+}
 
 /* --- screens ------------------------------------------------------------- */
 const SCREENS = {welcome:'screenWelcome', warmup:'screenHud', running:'screenHud',
@@ -1117,58 +1192,19 @@ setInterval(() => {
   }
 }, 5000);
 
-/* --- the path ahead ------------------------------------------------------
-   A ribbon receding to a vanishing point, scrolling towards the walker.
+/* --- the ground ahead ----------------------------------------------------
+   A wireframe of the plan's own hills, seen from just behind you. The route
+   winds away through it and the ground it lies on is the plan: a climb two
+   minutes out is already standing up in the distance. The mountains either side
+   are scenery and keep well clear of the route.
 
-   The geometry is one idea: for a point `d` metres ahead, a perspective factor
-   p = near / (near + d) shrinks it towards the horizon. Everything — width,
-   lateral meander, and the rise or fall of the ground — is that one factor
-   applied to a world-space offset, which is why a hill genuinely looks like it
-   is approaching rather than like a graph scrolling sideways.
-
-   Elevation is the point of the whole thing: the path's height at distance d
-   comes from the *plan*, so an eight percent climb two minutes out is already
-   visible, rising into the distance, before you reach it. */
+   Drawn far to near, each strip filled before the next one goes over it, which
+   is all the hidden-line removal it needs. */
 const pathCv = $('pathCanvas'), pctx = pathCv.getContext('2d');
 const PW = 732, PH = 404;
-
-/* The path ahead, obliquely.
-
-   The walker stands bottom-left and the path recedes up and to the right. Its
-   curves are a *meandering path* — lateral wander — with elevation laid on top,
-   so a climb both rises and carries on snaking. An oblique view keeps the
-   meander legible where a head-on one would compress every bend into a few
-   pixels near the vanishing point, and keeps the hill readable where a flat
-   side-on elevation chart would lose the wander entirely.
-
-   Everything is measured relative to the walker, so the path always flows from
-   underfoot rather than beside it, and both the far end and the edges fade
-   rather than being cut off. */
-const X0 = PW * 0.12, Y0 = PH * 0.82;   // where the walker stands
-/* Pulled in from the corner deliberately: the far end is the gap the ridges
-   part around, and a vanishing point jammed against the right edge leaves no
-   room for mountains on both sides of it. */
-const SPAN = 520;                        // screen length of the whole view
-/* Shallow on purpose. At 32° the path climbed the screen steeply just by
-   receding, so a flat walk looked like a hill and the two were impossible to
-   tell apart — the first thing the first real walk exposed. Nearly level now,
-   so height on screen means height on the ground. */
-const THETA = 19 * Math.PI / 180;        // how obliquely it recedes
-const CT = Math.cos(THETA), ST = Math.sin(THETA);
-const KDEPTH = 45;                       // metres to half perspective scale
-const SEE_AHEAD = 260;                   // metres of path drawn
-const LAT_SCALE = 15;                    // px per metre of lateral wander, near
-const ELEV_SCALE = 26;                   // px per metre of rise, near
-const HALF_W = 1.5;                      // path half-width, metres
-const WIDTH_SCALE = 15;
-
-/* Distances sampled along the path: dense underfoot, sparse where a metre is
-   worth a fraction of a pixel. Built once. */
-const SAMPLES_U = (function(){
-  const out = [];
-  for (let u = 0; u < SEE_AHEAD; u = u < 4 ? u + 1 : u * 1.06) out.push(u);
-  return out;
-})();
+pctx.scale(.75, .75);                            // three-quarter size: a third off the console's work
+const CX = 366, HORIZON = 128, FOCAL = 300, EYE = 15, YOU_Z = 25;   // metres, and px per metre at 1 m
+const SEE = 184, STEP = 4, THIN = 60, RISE = 2.1;                   // THIN: where the net halves, and halves again at twice that; RISE: hills drawn taller
 
 let planSteps = [], planName = '';
 let elevMarks = [];
@@ -1200,290 +1236,146 @@ function elevAt(t){
 /* Lateral wander at a world position, metres. Two waves so it never reads as a
    sine test pattern. */
 function bendAt(w){
-  return Math.sin(w / 34) * 9 + Math.sin(w / 79) * 5;
+  return Math.sin(w / 21) * 7 + Math.sin(w / 53) * 9;
 }
 
-/* Oblique projection of a point u metres ahead. */
-function project(u, ctx, flat){
-  const p = KDEPTH / (KDEPTH + u);          // perspective scale, 1 → 0
-  const along = SPAN * (1 - p);             // screen distance travelled
-  const lat = (bendAt(ctx.world + u) - ctx.bend0) * p * LAT_SCALE;
-  const rise = flat ? 0
-    : (elevAt(ctx.t0 + u / ctx.paceMs) - ctx.elev0) * p * ELEV_SCALE;
-  return {
-    // Lateral offset runs perpendicular to the direction of travel.
-    x: X0 + along * CT + lat * ST,
-    y: Y0 - along * ST + lat * CT - rise,
-    hw: HALF_W * p * WIDTH_SCALE,
-    p: p,
-  };
+function hash2(x, z){ const v = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return v - Math.floor(v); }
+function lump(x, z){
+  const xi = Math.floor(x), zi = Math.floor(z), a = x - xi, b = z - zi;
+  const u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+  const p = hash2(xi, zi), q = hash2(xi + 1, zi), m = hash2(xi, zi + 1), n = hash2(xi + 1, zi + 1);
+  return p + (q - p) * u + (m - p) * v + (p - q - m + n) * u * v;
+}
+/* How far the scenery stands above the route's own height, `off` metres to one side. */
+function mountain(x, w, off){
+  const a = Math.abs(off);
+  if (a < 7) return 0;
+  const k = Math.min(1, (a - 7) / 40), n = lump(x / 30, w / 34), m = lump(x / 11 + 40, w / 12);
+  return k * k * (3 - 2 * k) * (n * n * 46 + m * 5);
 }
 
-/* --- scenery -------------------------------------------------------------
-   Low-poly ridges and pines in the interface blues, each drifting at its own
-   parallax rate. Two facets per peak — one lit, one shaded — is enough to read
-   as geodesic without becoming a landscape renderer. */
-function hash(i){
-  const x = Math.sin(i * 12.9898) * 43758.5453;
-  return x - Math.floor(x);
+/* Fades the drawing out to nothing at its edges. */
+const FADE = [[0, 0, 150, 0], [PW, 0, PW - 150, 0], [0, PH, 0, PH - 92], [0, 44, 0, 96]].map(w => {
+  const l = pctx.createLinearGradient(w[0], w[1], w[2], w[3]);
+  l.addColorStop(0, 'rgba(0,0,0,1)'); l.addColorStop(1, 'rgba(0,0,0,0)');
+  return {ink: l, x: Math.min(w[0], w[2]) , y: Math.min(w[1], w[3]), w: w[0] === w[2] ? PW : 150, h: w[1] === w[3] ? PH : 96};
+});
+
+/* The belt reports five times a second. In between, the ground carries on at
+   the belt's speed, so it flows instead of ticking. */
+let ground = null, groundTimer = 0;
+function terrain(s){
+  const now = performance.now(), d = s.distance || 0, v = (s.speed || 0) / 3.6;
+  if (!ground || Math.abs(ground.d - d) > 6) ground = {d: d, at: now};
+  ground.v = v + (d - ground.d) * .35;             // drift back to the true distance
+  if (v <= 0) ground.v = 0;
+  ground.t = s.elapsed || 0; ground.tAt = now; ground.pace = Math.max(.6, v);
+  if (!groundTimer) groundFrame();
+}
+function groundFrame(){
+  groundTimer = 0;
+  if (!ground || shownMode === null) return;
+  const now = performance.now();
+  ground.d += Math.max(0, ground.v) * Math.min(.5, (now - ground.at) / 1000);
+  ground.at = now;
+  drawGround(ground.d, ground.t + (ground.v > 0 ? Math.min(1, (now - ground.tAt) / 1000) : 0), ground.pace);
+  if (ground.v > 0 && !document.hidden) groundTimer = setTimeout(() => requestAnimationFrame(groundFrame), 85);
 }
 
-function ridge(offset, baseY, height, spacing, dark, light, cap, gapX, gapW){
-  const first = Math.floor(offset / spacing) - 1;
-  for (let i = first; i < first + (PW / spacing) + 3; i++){
-    const px = i * spacing - offset;
-    if (px < -spacing || px > PW + spacing) continue;
-    /* Flatten the range where the path runs off into the distance, so it has a
-       valley to emerge from rather than a peak to walk through. */
-    const near = Math.min(1, Math.abs(px - gapX) / gapW);
-    const gap = 0.08 + 0.92 * near * near;
-    const h = height * (0.55 + hash(i) * 0.65) * gap;
-    const w = spacing * (0.62 + hash(i + 99) * 0.3);
-    const apexX = px + (hash(i + 7) - 0.5) * spacing * 0.3;
-    const apexY = baseY - h;
-    // Shaded face.
-    pctx.beginPath();
-    pctx.moveTo(apexX, apexY);
-    pctx.lineTo(px - w, baseY);
-    pctx.lineTo(px + w * 0.1, baseY);
-    pctx.closePath();
-    pctx.fillStyle = dark;
-    pctx.fill();
-    // Lit face.
-    pctx.beginPath();
-    pctx.moveTo(apexX, apexY);
-    pctx.lineTo(px + w * 0.1, baseY);
-    pctx.lineTo(px + w, baseY);
-    pctx.closePath();
-    pctx.fillStyle = light;
-    pctx.fill();
-    // A facet near the summit, which is what sells the low-poly look.
-    if (cap){
-      pctx.beginPath();
-      pctx.moveTo(apexX, apexY);
-      pctx.lineTo(apexX - w * 0.22, apexY + h * 0.28);
-      pctx.lineTo(apexX + w * 0.24, apexY + h * 0.24);
-      pctx.closePath();
-      pctx.fillStyle = cap;
-      pctx.fill();
+/* The net is fixed to the ground, so a crossing's height never changes: worked
+   out once, kept while it is in sight. */
+let peaks = {};
+function peak(k, j){
+  const row = peaks[k] || (peaks[k] = {});
+  return row[j] !== undefined ? row[j] : (row[j] = mountain(j * STEP, k * STEP, j * STEP - bendAt(k * STEP)));
+}
+
+function drawGround(done, t0, pace){
+  const c = pctx, e0 = elevAt(t0), bx = bendAt(done), camX = bx + 9;
+  const high = u => (elevAt(t0 + u / pace) - e0) * RISE;
+  const X = (x, z) => CX + FOCAL * (x - camX) / z;
+  const Y = (y, z) => HORIZON + FOCAL * (EYE - y) / z;
+  c.clearRect(0, 0, PW, PH);
+  c.lineJoin = 'round'; c.lineCap = 'round';
+
+  const base = done - YOU_Z;                       // where the camera stands
+  let k = Math.floor((base + SEE) / STEP), prev = null;
+  const kEnd = Math.ceil((base + 15) / STEP);
+  for (const old in peaks) if (+old < kEnd - 2 || +old > k + 2) delete peaks[old];
+  for (; k >= kEnd; k--){
+    const w = k * STEP, z = w - base, by = z > THIN * 2 ? 4 : z > THIN ? 2 : 1;
+    if (by > 1 && k % 2) continue;
+    const u = z - YOU_Z, h = high(u), far = Math.max(0, 1 - z / SEE);
+    const show = k % 2 ? Math.min(1, (THIN - z) / 20) : 1;
+    // Low close to you, so nothing beside the camera stands in the way.
+    const near = Math.max(0, Math.min(1, (z - 22) / 60));
+    const half = (PW / 2 + 40) / FOCAL * z;
+    const j0 = Math.floor((camX - half) / STEP / 4) * 4, j1 = Math.ceil((camX + half) / STEP / 4) * 4;
+    const row = {z: z, u: u, j0: j0, j1: j1, by: by, at: {}};
+    for (let j = j0; j <= j1; j += by) row.at[j] = [X(j * STEP, z), Y(h + near * peak(k, j), z)];
+    if (prev){
+      // Fill the strip, so nearer ground hides what is behind it.
+      c.beginPath();
+      c.moveTo(-60, prev.at[prev.j0][1]);
+      for (let j = prev.j0; j <= prev.j1; j += prev.by) c.lineTo(prev.at[j][0], prev.at[j][1]);
+      for (let j = j1; j >= j0; j -= by) c.lineTo(row.at[j][0], row.at[j][1] + 1);
+      c.closePath();
+      c.fillStyle = 'rgb(' + Math.round(6 + 4 * far) + ',' + Math.round(20 + 14 * far) + ',' + Math.round(52 + 20 * far) + ')';
+      c.fill();
+      c.beginPath();
+      for (let j = Math.max(j0, prev.j0); j <= Math.min(j1, prev.j1); j += prev.by){
+        c.moveTo(prev.at[j][0], prev.at[j][1]); c.lineTo(row.at[j][0], row.at[j][1]);
+      }
+      c.lineWidth = 1; c.strokeStyle = 'rgba(84,190,236,' + (.24 + .3 * far).toFixed(3) + ')'; c.stroke();
     }
+    c.beginPath();
+    for (let j = j0; j <= j1; j += by) c[j === j0 ? 'moveTo' : 'lineTo'](row.at[j][0], row.at[j][1]);
+    c.lineWidth = 1.1; c.strokeStyle = 'rgba(104,214,250,' + ((.32 + .4 * far) * show).toFixed(3) + ')'; c.stroke();
+    if (prev) route(prev.u, Math.max(0, u));
+    prev = row;
   }
-}
 
-function pines(offset, baseY, size, spacing, colour, pts){
-  const first = Math.floor(offset / spacing) - 1;
-  let drawn = 0;
-  for (let i = first; i < first + (PW / spacing) + 3; i++){
-    if (drawn >= 2) break;               // one or two, never a forest
-    const x = i * spacing - offset + hash(i + 21) * spacing * 0.5;
-    if (x < -40 || x > PW + 40) continue;
-    const h = size * (0.7 + hash(i + 5) * 0.6);
-    const y = baseY + hash(i + 13) * 12;
-    /* Never on or under the line. A tree growing out of the path reads as a
-       mistake, so anything close to it in x at a similar depth is skipped. */
-    let clear = true;
-    for (let k = 0; k < pts.length; k++){
-      if (Math.abs(pts[k].y - y) < 55 && Math.abs(pts[k].x - x) < 90){ clear = false; break; }
-      if (pts[k].y > y + 10 && Math.abs(pts[k].x - x) < 60){ clear = false; break; }
+  /* The lit route, one strip's worth at a time so a crest can hide what is
+     behind it. Wider, fainter passes underneath stand in for a glow. */
+  function route(u1, u0){
+    if (u1 <= u0) return;
+    const n = Math.max(1, Math.ceil((u1 - u0) / 3)), pts = [];
+    for (let i = 0; i <= n; i++){
+      const u = u1 + (u0 - u1) * i / n, z = u + YOU_Z;
+      pts.push([X(bendAt(done + u), z), Y(high(u) + .12, z)]);
     }
-    if (!clear) continue;
-    drawn++;
-    pctx.fillStyle = colour;
-    for (let tier = 0; tier < 3; tier++){
-      const ty = y - tier * h * 0.26;
-      const tw = h * 0.30 * (1 - tier * 0.22);
-      pctx.beginPath();
-      pctx.moveTo(x, ty - h * 0.52);
-      pctx.lineTo(x - tw, ty);
-      pctx.lineTo(x + tw, ty);
-      pctx.closePath();
-      pctx.fill();
-    }
-  }
-}
-
-function drawPath(s){
-  pctx.clearRect(0, 0, PW, PH);
-
-  const done = s.distance || 0;
-  /* Floored so a stopped belt still draws a path rather than dividing by zero;
-     the view simply stops moving. */
-  const paceMs = Math.max(0.6, (s.speed || 0) / 3.6);
-  const ctx = {
-    world: done,
-    t0: s.elapsed || 0,
-    paceMs: paceMs,
-    bend0: bendAt(done),
-    elev0: elevAt(s.elapsed || 0),
-  };
-
-  /* Sample the path first: the scenery is placed around it, not the other way
-     round. */
-  const pts = SAMPLES_U.map(u => project(u, ctx, false));
-  const n = pts.length;
-  const vanishX = pts[n - 1].x;
-
-  /* Background, furthest and slowest first. Kept dim: this is scenery, and the
-     numbers around it are what someone is actually reading. */
-  ridge(done * 1.1, PH * 0.40, 122, 118, '#0d1836', '#121f45', null, vanishX, 210);
-  ridge(done * 2.2, PH * 0.50, 96,  92, '#111f45', '#16285a', '#1c3269', vanishX, 170);
-  pines(done * 5.5, PH * 0.60, 34, 150, 'rgba(22,40,92,.6)', pts);
-
-  /* Erase the scenery back towards the canvas edges, so it dissolves into the
-     page instead of ending on the hard rectangle of the canvas bounds. Done as
-     a composite wipe *before* the path is drawn, so the path keeps its own
-     edges. */
-  pctx.globalCompositeOperation = 'destination-out';
-  const wipes = [
-    [0, 0, PW * 0.20, 0],                       // left edge
-    [PW, 0, PW * 0.80, 0],                      // right edge
-    [0, PH * 0.62, 0, PH * 0.46],               // below the ridge bases
-    [0, 0, 0, PH * 0.18],                       // top, into the sky
-  ];
-  for (let i = 0; i < wipes.length; i++){
-    const g = pctx.createLinearGradient(wipes[i][0], wipes[i][1], wipes[i][2], wipes[i][3]);
-    g.addColorStop(0, 'rgba(0,0,0,1)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    pctx.fillStyle = g;
-    pctx.fillRect(0, 0, PW, PH);
-  }
-  /* Corners last: linear wipes leave them, and a corner is where a hard canvas
-     edge shows most. */
-  const vig = pctx.createRadialGradient(PW / 2, PH * 0.45, PH * 0.30,
-                                        PW / 2, PH * 0.45, PH * 0.95);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,1)');
-  pctx.fillStyle = vig;
-  pctx.fillRect(0, 0, PW, PH);
-  pctx.globalCompositeOperation = 'source-over';
-
-  pctx.lineCap = 'round';
-  pctx.lineJoin = 'round';
-
-  /* The level line: where the path would run if the ground stayed flat.
-     Without it there is nothing to judge height against, and a receding path is
-     indistinguishable from a climbing one. The gap between this and the real
-     line *is* the hill. */
-  const flatPts = SAMPLES_U.map(u => project(u, ctx, true));
-
-  /* ---- the ground ------------------------------------------------------
-     The path used to be a line in mid-air. It is standing on something now:
-     the solid between the path and the level plane below it, which is the
-     earth you are walking over. Climb and the earth thickens under you;
-     descend and the path cuts down into it; walk on the flat and it settles to
-     an even lip, so the line always has a surface beneath it and never floats.
-
-     Deliberately *not* a full ground plane spread out sideways. This is an
-     oblique projection, which has no horizon — widen a plane in it and the
-     ground stands on its edge like a mountainside. (Found the hard way in the
-     terrain spikes; see newUI.md.) A proper floor needs a pinhole camera,
-     which is spike 2's job and parked. What is here works within the
-     projection it has. */
-  const LIP = 11;                       // px of earth under a level path, near
-  pctx.beginPath();
-  pctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < n; i++) pctx.lineTo(pts[i].x, pts[i].y);
-  for (let i = n - 1; i >= 0; i--){
-    pctx.lineTo(flatPts[i].x, flatPts[i].y + LIP * pts[i].p);
-  }
-  pctx.closePath();
-  const soil = pctx.createLinearGradient(X0, Y0 + 30, X0 + SPAN * CT, Y0 - SPAN * ST);
-  soil.addColorStop(0,    'rgba(23,42,96,.92)');
-  soil.addColorStop(0.45, 'rgba(17,32,74,.62)');
-  soil.addColorStop(1,    'rgba(12,24,56,0)');
-  pctx.fillStyle = soil;
-  pctx.fill();
-
-  /* A lit edge along the top of the earth, right under the path. This is the
-     line that actually sells contact — without it the fill reads as a shadow
-     rather than as a surface the path is resting on. */
-  pctx.beginPath();
-  pctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < n; i++) pctx.lineTo(pts[i].x, pts[i].y);
-  pctx.lineWidth = 1.5;
-  pctx.strokeStyle = 'rgba(90,120,200,.34)';
-  pctx.stroke();
-
-  pctx.beginPath();
-  pctx.moveTo(flatPts[0].x, flatPts[0].y);
-  for (let i = 1; i < flatPts.length; i++) pctx.lineTo(flatPts[i].x, flatPts[i].y);
-  pctx.setLineDash([5, 9]);
-  pctx.lineWidth = 1.5;
-  pctx.strokeStyle = 'rgba(127,146,196,.30)';
-  pctx.stroke();
-  pctx.setLineDash([]);
-
-  /* The ribbon: a soft wash between the edges, no outline, so there is no hard
-     cut anywhere. */
-  pctx.beginPath();
-  pctx.moveTo(pts[0].x - pts[0].hw * ST, pts[0].y - pts[0].hw * CT);
-  for (let i = 1; i < n; i++) pctx.lineTo(pts[i].x - pts[i].hw * ST, pts[i].y - pts[i].hw * CT);
-  for (let i = n - 1; i >= 0; i--) pctx.lineTo(pts[i].x + pts[i].hw * ST, pts[i].y + pts[i].hw * CT);
-  pctx.closePath();
-  const wash = pctx.createLinearGradient(X0, Y0, X0 + SPAN * CT, Y0 - SPAN * ST);
-  wash.addColorStop(0, 'rgba(57,224,255,.18)');
-  wash.addColorStop(1, 'rgba(57,224,255,0)');
-  pctx.fillStyle = wash;
-  pctx.fill();
-
-  /* The glowing centre line. Segment by segment so each carries its own fade;
-     three passes fake the glow, which is cheaper than shadowBlur — and this
-     2016 GPU does not enjoy shadowBlur at 5 Hz. */
-  const PASSES = [[5.0, 0.06], [2.6, 0.14], [1.0, 0.95]];
-  for (let k = 0; k < PASSES.length; k++){
-    const mult = PASSES[k][0], alpha = PASSES[k][1];
-    for (let i = 1; i < n; i++){
-      const fade = Math.max(0, 1 - Math.pow(i / n, 0.75));
-      if (fade <= 0.01) continue;
-      const w = Math.max(0.7, Math.min(6, pts[i].p * 7));
-      pctx.beginPath();
-      pctx.moveTo(pts[i - 1].x, pts[i - 1].y);
-      pctx.lineTo(pts[i].x, pts[i].y);
-      pctx.lineWidth = w * mult;
-      pctx.strokeStyle = 'rgba(57,224,255,' + (alpha * fade).toFixed(3) + ')';
-      pctx.stroke();
-    }
-  }
-
-  /* Segment boundaries: where the ground is about to change. */
-  if (planSteps.length){
+    const p = YOU_Z / (YOU_Z + u0), fade = Math.max(.12, 1 - u1 / SEE);
+    [[34, .10], [17, .22], [7, .95]].forEach(q => {
+      c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i <= n; i++) c.lineTo(pts[i][0], pts[i][1]);
+      c.lineWidth = Math.max(1.6, q[0] * Math.pow(p, .75));
+      c.strokeStyle = 'rgba(' + (q[1] > .5 ? '150,240,255,' : '57,200,255,') + (q[1] * fade).toFixed(3) + ')';
+      c.stroke();
+    });
+    // Where the ground is about to change.
     for (let i = 0; i < planSteps.length; i++){
-      const t = planSteps[i].end;
-      const u = (t - ctx.t0) * paceMs;
-      if (u <= 0 || u > SEE_AHEAD) continue;
-      const g = project(u, ctx);
-      const fade = Math.max(0, 1 - Math.pow(u / SEE_AHEAD, 0.75));
-      pctx.beginPath();
-      pctx.arc(g.x, g.y, Math.max(3, 9 * g.p), 0, Math.PI * 2);
-      pctx.fillStyle = 'rgba(255,157,60,' + (0.7 * fade).toFixed(3) + ')';
-      pctx.fill();
+      const m = (planSteps[i].end - t0) * pace;
+      if (m <= u0 || m > u1) continue;
+      const z = m + YOU_Z, x = X(bendAt(done + m), z), y = Y(high(m), z), q = YOU_Z / z;
+      c.beginPath(); c.arc(x, y, Math.max(3, 9 * q), 0, 7);
+      c.fillStyle = 'rgba(255,157,60,' + (.35 + .55 * fade).toFixed(2) + ')'; c.fill();
     }
   }
 
-  /* The walker. Fixed — the world moves past, not the dot. */
-  const me = pts[0];
-  /* Contact shadow first, under everything else about the dot. A bright disc
-     with nothing beneath it hovers no matter what the path does. */
-  pctx.save();
-  pctx.translate(me.x, me.y + 7);
-  pctx.scale(1, 0.34);
-  pctx.beginPath();
-  pctx.arc(0, 0, 20, 0, Math.PI * 2);
-  pctx.fillStyle = 'rgba(4,9,26,.55)';
-  pctx.fill();
-  pctx.restore();
+  /* The level you are on now, run out ahead: the gap between this and the
+     route is the hill. */
+  c.beginPath();
+  for (let u = 3; u < 110; u += 3){ const z = u + YOU_Z; c[u === 3 ? 'moveTo' : 'lineTo'](X(bendAt(done + u), z), Y(0, z)); }
+  c.setLineDash([4, 8]); c.lineWidth = 1.4; c.strokeStyle = 'rgba(190,225,255,.36)'; c.stroke(); c.setLineDash([]);
 
-  const HALO = [[26, 0.08], [16, 0.18]];
-  for (let i = 0; i < HALO.length; i++){
-    pctx.beginPath();
-    pctx.arc(me.x, me.y, HALO[i][0], 0, Math.PI * 2);
-    pctx.fillStyle = 'rgba(234,240,255,' + HALO[i][1] + ')';
-    pctx.fill();
-  }
-  pctx.beginPath();
-  pctx.arc(me.x, me.y, 8, 0, Math.PI * 2);
-  pctx.fillStyle = '#eaf0ff';
-  pctx.fill();
+  c.globalCompositeOperation = 'destination-out';
+  FADE.forEach(f => { c.fillStyle = f.ink; f === FADE[3] ? c.fillRect(0, 0, PW, 97) : c.fillRect(f.x, f.y, f.w, f.h); });
+  c.globalCompositeOperation = 'source-over';
+
+  const mx = X(bx, YOU_Z), my = Y(.12, YOU_Z);
+  [[24, .10], [15, .22]].forEach(q => { c.beginPath(); c.arc(mx, my, q[0], 0, 7); c.fillStyle = 'rgba(140,235,255,' + q[1] + ')'; c.fill(); });
+  c.beginPath(); c.arc(mx, my, 9, 0, 7); c.fillStyle = '#f0fbff'; c.fill();
+  if (!drawGround.set){ drawGround.set = true; $('ping').style.left = mx + 'px'; $('ping').style.top = my + 'px'; }
 }
 
 /* --- coach ---------------------------------------------------------------
@@ -1529,6 +1421,8 @@ window.render = function(s){
   showScreen(mode);
   $('dmk').classList.toggle('show', !!s.dmk);
 
+  $('frameTray').style.display = mode === 'summary' || mode === 'welcome' ? 'none' : '';
+  if (mode === 'summary' || mode === 'welcome'){ ground = null; $('sweep').classList.remove('go'); }
   if (mode === 'summary'){ renderSummary(s); return; }
   if (mode === 'welcome') return;
 
@@ -1545,6 +1439,8 @@ window.render = function(s){
   // This board's reported speed and incline range, mapped onto 10 ticks each
   const lim = STRIDE.limits();
   const gMin = Math.min(0, lim.minGrade || 0), gSpan = Math.max(1, (lim.maxGrade || 12) - gMin);
+  arcTo('spd', nz(s.speed) / (lim.maxKph || 19));
+  arcTo('inc', (nz(s.incline) - gMin) / gSpan);
   ticks($('speedTicks'),   10, Math.round(nz(s.speed) / (lim.maxKph || 19) * 10));
   ticks($('inclineTicks'), 10, Math.round(((nz(s.incline) - gMin) / gSpan) * 10));
 
@@ -1595,6 +1491,8 @@ window.render = function(s){
      do not. The oval counts laps instead, which is the thing a casual walk
      actually accumulates. */
   const guided = (s.segments || 0) > 0;
+  $('sweep').classList.toggle('go', moving && nz(s.speed) > 0);
+  if (timed || !guided) ground = null;
   $('path').style.display = (!timed && guided) ? 'block' : 'none';
   $('stage').style.display = (!timed && !guided) ? 'block' : 'none';
 
@@ -1606,37 +1504,21 @@ window.render = function(s){
     const frac = TRACK.lapFraction(dist);
     $('lap').textContent = laps;
 
-    /* The dash is not simply frac × 1000. `stroke-dasharray` measures the drawn
-       path, and the head dot is placed by arc-length along the true stadium;
-       dashFraction() converts between the two so the bright arc always ends
-       exactly underneath the dot. Identity while the track is face-on, but the
-       moment anyone squashes it the two would part company by several metres. */
-    const dash = TRACK.dashFraction(frac);
-
-    // Below a hair of progress the round cap draws a stub that reads as a
-    // toggle switch, so hold the head back until the lap actually starts.
-    progress.style.opacity = frac > 0.004 ? 1 : 0;
-    progress.setAttribute('stroke-dasharray', `${dash.toFixed(1)} 1000`);
-
+    progress.setAttribute('d', TRACK.ribbon(0, frac, LANE_W));
+    $('progHalo').setAttribute('d', TRACK.ribbon(0, frac, LANE_W * 3.2));
     // The remainder of the ring belongs to the previous lap. Nothing to erase
     // on the very first one.
-    if (laps > 0){
-      tail.style.opacity = 1;
-      tail.setAttribute('stroke-dasharray', `${(1000-dash).toFixed(1)} 1000`);
-      tail.setAttribute('stroke-dashoffset', `${(-dash).toFixed(1)}`);
-    } else {
-      tail.style.opacity = 0;
-    }
+    tail.setAttribute('d', laps > 0 ? TRACK.ribbon(frac, 1, LANE_W) : 'M0 0');
 
     dot.style.opacity = dist > 0 ? 1 : 0;
     if (dist > 0){
-      const p = TRACK.atFraction(frac);
+      const p = TRACK.at(frac);
       dot.setAttribute('cx', p.x.toFixed(1)); dot.setAttribute('cy', p.y.toFixed(1));
     }
   }
 
   if (!timed && guided) {
-    drawPath(s);
+    terrain(s);
 
     $('segName').textContent = s.segmentLabel || '';
     $('segSub').textContent =

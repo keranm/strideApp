@@ -15,6 +15,10 @@
    the inline values in that file are the spec, and they are reproduced here
    rather than reinterpreted.
 
+   THE ROCK fills the elevation graph and nothing else. It is solid stone ahead
+   of you, and cracked open with lava showing where you have been. The screen
+   behind stays plain and dark, with one ember glow behind the graph.
+
    Of the five this is the one built for the actual constraint: the console is
    the only light in the room at six in the morning. So there are no panels of
    colour, nothing is filled except STOP, and every division on the screen is a
@@ -39,13 +43,13 @@
 --------------------------------------------------------------------------- */
 :root{
   --bg:#0b0a09;
-  --panel:#131110;
-  --line:#221f1c;
-  --hair:#1c1917;
+  --panel:rgba(19,17,16,.84);
+  --line:#38312b;
+  --hair:#332d28;
   --ink:#f4efe6;
-  --dim:#7c756b;
-  --faint:#4a423a;
-  --ghost:#3e3934;
+  --dim:#a89d8f;
+  --faint:#6b6054;
+  --ghost:#7d7265;
   --accent:#e0a458;
   --alert:#e0553e;
 }
@@ -53,8 +57,8 @@
 html,body{
   width:1280px;height:800px;overflow:hidden;
   background:var(--bg);
-  /* A single soft lift behind the middle of the screen. No second light. */
-  background-image:radial-gradient(900px 600px at 50% 42%, #14110e 0%, #0b0a09 70%);
+  /* One ember glow, behind the middle of the screen. No second light. */
+  background-image:radial-gradient(470px 330px at 50% 41%, #35160a 0%, #25110a 34%, #150d09 68%, #0b0a09 100%);
   color:var(--ink);
   font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;
   font-weight:300;
@@ -167,9 +171,13 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 .status.r{right:40px}
 .status.c{left:0;width:1280px;text-align:center;letter-spacing:.26em;color:var(--accent)}
 
-.seghead{position:absolute;left:340px;top:76px;width:600px;text-align:center}
+.seghead{position:absolute;left:352px;top:76px;width:576px;text-align:center}
 .seghead .n{font-size:30px;font-weight:300;letter-spacing:.01em}
-.seghead .m{margin-top:8px;font-size:15px;letter-spacing:.14em;color:var(--dim)}
+.seghead .m{margin-top:8px;font-size:15px;letter-spacing:.14em;color:var(--dim);
+            display:flex;align-items:center;white-space:nowrap}
+.seghead .m:before,.seghead .m:after{content:'';flex:1;height:1px;background:var(--faint)}
+.seghead .m:before{margin-right:18px}
+.seghead .m:after{margin-left:18px}
 
 /* The two figures. Thin and very large is what makes these readable across a
    room; the open tracking is what keeps them from reading as one blob. */
@@ -195,22 +203,29 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 .hero{position:absolute;left:352px;top:142px;width:576px;height:268px;display:none}
 .hero.on{display:block}
 #heroLaps{left:360px;width:560px}
-#heroLaps .sf{position:absolute;left:60px;top:0;font-size:11px;letter-spacing:.2em;color:#5d564e}
+#heroLaps .sf{position:absolute;left:60px;top:0;font-size:11px;letter-spacing:.2em;color:#a3947f}
 #heroLaps .n{position:absolute;left:0;top:80px;width:560px;text-align:center;
              font-size:120px;font-weight:200;line-height:1;font-variant-numeric:tabular-nums}
 #heroLaps .k{position:absolute;left:0;top:207px;width:560px;text-align:center;
              font-size:15px;letter-spacing:.26em;color:var(--dim)}
 
 /* ---- hero: guided elevation profile -------------------------------------- */
-#heroPath .rule{position:absolute;left:0;top:0;width:576px;height:1px;background:#211d19}
-#heroPath .capL{position:absolute;left:0;top:0;width:56px;height:1px;background:var(--faint)}
-#heroPath .capR{position:absolute;right:0;top:0;width:56px;height:1px;background:var(--faint)}
 #heroPath .ax{position:absolute;left:4px;font-size:11px;letter-spacing:.14em;color:var(--faint)}
 #heroPath .ft{position:absolute;left:0;top:252px;width:576px;display:flex;
-              font-size:11px;letter-spacing:.2em;color:#5d564e}
+              font-size:11px;letter-spacing:.2em;color:#a3947f}
 #heroPath .ft div{flex:1}
-#heroPath .ft .mid{text-align:center;color:#8a7f6f}
+#heroPath .ft .mid{text-align:center;color:#c9b79c}
 #heroPath .ft .end{text-align:right}
+
+/* The hill is rock. #hillHot is that rock cracked open, behind a window whose
+   right-hand edge is the marker: the window slides one way and the picture the
+   other, so nothing is repainted as it opens. */
+#hill,#hillWin,#hill svg{position:absolute;left:0;top:0;width:576px;height:226px}
+#hill{top:22px}
+#hillWin{overflow:hidden;transform:translateX(-576px);will-change:transform}
+#hillHot{transform:translateX(576px);will-change:transform}
+#hillFront{position:absolute;left:-70px;top:-70px;width:140px;height:140px;will-change:transform;
+           background:radial-gradient(circle,rgba(255,138,48,.42) 0%,rgba(224,85,30,.16) 42%,rgba(224,85,30,0) 70%)}
 
 /* ---- hero: warm-up -------------------------------------------------------- */
 #heroWarm{border:1px solid var(--line);background:var(--panel);border-radius:3px}
@@ -244,7 +259,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 .tele div.cell:first-child{padding-left:0;border-left:none}
 .tele div.cell:last-child{padding-right:0}
 .tele .k{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim)}
-.tele .v{font-size:46px;font-weight:200;margin-top:10px;letter-spacing:-.02em;
+.tele .v{font-size:46px;font-weight:300;margin-top:10px;letter-spacing:-.02em;
          font-variant-numeric:tabular-nums}
 /* Only the unit shrinks. Scoped to its own class — a bare `.v span` also
    caught the value, which quietly rendered the distance at 19px. */
@@ -266,27 +281,39 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 .controls{position:absolute;left:40px;top:664px;width:1200px;display:flex}
 .controls .key{
   flex:1;height:96px;margin-right:12px;position:relative;
-  border:1px solid var(--line);background:#141210;border-radius:3px;
+  border:1px solid #38302a;border-radius:8px;
+  background:#1a1714 url(ember/keys.webp) 0 0;
+  box-shadow:inset 0 1px 0 rgba(255,226,190,.10),0 3px 8px rgba(0,0,0,.6);
 }
-.controls .key.down{background:#231e18}
-.controls .key.lead{border-color:#2c2721}
+.controls .key:after{content:'';position:absolute;left:14px;right:14px;bottom:-1px;height:16px;
+  border-bottom:2px solid rgba(255,176,92,.85);border-radius:0 0 40% 40%/0 0 3px 3px;
+  background:radial-gradient(50% 100% at 50% 100%,rgba(240,150,64,.42) 0%,rgba(240,150,64,0) 100%)}
+.controls .key.mute:after{opacity:.3}
+.controls .key:nth-child(2){background-position:-160px 0}
+.controls .key:nth-child(3){background-position:-320px 0}
+.controls .key:nth-child(4){background-position:-480px 0}
+.controls .key:nth-child(5){background-position:-640px 0}
+.controls .key:nth-child(6){background-position:-800px 0}
+.controls .key.down{background-image:none;background-color:#3a2716;
+  box-shadow:inset 0 -3px 0 #ffb35c}
 .controls .key .lab{position:absolute;left:0;top:37px;width:100%;text-align:center;
                     font-size:19px;letter-spacing:.16em}
-.controls .key .sym{position:absolute;left:0;top:30px;width:100%;text-align:center;
-                    font-size:34px;font-weight:200}
+.controls .key .sym{position:absolute;left:0;top:19px;width:100%;text-align:center;
+                    font-size:34px;font-weight:300}
 .controls .key .sub{position:absolute;left:0;bottom:12px;width:100%;text-align:center;
-                    font-size:12px;letter-spacing:.18em;color:var(--dim)}
+                    font-size:12px;letter-spacing:.18em;color:#c4b7a5}
 .controls .key.fan{margin-right:24px}
 .controls .key.fan .lab{top:26px}
 .controls .key.fan .sub{bottom:14px;font-size:13px}
 .controls .stop{
   width:212px;height:96px;flex:none;background:var(--alert);border-radius:48px;
   position:relative;
+  box-shadow:inset 0 2px 0 rgba(255,214,190,.35),inset 0 -4px 0 rgba(120,28,12,.45),0 0 26px rgba(224,85,62,.35);
 }
 .controls .stop.down{background:#c4452f}
 .controls .stop .lab{position:absolute;left:0;top:35px;width:100%;text-align:center;
                      font-size:23px;font-weight:500;letter-spacing:.18em;color:#140704}
-.controls .key.mute{opacity:.4}
+.controls .key.mute span{opacity:.35}
 
 /* ---- paused --------------------------------------------------------------
    The scrim stops at the control row. STOP stays lit and reachable the whole
@@ -471,16 +498,24 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 
   <!-- hero B · the whole walk as ground, for a guided one -->
   <div class="hero" id="heroPath">
-    <div class="rule"></div><div class="capL"></div><div class="capR"></div>
+    <div id="hill">
+      <svg width="576" height="226">
+        <clipPath id="groundCut"><path id="ground"/></clipPath>
+        <image href="ember/hill-rock.webp" width="576" height="226" clip-path="url(#groundCut)"/>
+      </svg>
+      <div id="hillWin"><svg id="hillHot" width="576" height="226">
+        <image href="ember/hill-hot.webp" width="576" height="226" clip-path="url(#groundCut)"/>
+      </svg></div>
+      <div id="hillFront"></div>
+    </div>
     <svg viewBox="0 0 576 226" width="576" height="226" style="position:absolute;left:0;top:22px">
       <line id="gridA" x1="0" x2="576" stroke="#191512" stroke-width="1"/>
       <line id="gridB" x1="0" x2="576" stroke="#191512" stroke-width="1"/>
       <line id="gridC" x1="0" x2="576" stroke="#2a2521" stroke-width="1" stroke-dasharray="2 6"/>
-      <path id="profFill" fill="rgba(224,164,88,0.055)"/>
-      <path id="profBase" fill="none" stroke="#332d28" stroke-width="4"/>
-      <path id="profGlow" fill="none" stroke="rgba(224,164,88,0.22)" stroke-width="9"
+      <path id="profBase" fill="none" stroke="#6f6053" stroke-width="3"/>
+      <path id="profGlow" fill="none" stroke="rgba(255,138,48,0.34)" stroke-width="10"
             pathLength="1000" stroke-dasharray="0 1000"/>
-      <path id="profDone" fill="none" stroke="#e0a458" stroke-width="2.5"
+      <path id="profDone" fill="none" stroke="#ffbe6b" stroke-width="3.5"
             pathLength="1000" stroke-dasharray="0 1000"/>
       <g id="profPins"></g>
       <circle id="walkHalo" r="13" fill="none" stroke="rgba(244,239,230,0.22)" stroke-width="1"/>
@@ -633,7 +668,7 @@ window.plan = function(p){
    redrawn when the plan changes, not at 5 Hz. */
 function drawProfile(){
   if (!prof || prof.empty) return;
-  $('profFill').setAttribute('d', prof.fill);
+  $('ground').setAttribute('d', prof.fill);
   $('profBase').setAttribute('d', prof.d);
   $('profGlow').setAttribute('d', prof.d);
   $('profDone').setAttribute('d', prof.d);
@@ -646,10 +681,8 @@ function drawProfile(){
       $(lineId).setAttribute('y2', y.toFixed(1));
       // +22 puts the label beside its own line: the svg is inset that far.
       $(axId).style.top = (y + 22 - 6).toFixed(0) + 'px';
-      // A route's axis is metres of elevation, a template's is percent of
-      // grade. prof.unit says which; assuming '%' labelled real terrain wrong.
-      $(axId).textContent = (prof.byDistance ? Math.round(v)
-                                             : Math.round(v * 10) / 10) + prof.unit;
+      // Only a route's heights are real metres; a template's are a shape.
+      $(axId).textContent = prof.unit ? Math.round(v) + prof.unit : '';
     });
 
   const pins = $('profPins');
@@ -1075,6 +1108,10 @@ function renderPath(s){
   $('profDone').setAttribute('stroke-dasharray', dash);
 
   const p = prof.atSeconds(t);
+  const shut = (576 - p.x).toFixed(1);
+  $('hillWin').style.transform = 'translateX(-' + shut + 'px)';
+  $('hillHot').style.transform = 'translateX(' + shut + 'px)';
+  $('hillFront').style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
   $('walkHalo').setAttribute('cx', p.x.toFixed(1));
   $('walkHalo').setAttribute('cy', p.y.toFixed(1));
   $('walkDot').setAttribute('cx', p.x.toFixed(1));

@@ -194,6 +194,59 @@ function track(opts) {
   };
 }
 
+
+/**
+ * The same 400 m track lying flat on the ground and seen by a camera, so the
+ * near straight is longer and thicker than the far one. Works in units of the
+ * bend radius: `half` is half a straight, `d` the camera's distance from the
+ * middle, and a point X across and Z towards you lands at
+ *
+ *     x = cx + fx * X / (d - Z)        y = hy + fy / (d - Z)
+ *
+ * Nothing is stroked. A constant stroke is what makes a tilted ring look like
+ * a flat one, so everything is a filled ribbon whose width is on the ground.
+ * Starts at the far left and runs clockwise, like track().
+ */
+function groundTrack(o) {
+  var half = o.half, bend = Math.PI, round = 4 * half + 2 * bend, lap = o.lapMetres || 400;
+  function wrap(f) { f = f % 1; return f < 0 ? f + 1 : f; }
+  function ground(f, out) {
+    var s = wrap(f) * round, a, r = 1 + (out || 0);
+    if (s <= 2 * half) return [-half + s, -r];
+    if (s <= 2 * half + bend) { a = s - 2 * half; return [half + r * Math.sin(a), -r * Math.cos(a)]; }
+    if (s <= 4 * half + bend) return [half - (s - 2 * half - bend), r];
+    a = s - 4 * half - bend; return [-half - r * Math.sin(a), r * Math.cos(a)];
+  }
+  function at(f, out) {
+    var g = ground(f, out), k = 1 / (o.d - g[1]);
+    return { x: o.cx + o.fx * g[0] * k, y: o.hy + o.fy * k, scale: o.d * k };
+  }
+  function xy(p) { return p.x.toFixed(1) + ' ' + p.y.toFixed(1); }
+  return {
+    at: at,
+    /** Filled ribbon from f0 to f1, `w` either side of the lane at `out`. */
+    ribbon: function (f0, f1, w, out) {
+      if (f1 - f0 < 0.0005) return 'M0 0';
+      out = out || 0;
+      var n = Math.max(3, Math.ceil((f1 - f0) * 110)), a = [], b = [];
+      for (var i = 0; i <= n; i++) {
+        var f = f0 + (f1 - f0) * i / n;
+        if (f >= 1) f = 0.99999;
+        a.push(xy(at(f, out + w))); b.unshift(xy(at(f, out - w)));
+      }
+      return 'M' + a.concat(b).join('L') + 'Z';
+    },
+    /** One closed lane line. */
+    line: function (out) {
+      var a = [];
+      for (var i = 0; i < 120; i++) a.push(xy(at(i / 120, out)));
+      return 'M' + a.join('L') + 'Z';
+    },
+    laps:        function (metres) { return Math.floor((metres || 0) / lap); },
+    lapFraction: function (metres) { return wrap((metres || 0) / lap); }
+  };
+}
+
 /* ===========================================================================
    1b. THE ELEVATION PROFILE
    ---------------------------------------------------------------------------
@@ -201,31 +254,21 @@ function track(opts) {
    walk drawn end to end as ground, with the part already covered picked out
    bright and a marker showing where you are on it.
 
-   THE LINE IS THE DECK. Not an impression of it — the actual thing the motor
-   is going to do, plotted against the same clock.
+   THE LINE IS HEIGHT, never gradient. A climb goes up, a descent comes down,
+   and a held 4% is a steady slope. Plotting the grade itself drew square steps
+   that rose while you were still going downhill and sat flat on a real climb.
 
-   This was got wrong once, in a way worth writing down. The first version drew
-   a vertex at the *middle* of each segment and joined those up, which makes a
-   handsome rolling landscape and is a lie: it slopes continuously while the
-   deck is holding dead flat, and it agrees with the machine at exactly two
-   instants per segment. Walking on it, the line rises under your marker while
-   the deck does nothing, then flattens out just as the deck starts to climb.
-   Reported from the belt within minutes, and quite right.
-
-   What the deck actually does — see MainActivity.driveIncline — is hold, move,
-   hold. At a segment boundary it starts stepping [INCLINE_STEP] percent every
-   [INCLINE_EVERY_MS], so a flat-to-six-and-a-half change takes about twenty
-   seconds, and then it sits there for the rest of the segment. So that is what
-   gets drawn: a flat run, a ramp of the real duration, a flat run. Every slope
-   on screen is a slope the motor is making, and every flat is a flat.
+   It is still the deck, though, not an impression of it. What the deck does
+   (see MainActivity.driveIncline) is hold, move, hold: at a segment boundary it
+   steps [INCLINE_STEP] percent every [INCLINE_EVERY_MS], so flat to six and a
+   half takes about twenty seconds. The slope bends over exactly that long, and
+   the ground underneath is what those grades add up to.
 
    The same arc-length trap as the track applies, for the same reason: progress
    along the *time* axis is not progress along the drawn line, because a ramp
    covers more path per second than a flat. So `dashAt` walks the real polyline
    rather than assuming the two are proportional, and the bright line ends
-   underneath the marker instead of somewhere near it. The staircase makes this
-   matter more, not less — the risers are nearly vertical and eat drawn length
-   without eating any clock.
+   underneath the marker instead of somewhere near it.
    =========================================================================== */
 
 /**
@@ -236,6 +279,10 @@ function track(opts) {
  * that claims to be the machine has to be kept honest by hand.
  */
 var DECK_SEC_PER_PCT = 3;
+
+/** Metres a second assumed for a template's shape, and vertices per ramp. */
+var TEMPLATE_PACE = 1.5;
+var RAMP_CUTS = 6;
 
 /**
  * @param steps  plan steps as Kotlin sends them: {start, end, incline, label}
@@ -290,51 +337,44 @@ function profile(steps, opts) {
     here = got;
   }
 
-  /* ---- gradient, or the ground it describes? --------------------------
-     A template's x axis is seconds and its y axis is grade: the plan is a
-     shape in time, and there is no distance to integrate over until somebody
-     picks a pace.
+  /* ---- the ground those grades add up to ------------------------------
+     A route's steps are metres of real ground, so its heights are real metres.
 
-     A route is different. Its steps are metres of real ground, so the honest
-     drawing is the ground — cumulative elevation — and plotting grade there
-     misleads. Reported from a walk on 2026-08-07: a steady -3% drew as a flat
-     line, because an unchanging gradient *is* flat on a gradient axis, and it
-     read as level ground. Worse, a decline easing -3 → -2 → -1 drew as a
-     rising line and looked like a climb, while the walker was still going down
-     and the coach was correctly saying the decline was ending. Two readings of
-     one picture, and the picture was the one that was wrong.
-
-     Integrating settles the jaggedness too: a 1% rung is a visible step on a
-     gradient axis, but on an elevation axis it is a change of slope — which is
-     what a hill actually looks like. */
+     A template's steps are seconds, and how far a second goes depends on a pace
+     nobody has picked yet. So it is integrated at a steady walk, for the shape
+     alone, and `unit` is empty: a caller must not print those heights. The
+     metres climbed on screen come off the odometer instead. */
   var byDistance = opts.byDistance != null ? !!opts.byDistance : planByDistance;
-  var hi, lo, elevAt = null;
-
-  if (byDistance) {
-    // Elevation in metres at the end of each segment: rise = grade% × run.
-    var elev = 0;
-    elevAt = [0];
-    for (i = 0; i < steps.length; i++) {
-      elev += (reach[i].to / 100) * (steps[i].end - steps[i].start);
-      elevAt.push(elev);
+  var knots = [{ t: 0, v: 0 }];               // height at each vertex
+  var crestAt = [];                           // and where each grade arrives
+  var elev = 0;
+  for (i = 0; i < steps.length; i++) {
+    var r = reach[i], s0 = steps[i].start, len = steps[i].end - s0;
+    var ramp = Math.min(r.ramp, len), rise = 0;
+    if (byDistance) {
+      var up = (r.to / 100) * len;
+      crestAt.push({ t: s0 + ramp, v: elev + (len ? up * ramp / len : 0) });
+      elev += up;
+    } else {
+      // The grade changes steadily through the ramp, so the ground curves.
+      for (var k = 1; ramp > 0 && k <= RAMP_CUTS; k++) {
+        var f = k / RAMP_CUTS;
+        rise = (r.from + (r.to - r.from) * f / 2) / 100 * ramp * f * TEMPLATE_PACE;
+        knots.push({ t: s0 + ramp * f, v: elev + rise });
+      }
+      crestAt.push({ t: s0 + ramp, v: elev + rise });
+      elev += rise + (r.to / 100) * (len - ramp) * TEMPLATE_PACE;
     }
-    hi = lo = elevAt[0];
-    for (i = 1; i < elevAt.length; i++) {
-      if (elevAt[i] > hi) hi = elevAt[i];
-      if (elevAt[i] < lo) lo = elevAt[i];
-    }
-    if (hi - lo < 1) hi = lo + 1;             // never a zero-height axis
-  } else {
-    /* The axis comes off the grades that get drawn, not the ones that were
-       asked for — an axis topped at 9.5% over a line that only reaches 6 is
-       three separate lies in one label. */
-    hi = 4; lo = 0;
-    for (i = 0; i < reach.length; i++) {
-      if (reach[i].to > hi) hi = reach[i].to;
-      if (reach[i].to < lo) lo = reach[i].to;
-    }
-    hi = Math.ceil(hi * 2) / 2;               // to the nearest half percent
+    if (byDistance || ramp < len) knots.push({ t: steps[i].end, v: elev });
   }
+  var hi = 0, lo = 0;
+  for (i = 0; i < knots.length; i++) {
+    if (knots[i].v > hi) hi = knots[i].v;
+    if (knots[i].v < lo) lo = knots[i].v;
+  }
+  // Never a zero-height axis, and never a flat plan blown up into a mountain.
+  var least = byDistance ? 1 : total * TEMPLATE_PACE * 0.01;
+  if (hi - lo < least) hi = lo + least;
 
   function yFor(v) {
     return H - ((v - lo) / (hi - lo)) * (H - headroom);
@@ -345,28 +385,8 @@ function profile(steps, opts) {
     return { t: t, v: v, x: xFor(t), y: yFor(v), label: label };
   }
 
-  /** Elevation partway through segment [i], by linear interpolation. */
-  function elevAtT(i, t) {
-    var s = steps[i];
-    var span = s.end - s.start || 1;
-    var f = Math.max(0, Math.min(1, (t - s.start) / span));
-    return elevAt[i] + (elevAt[i + 1] - elevAt[i]) * f;
-  }
-
-  var pts = [vertex(0, byDistance ? elevAt[0] : from)];
-  var crests = [];
-  for (i = 0; i < steps.length; i++) {
-    var r = reach[i];
-    var arriveT = steps[i].start + r.ramp;
-    var arrive = vertex(arriveT, byDistance ? elevAtT(i, arriveT) : r.to, steps[i].label);
-    // A zero-length ramp would put two vertices on the same spot; skip it.
-    if (r.ramp > 0) pts.push(arrive);
-    crests.push(arrive);
-    if (steps[i].start + r.ramp < steps[i].end) {
-      pts.push(vertex(steps[i].end,
-                      byDistance ? elevAt[i + 1] : r.to, steps[i].label));
-    }
-  }
+  var pts = knots.map(function (p) { return vertex(p.t, p.v); });
+  var crests = crestAt.map(function (p, n) { return vertex(p.t, p.v, steps[n].label); });
 
   var d = 'M ' + pts.map(function (p) {
     return p.x.toFixed(1) + ' ' + p.y.toFixed(1);
@@ -407,9 +427,9 @@ function profile(steps, opts) {
   return {
     empty: false,
     total: total, hi: hi, lo: lo, width: W, height: H, length: length,
-    /** What the y axis means: 'm' of elevation for a route, '%' of grade for
-     *  a template. A caller labelling the axis must read this, not assume. */
-    unit: byDistance ? 'm' : '%',
+    /** The y axis is always height. 'm' for a route, whose metres are real;
+     *  empty for a template, whose heights are a shape and must not be printed. */
+    unit: byDistance ? 'm' : '',
     byDistance: byDistance,
     d: d,
     fill: d + ' L ' + W + ' ' + H.toFixed(1) + ' L 0 ' + H.toFixed(1) + ' Z',
@@ -467,7 +487,8 @@ function adapt(raw) {
     /* Grade is a percentage, so rise = run × grade/100. At walking speeds the
        difference between that and the true sine is under half a percent, well
        inside the noise on a whole-metre odometer. */
-    climbM += (distance - lastDistance) * incline / 100;
+    // Ascent only. Walking back down does not un-climb the hill.
+    climbM += (distance - lastDistance) * Math.max(0, incline) / 100;
   }
   lastDistance = distance;
 
@@ -1492,7 +1513,8 @@ function demo(opts) {
     at = end;
   }
 
-  var t = opts.elapsed == null ? 512 : opts.elapsed;   // mid-walk, mid-hill
+  // Mid-workout, mid-hill. ?at=1500 previews any other moment.
+  var t = q.at ? +q.at : opts.elapsed == null ? 512 : opts.elapsed;
   var dist = 720, cals = 78;
 
   function frame() {
@@ -1650,6 +1672,7 @@ function esc(t) {
 
 global.STRIDE = {
   track: track,
+  groundTrack: groundTrack,
   profile: profile,
   hillCount: hillCount,
   adapt: adapt,
