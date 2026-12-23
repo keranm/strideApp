@@ -4,12 +4,8 @@
 //
 //    swiftc -O -parse-as-library StrideCompanion/Form/FormAnalysis.swift StrideCompanion/Form/PoseExtractor.swift \
 //           tools/form_check.swift -o /tmp/form_check
-//    /tmp/form_check IMG_0428.MOV                 # the whole clip
-//    /tmp/form_check IMG_0429.MOV 205 264         # seconds 205 to 264
-//
-//  Antigravity's report on the same clips, to compare against:
-//    IMG_0428 (2%, 8.0 km/h): 143 spm, shin +8.9°, knee 13.9°, trunk +5.1°, head +52°, bounce ~10 cm
-//    IMG_0429 3:25–4:24 (9.5%, 8.4): 141.5 spm, shin +3–7°, knee 19.3°, trunk +10.8°, head +47°, bounce ~8.7 cm
+//    /tmp/form_check run.mov                 # the whole clip
+//    /tmp/form_check run.mov 205 264         # seconds 205 to 264
 //
 
 import Foundation

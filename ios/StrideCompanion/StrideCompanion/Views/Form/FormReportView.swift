@@ -101,8 +101,8 @@ struct FormReportView: View {
                 .rise(3)
 
                 Text(report.heightFromHealth
-                     ? String(format: "Centimetres scaled from your height in Health (%.0f cm). Targets from your Antigravity report.", report.heightCm)
-                     : "Centimetres assume 175 cm tall; add your height in Health for exact figures. Targets from your Antigravity report.")
+                     ? String(format: "Centimetres scaled from your height in Health (%.0f cm). Targets are general guides for easy running.", report.heightCm)
+                     : "Centimetres assume 175 cm tall; add your height in Health for exact figures. Targets are general guides for easy running.")
                     .font(.footnote).foregroundStyle(Color.inkSecondary)
                     .padding(.horizontal, 4)
             }

@@ -145,14 +145,13 @@ AH for HA's HealthKit reading and route converter, and adds:
 - the camera, pose tracking and form metrics
 - the weekly report and Share
 
-The existing Apple developer account covers HealthKit, background Bluetooth,
+An Apple developer account covers HealthKit, background Bluetooth,
 and TestFlight for testers.
 
-### Test data we already have
+### Test data
 
-Your two treadmill videos in Drive, with the Antigravity report's numbers
-(143 spm, +9° shin, +52° head). The phone's pose pipeline should reproduce them
-before it coaches anyone.
+Clips of a treadmill run with known numbers, kept out of the repo. The phone's
+pose pipeline should reproduce them before it coaches anyone.
 
 ## Build order
 
@@ -162,7 +161,7 @@ before it coaches anyone.
 4. **The app, first version:** pair, sync a walk, write it to Health. Check the
    Fitness app, and that the Move and Exercise rings both fill.
 5. **Profile and routes,** phone to console.
-6. **Form pipeline,** checked against your two videos.
+6. **Form pipeline,** checked against sample clips.
 7. **Snapshot mode and the weekly report.**
 8. **Watch workout and Watch heart rate.**
 9. **Bluetooth channel,** for when there's no wifi.

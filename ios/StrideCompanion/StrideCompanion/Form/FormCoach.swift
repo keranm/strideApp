@@ -3,11 +3,10 @@
 //  Coaching through a run. The camera measures every fifteen seconds; this
 //  decides when one of those measurements is worth a word.
 //
-//  One thing at a time, cadence and gaze first, as the Antigravity report
-//  advises. A cue only once a habit has shown up in two stretches running,
+//  One thing at a time, cadence and gaze first. A cue only once a habit has shown up in two stretches running,
 //  at most one every three minutes, and the same thing not twice inside five.
 //  Cadence is aimed 5% above what you do once settled at this pace, not
-//  straight at 160: that is the step the report says to take first. When a cue
+//  straight at 160: small steps first. When a cue
 //  has worked, it says so. Only the run is coached: nothing is said while you
 //  warm up, ease off, cool down or step off the belt (see FormStages).
 //

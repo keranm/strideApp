@@ -6,9 +6,9 @@
 //
 //  Pure Foundation and CoreGraphics, no Vision and no UIKit, so the same code
 //  runs on a Mac against recorded clips (tools/form_check.swift) and can be
-//  checked against the Antigravity report before it coaches anyone.
+//  checked against a clip measured some other way.
 //
-//  Definitions follow that report, so the numbers compare:
+//  Definitions:
 //  - shin angle at landing: knee to ankle against vertical, + when the ankle
 //    is ahead of the knee (reaching out)
 //  - knee bend at landing: 180° minus the hip–knee–ankle angle

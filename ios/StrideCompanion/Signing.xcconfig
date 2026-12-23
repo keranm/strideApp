@@ -16,4 +16,9 @@
 // ./build.sh writes Signing.local.xcconfig automatically the first time, from
 // the Developer ID already in the login keychain. Nothing to fill in by hand.
 
+// The app id works the same way. Apple ties an app id to one team, so a clone
+// needs its own: build.sh writes one made from your team. This placeholder is
+// only good for the simulator.
+STRIDE_BUNDLE_ID = com.example.stridecompanion
+
 #include? "Signing.local.xcconfig"

@@ -73,7 +73,7 @@ final class ConsoleFinder {
         .sorted { $0.name < $1.name }
     }
 
-    /// The service's current address, e.g. `http://192.168.0.159:8765/`.
+    /// The service's current address, e.g. `http://192.168.1.50:8765/`.
     ///
     /// Bonjour gives a service name, not an address. Connecting resolves it,
     /// and the connection's path then says where it went. IPv4 only, so the URL

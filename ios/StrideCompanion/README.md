@@ -12,8 +12,16 @@ The wire format is in [CONTRACT.md](CONTRACT.md). The console side isn't built y
     ./build.sh          # route check, xcodegen, build, unit tests on the iPhone 17 simulator
     ./build.sh open     # the same, then open Xcode
 
-`build.sh` writes `Signing.local.xcconfig` (gitignored) with your team from the
-login keychain. You need Xcode and `brew install xcodegen`.
+You need Xcode and `brew install xcodegen`. The simulator needs no Apple account.
+
+To run it on your own iPhone you need your own Apple developer account. Nobody's
+is in this repo. `build.sh` finds your signing certificate and writes
+`Signing.local.xcconfig` (gitignored) with your team and an app id made from it.
+Without a certificate, sign in under Xcode → Settings → Accounts, create one, and
+run it again, or write the file yourself:
+
+    DEVELOPMENT_TEAM = YOURTEAMID
+    STRIDE_BUNDLE_ID = com.yourname.stridecompanion
 
 ## Without a treadmill
 

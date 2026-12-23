@@ -2,8 +2,8 @@
 //  FormTargets.swift
 //  What each measurement is aiming for, and which one to work on first.
 //
-//  The bands are the ones in the Antigravity report on your own clips, so the
-//  app and that report agree. Trunk lean asks for more on a hill (5% and up).
+//  The bands are general coaching ranges for easy running, not one person's
+//  numbers. Trunk lean asks for more on a hill (5% and up).
 //
 
 import Foundation

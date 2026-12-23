@@ -72,7 +72,7 @@ request. Unpairing on the console revokes it.
 | Climb | Metres, worked out from incline × distance |
 | Energy | See below |
 | Avg / max heart rate | If a strap or Watch was connected |
-| Plan or route name | For example "Hospital hill" |
+| Plan or route name | For example "Hill loop" |
 | Machine | Board model, so Health shows which treadmill it was |
 
 ### Per walk: events
