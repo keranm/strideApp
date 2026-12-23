@@ -1251,7 +1251,7 @@ function fanLabel(n) { return n ? n + ' OF 4' : 'OFF'; }
 var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'skipWarmup', 'skipCooldown', 'pause',
               'setSpeed',
               'resume', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
-              'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard'];
+              'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard', 'askForBoard'];
 
 /** @return true if this page is running without the console behind it. */
 function stub() {
@@ -1277,6 +1277,15 @@ function stub() {
     pretendWake = 'waking';
     if (pretendDead) return;
     global.setTimeout(function () { pretendWake = 'awake'; }, 1500);
+  };
+
+  /* `?board=permission` (or missing, starting, silent) opens on a console with
+     no treadmill to start. ASK AGAIN gets it, a second later. */
+  var pretendBoard = (/[?&]board=([a-z]+)/.exec(global.location.search) || [])[1] || 'ready';
+  s.boardState = function () { return pretendBoard; };
+  s.askForBoard = function () {
+    pretendBoard = 'asking';
+    global.setTimeout(function () { pretendBoard = 'ready'; }, 1000);
   };
 
   var pretendUi = 'original';
@@ -1434,6 +1443,103 @@ function wakeStep(overlay, done) {
     }),
     button('NOT NOW', close)
   ]);
+}
+
+/* ===========================================================================
+   6c. NO TREADMILL TO START
+   ---------------------------------------------------------------------------
+   Until the board connects there are no frames, so no interface has anything
+   to draw a warning from, and a START that went nowhere looked like a START
+   that was ignored. This panel is shared for the same reason the wake question
+   is. It opens by itself when there is something to do about it, and whenever
+   the console refuses a start. It closes by itself once the board is there.
+   =========================================================================== */
+
+var BOARD_POLL_MS = 1000;
+var BOARD_LINES = {
+  permission: ['STRIDE needs permission to use the treadmill.',
+               'When Android asks, tick \u201cAlways\u201d and tap OK.'],
+  asking:     ['Waiting for permission to use the treadmill.',
+               'When Android asks, tick \u201cAlways\u201d and tap OK.'],
+  missing:    ['STRIDE can\u2019t find the treadmill.',
+               'Switch it off at the wall, wait a moment, and switch it back on.'],
+  starting:   ['Connecting to the treadmill\u2026', 'This takes a few seconds.'],
+  silent:     ['The treadmill did not answer.',
+               'Switch it off at the wall, wait a moment, and switch it back on.']
+};
+
+var boardPanel = null, boardShown = '', boardTimer = null, boardClosed = false;
+
+function boardHide() {
+  if (boardPanel) boardPanel.style.display = 'none';
+  boardShown = '';
+}
+
+function boardShow(state) {
+  if (boardShown === state || !BOARD_LINES[state]) return;
+  if (!boardPanel) {
+    boardPanel = document.createElement('div');
+    /* Under every sleep screen (z-index 80), over everything else. */
+    boardPanel.style.cssText = 'position:absolute;top:0;right:0;bottom:0;left:0;' +
+      'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+      'text-align:center;background:#100f0e;color:#d6d1cb;font-weight:200;z-index:79';
+    document.body.appendChild(boardPanel);
+  }
+  boardPanel.innerHTML =
+    '<div style="font-size:44px;letter-spacing:.01em">' + BOARD_LINES[state][0] + '</div>' +
+    '<div style="margin-top:20px;font-size:22px;color:#a39c93">' + BOARD_LINES[state][1] + '</div>' +
+    '<div class="bb" style="margin-top:54px;display:flex"></div>';
+  function button(label, fn) {
+    var b = document.createElement('div');
+    b.style.cssText = 'margin:0 14px;padding:0 46px;height:84px;line-height:84px;' +
+      'font-size:19px;letter-spacing:.22em;border:1px solid #4d4841;touch-action:manipulation';
+    b.textContent = label;
+    boardPanel.querySelector('.bb').appendChild(tap(b, fn));
+  }
+  if (state === 'permission' || state === 'asking') {
+    button('ASK AGAIN', function () {
+      boardClosed = false;
+      suppress(400);
+      boardHide();
+      global.Stride.askForBoard();
+    });
+  }
+  button('CLOSE', function () { boardClosed = true; suppress(400); boardHide(); });
+  boardPanel.style.display = 'flex';
+  boardShown = state;
+  /* The finger that pressed START is still on the glass. */
+  suppress(400);
+}
+
+function boardCheck() {
+  var state = global.Stride.boardState();
+  if (state === 'ready') {
+    boardHide();
+    global.clearInterval(boardTimer);
+    boardTimer = null;
+    return;
+  }
+  if (boardShown) { boardShow(state); return; }
+  /* Android's own box is up, or about to be; or it is an ordinary start-up. */
+  if (boardClosed || state === 'asking' || state === 'starting') return;
+  boardShow(state);
+}
+
+function boardWatch() {
+  if (!boardTimer) boardTimer = global.setInterval(boardCheck, BOARD_POLL_MS);
+}
+
+/** The console refused a start. Say why, whatever was closed before. */
+function boardTrouble() {
+  boardClosed = false;
+  boardShow(global.Stride.boardState());
+  boardWatch();
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', function () {
+    if (global.Stride && global.Stride.boardState) boardWatch();
+  });
 }
 
 /* ===========================================================================
@@ -1668,6 +1774,7 @@ global.STRIDE = {
   suppress: suppress,
   justWoke: justWoke,
   wakeStep: wakeStep,
+  boardTrouble: boardTrouble,
   sleepMs: sleepMs,
   setDeepSleep: setDeepSleep,
 

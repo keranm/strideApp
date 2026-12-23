@@ -181,6 +181,9 @@ class MainActivity : Activity() {
          *  Nothing about a silent board is urgent enough to retry at poll rate. */
         const val REACQUIRE_MS = 5_000L
 
+        /** Times STRIDE asks for the board by itself before leaving it to the button. */
+        private const val USB_ASKS = 3
+
         /**
          * How long a wake is given before it is called a failure.
          *
@@ -478,6 +481,13 @@ class MainActivity : Activity() {
     @Volatile private var running = false
     /** A usb-wait thread is alive. See [acquireBoard]. */
     @Volatile private var acquiring = false
+    /** When Android was last asked for the board, or 0 with no question open. */
+    @Volatile private var askedUsbAt = 0L
+    /** Somebody pressed ASK AGAIN. Picked up by [acquireBoard]. */
+    @Volatile private var askUsbAgain = false
+    /** The board has finished its start-up; [boardFailed] if it never will. */
+    @Volatile private var boardUp = false
+    @Volatile private var boardFailed = false
     @Volatile private var deviceId: Byte = FitPro.Dev.TREADMILL
     /** Set when the board is a Gen 7 (FitPro 2). Null means FitPro 1. */
     @Volatile private var fp2: FitPro2Board? = null
@@ -875,11 +885,61 @@ class MainActivity : Activity() {
             // that arrives without them still gets the right answer.
             val device: UsbDevice? = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
                 ?: conn.findDevice()
+            val took = if (askedUsbAt > 0L) SystemClock.elapsedRealtime() - askedUsbAt else -1L
+            askedUsbAt = 0L
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) ||
                 (device != null && conn.hasPermission(device))
-            if (granted && device != null) { if (!running) start(device) }
-            else Log.w(TAG, "usb permission denied — will ask again when STRIDE is next on screen")
+            if (granted && device != null) {
+                Log.i(TAG, "usb: permission granted after $took ms")
+                if (!running) start(device)
+            } else {
+                // Well under a second is not a person pressing CANCEL: something
+                // closed the box. Issue #5 was five of these in a row.
+                Log.w(TAG, "usb: permission refused after $took ms" +
+                        if (took in 0..700) " — too quick for a person, the box was closed for them" else "")
+            }
         }
+    }
+
+    /**
+     * Log only. The three things that close Android's permission box without
+     * anybody touching it: the board leaving the bus, an app or the system
+     * telling every pop-up to close, and the home key, which is the second one
+     * with a reason attached.
+     */
+    private val usbWitness = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_CLOSE_SYSTEM_DIALOGS) {
+                if (askedUsbAt > 0L) Log.w(TAG, "usb: pop-ups told to close while asking " +
+                        "(reason: ${intent.getStringExtra("reason") ?: "none given"})")
+                return
+            }
+            val d: UsbDevice = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE) ?: return
+            if (d.vendorId != FitProConnection.VID) return
+            Log.w(TAG, "usb: board " +
+                    (if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) "left" else "joined") +
+                    " the bus (${d.deviceName})")
+        }
+    }
+
+    private fun boardLink(): BoardLink {
+        val device = conn.findDevice()
+        return BoardLink.of(
+            present = device != null,
+            permitted = device != null && conn.hasPermission(device),
+            asking = askedUsbAt > 0L,
+            up = boardUp,
+            failed = boardFailed,
+        )
+    }
+
+    /** True, and says so on screen, when there is no treadmill to start. */
+    private fun refuseStart(): Boolean {
+        val link = boardLink()
+        if (link.canStart) return false
+        Log.w(TAG, "start refused — board is ${link.key}")
+        runOnUiThread { web.evaluateJavascript("window.STRIDE && STRIDE.boardTrouble()", null) }
+        return true
     }
 
     /** Exposed to the page as `Stride`. Every call lands on a WebView thread. */
@@ -899,7 +959,7 @@ class MainActivity : Activity() {
          * in stride-core.js. It is a workout.
          */
         @JavascriptInterface fun choose() {
-            if (dmk) return
+            if (dmk || refuseStart()) return
             workout = WORKOUT
             clearPlan()
             resetSession()
@@ -930,7 +990,7 @@ class MainActivity : Activity() {
          *                 hills coming round again rather than running out.
          */
         @JavascriptInterface fun chooseGuided(templateId: String, minutes: Int) {
-            if (dmk) return
+            if (dmk || refuseStart()) return
             val template = Plan.byId(templateId) ?: run {
                 Log.w(TAG, "no such template: $templateId")
                 return
@@ -994,7 +1054,7 @@ class MainActivity : Activity() {
          *             length some mornings and half a walk on others.
          */
         @JavascriptInterface fun chooseRoute(id: String, loop: Boolean) {
-            if (dmk) return
+            if (dmk || refuseStart()) return
             val found = routes.byId(id) ?: run {
                 Log.w(TAG, "no such route: $id")
                 return
@@ -1110,6 +1170,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun resume() {
             if (dmk) return
             if (session != Session.PAUSED) return
+            if (refuseStart()) return
             session = Session.ACTIVE
             activeSince = SystemClock.elapsedRealtime()
             // RESUME during a STOP's wind-down catches the belt where it is and
@@ -1550,6 +1611,18 @@ class MainActivity : Activity() {
          * is something to ask about.
          */
         @JavascriptInterface fun wakeState(): String = this@MainActivity.wakeState()
+
+        /** Whether there is a treadmill to start. See [BoardLink]. */
+        @JavascriptInterface fun boardState(): String = boardLink().key
+
+        /** ASK AGAIN on the no-permission screen. */
+        @JavascriptInterface fun askForBoard() {
+            Log.i(TAG, "usb: asked to ask again")
+            // With the poll loop up there is no waiter to pick the flag up; it
+            // reopens the board by itself once permission is back.
+            if (running) conn.findDevice()?.let { requestUsb(it) }
+            else { askUsbAgain = true; runOnUiThread { acquireBoard() } }
+        }
 
         /** The second, deliberate half of the tap. See [wakeBoard]. */
         @JavascriptInterface fun wakeBoard() = this@MainActivity.wakeBoard()
@@ -2483,6 +2556,13 @@ class MainActivity : Activity() {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             registerReceiver(permissionReceiver, filter)
         }
+        val witness = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        // Exported, so it also sees another app closing the pop-ups. It only logs.
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbWitness, witness, Context.RECEIVER_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(usbWitness, witness)
 
         acquireBoard()
     }
@@ -2501,6 +2581,10 @@ class MainActivity : Activity() {
      * without a result. Asking once then meant never connecting until STRIDE
      * was restarted. So: one waiter at a time, and a question that vanished
      * without an answer is asked again.
+     *
+     * [USB_ASKS] times, and then it is left to the button on screen. Asking for
+     * ever put a box that closed itself on the console every twenty seconds
+     * (issue #5). A board that re-enumerates starts the count again.
      */
     private fun acquireBoard() {
         if (acquiring || running) return
@@ -2508,6 +2592,8 @@ class MainActivity : Activity() {
         thread(name = "usb-wait") {
             try {
                 var announced = false
+                var asks = 0
+                var askedFor = ""
                 while (!running && !isFinishing) {
                     val device = conn.findDevice()
                     if (device == null) {
@@ -2523,18 +2609,11 @@ class MainActivity : Activity() {
                         runOnUiThread { if (!running) start(device) }
                         return@thread
                     }
-                    // Must be MUTABLE on API 31+: UsbManager fills in EXTRA_DEVICE
-                    // and EXTRA_PERMISSION_GRANTED on reply, and an immutable
-                    // intent arrives with neither (reading as denied).
-                    val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-                    val pi = PendingIntent.getBroadcast(
-                        this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags
-                    )
-                    Log.i(TAG, "usb: asking for permission to use the board")
-                    runOnUiThread {
-                        (getSystemService(Context.USB_SERVICE) as UsbManager)
-                            .requestPermission(device, pi)
-                    }
+                    if (device.deviceName != askedFor) { asks = 0; askedFor = device.deviceName }
+                    if (askUsbAgain) { asks = 0; askUsbAgain = false }
+                    if (asks >= USB_ASKS) { Thread.sleep(500); continue }
+                    asks++
+                    requestUsb(device)
                     // A grant arrives through permissionReceiver; this loop only
                     // notices it, or notices that nothing happened. While the
                     // dialog is up this activity has no window focus, so keep
@@ -2544,10 +2623,12 @@ class MainActivity : Activity() {
                     var waited = 0
                     var focusedFor = 0
                     while (!running && !isFinishing && !conn.hasPermission(device) &&
-                           (waited < 20 || focusedFor < 4)) {
+                           !askUsbAgain && (waited < 20 || focusedFor < 4)) {
                         Thread.sleep(1000); waited++
                         focusedFor = if (hasWindowFocus()) focusedFor + 1 else 0
                     }
+                    // The box went without answering at all.
+                    askedUsbAt = 0L
                     if (conn.hasPermission(device)) {
                         runOnUiThread { if (!running) start(device) }
                         return@thread
@@ -2557,6 +2638,29 @@ class MainActivity : Activity() {
                 acquiring = false
             }
         }
+    }
+
+    private fun requestUsb(device: UsbDevice) {
+        // Must be MUTABLE on API 31+: UsbManager fills in EXTRA_DEVICE
+        // and EXTRA_PERMISSION_GRANTED on reply, and an immutable
+        // intent arrives with neither (reading as denied).
+        val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val pi = PendingIntent.getBroadcast(
+            this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags
+        )
+        Log.i(TAG, "usb: asking for permission to use the board (${device.deviceName})")
+        askedUsbAt = SystemClock.elapsedRealtime()
+        runOnUiThread {
+            (getSystemService(Context.USB_SERVICE) as UsbManager).requestPermission(device, pi)
+        }
+    }
+
+    /** The permission box taking the screen, and giving it back. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        val asked = askedUsbAt
+        if (asked > 0L) Log.i(TAG, "usb: ${if (hasFocus) "screen back" else "box opened"} " +
+                "${SystemClock.elapsedRealtime() - asked} ms after asking")
     }
 
     /** Coming back on screen re-checks the board, in case a question was lost. */
@@ -2851,15 +2955,30 @@ class MainActivity : Activity() {
             // Gen 7. Its own start-up, and nothing below that speaks FitPro 1
             // may run against it: a FitPro 1 frame's length byte lands in
             // FitPro 2's message type slot, and a 9-byte one means BOOTLOADER.
-            if (!startFitPro2()) { Log.e(TAG, "FitPro 2 board did not come up"); return }
+            if (!startFitPro2()) {
+                Log.e(TAG, "FitPro 2 board did not come up")
+                boardFailed = true
+                return
+            }
         } else {
-            if (!resolveDeviceId()) { Log.e(TAG, "board did not answer on any of $DEVICE_CANDIDATES"); return }
+            if (!resolveDeviceId()) {
+                Log.e(TAG, "board did not answer on any of $DEVICE_CANDIDATES")
+                boardFailed = true
+                return
+            }
             // Before anything else. A locked board refuses reads too, so limits,
             // telemetry and every workout command all depend on this.
             unlockWithRetries()
             readLimits()
             readSleepConfig()
         }
+        // Nothing pressed before the board was there may reach it now: a belt or
+        // a deck that moves on connecting is one nobody is expecting.
+        if (session != Session.WELCOME) abortStart("it was asked for before the board connected")
+        pendingWrite = null
+        targetGrade = 0.0
+        fanState = 0
+        boardUp = true
         mqtt.onMessage(mqtt.coachTopic, ::onCoachLine)
         mqtt.onMessage(mqtt.uiTopic, ::onUiCommand)
         mqtt.onMessage(mqtt.personsTopic, ::onPersons)
@@ -4115,6 +4234,7 @@ class MainActivity : Activity() {
         mqtt.close()
         conn.close()
         try { unregisterReceiver(permissionReceiver) } catch (_: IllegalArgumentException) {}
+        try { unregisterReceiver(usbWitness) } catch (_: IllegalArgumentException) {}
         debugHookReceiver?.let {
             try { unregisterReceiver(it) } catch (_: IllegalArgumentException) {}
             debugHookReceiver = null
