@@ -23,6 +23,16 @@
    TRACE is the centre line of the same pixels, so the marker, the points and
    the light cannot part company.
 
+   TWO PLACES. A plan or a route climbs the hill. A manual workout is laps, so it
+   runs on a country oval: body.oval swaps the plates (vista/oval/), and the light
+   fills lane 3 only. LANE is that lane's own painted lines, 2.5 m apart on the
+   ground rather than on the glass, so the far side is as long as the near one.
+   Clouds and the far flock sit between the sky and a cut-out of the skyline,
+   which is how they pass behind the gum trees.
+
+   VISITORS. Now and then a bird, one party at a time, never at night. Painted
+   wingbeats stepped with transform; nothing decodes and nothing repaints.
+
    THE SKY is the console's own clock: night, dawn, day, dusk. Night is dark on
    purpose. The four plates are one painting relit, so TRACE fits all of them.
 
@@ -65,6 +75,26 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
 .glint{position:absolute;height:5px;opacity:0;will-change:opacity;animation:glint 4s ease-in-out infinite;
   background:radial-gradient(closest-side,rgba(255,235,220,.9),rgba(255,235,220,0))}
 @keyframes glint{0%,100%{opacity:0}50%{opacity:.6}}
+
+/* the oval */
+.ovalonly{display:none}
+.oval .ovalonly{display:block}
+.oval .grass,.oval .glint,.oval .cloudbox,.oval #signpost,.oval #points,.oval #trailLight{display:none}
+.ovs{position:absolute;top:0;left:0;width:2560px;height:130px;will-change:transform;animation:drift 640s linear infinite}
+.ovs.close{animation-duration:360s}
+.ovs img{position:absolute;top:0;width:1280px;height:130px}
+#land{position:absolute;top:80px;left:0;width:1280px;height:120px}
+
+/* visitors */
+#birdsFar,#birdsNear{position:absolute;top:0;left:0;width:1280px;height:540px;overflow:hidden;pointer-events:none}
+.party{position:absolute;top:0;left:0;width:0;height:0;will-change:transform;animation:cross linear both}
+@keyframes cross{from{transform:translate3d(var(--x0),var(--y0),0)}to{transform:translate3d(var(--x1),var(--y1),0)}}
+.bird{position:absolute;will-change:transform;animation:bob ease-in-out infinite alternate}
+@keyframes bob{from{transform:translate3d(0,-1px,0) rotate(-1.5deg)}to{transform:translate3d(0,var(--bob),0) rotate(1.5deg)}}
+.bird div{overflow:hidden}
+.bird img{display:block;height:100%;will-change:transform}
+.bird .wings{animation-timing-function:steps(1,end);animation-iteration-count:infinite}
+.still .ovs,.still .party,.still .bird,.still .wings{animation-play-state:paused}
 .still .clouds,.still .grass,.still .glint,.still .halo{animation-play-state:paused}
 
 #journey{position:absolute;top:0;left:0;width:1280px;height:540px;display:none}
@@ -245,6 +275,12 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
 
 <div class="scene" id="scene">
   <img id="sky" alt="">
+  <div class="ovalonly">
+    <div class="ovs" id="ovFar"><img style="left:0" alt=""><img style="left:1280px" alt=""></div>
+    <div class="ovs close" id="ovNear"><img style="left:0" alt=""><img style="left:1280px" alt=""></div>
+    <div id="birdsFar"></div>
+    <img id="land" alt="">
+  </div>
   <div class="cloudbox" id="cloudbox"><div class="clouds"><img style="left:0" alt=""><img style="left:1280px" alt=""></div></div>
   <div class="glint" style="left:318px;top:344px;width:44px"></div>
   <div class="glint" style="left:300px;top:359px;width:36px;animation-delay:-1.3s"></div>
@@ -255,15 +291,23 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
         <clipPath id="cB2"><path id="b2"/></clipPath><clipPath id="cB3"><path id="b3"/></clipPath>
           <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#71628f"/><stop offset="1" stop-color="#4d466f"/></linearGradient>
           <linearGradient id="gD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb866"/><stop offset="1" stop-color="#f79350"/></linearGradient></defs>
+      <g id="trailLight">
       <image href="vista/path-light.webp" width="1280" height="540" clip-path="url(#cLit)"/>
       <image href="vista/path-light.webp" width="1280" height="540" clip-path="url(#cB1)" opacity=".62"/>
       <image href="vista/path-light.webp" width="1280" height="540" clip-path="url(#cB2)" opacity=".36"/>
       <image href="vista/path-light.webp" width="1280" height="540" clip-path="url(#cB3)" opacity=".16"/>
+      </g>
+      <g class="ovalonly" id="laneLight">
+        <path id="laneFull" fill="#ffc466" opacity="0"/>
+        <path id="laneGlow" fill="none" stroke="#ffa53d" stroke-opacity=".34" stroke-width="7" stroke-linejoin="round"/>
+        <path id="lane" fill="#ffbe55"/>
+      </g>
       <g id="points"></g>
     </svg>
     <div class="walker" id="walker"><div class="halo" id="halo"></div><div class="lip"></div><div class="core"></div></div>
     <div id="signpost"><div class="post"></div><div class="sign" id="sign"></div></div>
   </div>
+  <div id="birdsNear"></div>
   <img class="grass" id="gLb" alt=""><img class="grass" id="gRb" alt=""><img class="grass" id="gL" alt=""><img class="grass" id="gR" alt="">
 </div>
 
@@ -405,18 +449,38 @@ let suggestKph = 0;
    minute: the board boots believing it is 2009 until NTP arrives. */
 const CLOUD = {night: .10, dawn: .9, day: .8, dusk: .4};
 const forced = (/[?&]sky=(\w+)/.exec(location.search) || [])[1];
-let shownSky = null;
+const OVCLOUD = {night: [.5, .4], dawn: [.8, .6], day: [.85, .62], dusk: [.8, .6]};
+let shownSky = null, skyNow = 'day', oval = false;
 function sky() {
   const h = new Date().getHours();
   const k = CLOUD[forced] ? forced : h < 5 || h >= 21 ? 'night' : h < 8 ? 'dawn' : h < 18 ? 'day' : 'dusk';
-  if (k === shownSky) return;
-  shownSky = k;
-  $('sky').src = 'vista/sky-' + k + '.webp';
+  const want = k + oval;
+  if (want === shownSky) return;
+  shownSky = want; skyNow = k;
+  $('sky').src = 'vista/' + (oval ? 'oval/' : '') + 'sky-' + k + '.webp';
+  if (oval) {
+    $('land').src = 'vista/oval/land-' + k + '.webp';
+    [['ovFar', 'far', 0], ['ovNear', 'near', 1]].forEach(c => {
+      $(c[0]).style.opacity = OVCLOUD[k][c[2]];
+      [].forEach.call($(c[0]).children, e => { e.src = 'vista/oval/clouds-' + c[1] + '-' + k + '.webp'; });
+    });
+    $('laneLight').style.opacity = k === 'night' ? .72 : 1;
+    return;
+  }
   const g = k === 'night' || k === 'dusk' ? '-' + k : '';
   $('gLb').src = 'vista/grass-left-back' + g + '.webp';  $('gRb').src = 'vista/grass-right-back' + g + '.webp';
   $('gL').src = 'vista/grass-left' + g + '.webp';        $('gR').src = 'vista/grass-right' + g + '.webp';
   $('cloudbox').style.opacity = CLOUD[k];
   [].forEach.call(document.querySelectorAll('.clouds img'), e => { e.src = 'vista/clouds' + (k === 'day' ? '-day' : '') + '.webp'; });
+}
+/* Which place: the hill, or the oval for a workout with no plan. */
+function place(isOval) {
+  if (isOval === oval) return;
+  oval = isOval;
+  document.body.classList.toggle('oval', oval);
+  clearBirds();
+  lastF = -1;
+  sky();
 }
 sky();
 setInterval(sky, 60000);
@@ -513,6 +577,91 @@ function drawTrail(f) {
     c.ring.setAttribute('fill', on ? '#5a3a2c' : '#2a2740'); c.ring.setAttribute('stroke', on ? '#fff4dc' : '#cbbfdc');
     c.dot.setAttribute('fill', on ? '#ffb765' : '#6b5f8c');
   });
+}
+
+/* ---- the oval -------------------------------------------------------------
+   [inner x, inner y, outer x, outer y] of lane 3 every 2.5 m, anticlockwise from
+   the white line, solved from the painted lines and a real 400 m oval laid over
+   them in perspective. */
+const LANE = [[645.0,456.3,645.9,463.1],[659.2,455.9,661.7,462.7],[673.4,455.4,677.5,462.3],[687.6,454.9,693.4,461.8],[701.8,454.5,709.3,461.5],[716.0,454.2,725.0,461.1],[730.3,453.8,740.7,460.5],[744.5,453.3,756.5,460.0],[758.6,452.6,772.2,459.2],[772.8,452.1,788.0,458.7],[787.0,451.8,803.8,458.4],[801.2,451.4,819.6,457.9],[815.4,450.9,835.4,457.3],[829.5,450.4,851.1,456.8],[843.7,449.9,866.9,456.2],[857.8,449.4,882.7,455.7],[871.9,448.7,898.4,455.0],[886.0,448.1,914.1,454.3],[900.4,447.6,929.5,453.6],[915.0,447.1,944.7,452.8],[929.9,446.4,959.3,451.8],[945.2,445.6,973.2,450.4],[960.4,444.5,986.5,448.6],[975.3,442.9,999.4,446.5],[989.3,440.9,1011.8,443.9],[1002.5,438.4,1023.6,441.0],[1014.3,435.4,1034.4,437.6],[1025.0,431.9,1044.2,433.8],[1034.9,428.2,1053.2,429.8],[1043.6,424.2,1061.4,425.6],[1051.4,420.0,1068.7,421.2],[1058.0,415.6,1075.0,416.5],[1063.7,411.1,1080.3,411.8],[1068.6,406.5,1084.9,406.9],[1072.5,401.7,1088.5,402.0],[1075.7,396.9,1091.1,397.0],[1077.9,392.1,1092.8,392.0],[1079.2,387.2,1093.5,387.0],[1079.6,382.3,1093.3,381.9],[1079.0,377.4,1092.3,376.9],[1077.4,372.5,1090.3,371.9],[1074.7,367.7,1087.2,367.0],[1071.9,362.9,1084.1,362.1],[1067.9,358.2,1079.8,357.3],[1063.3,353.6,1074.5,352.6],[1058.2,349.1,1068.8,348.0],[1052.5,344.7,1062.5,343.5],[1045.7,340.4,1055.1,339.2],[1038.3,336.4,1046.8,335.1],[1030.1,332.4,1038.3,331.1],[1021.2,328.7,1029.3,327.3],[1011.2,325.2,1019.4,323.8],[1000.7,322.0,1009.0,320.4],[989.5,319.1,997.8,317.4],[977.6,316.6,986.0,314.7],[965.2,314.3,973.7,312.3],[952.4,312.3,960.9,310.1],[939.3,310.7,947.8,308.4],[925.9,309.4,934.4,306.9],[912.3,308.4,920.9,305.7],[898.5,307.6,907.2,304.8],[884.7,307.2,893.4,304.1],[870.9,307.0,879.6,303.8],[857.2,307.0,865.7,303.6],[843.4,307.2,851.8,303.7],[829.8,307.5,837.8,303.9],[816.3,307.8,823.8,304.2],[802.8,308.2,809.8,304.6],[789.3,308.6,795.8,305.0],[775.9,308.9,781.8,305.3],[762.4,309.2,767.7,305.7],[749.0,309.5,753.6,306.0],[735.5,309.8,739.6,306.3],[722.0,310.0,725.5,306.6],[708.5,310.3,711.4,307.0],[695.1,310.6,697.4,307.3],[681.6,310.9,683.4,307.7],[668.1,311.3,669.3,308.0],[654.6,311.6,655.3,308.4],[641.1,311.9,641.3,308.8],[627.6,312.3,627.3,309.2],[614.1,312.7,613.3,309.5],[600.7,313.1,599.2,309.9],[587.2,313.5,585.2,310.2],[573.7,313.8,571.2,310.6],[560.2,314.2,557.1,310.9],[546.8,314.5,543.0,311.2],[533.3,314.8,529.0,311.5],[519.8,315.2,514.9,311.9],[506.3,315.6,500.9,312.4],[492.8,316.0,486.9,312.8],[479.3,316.4,472.9,313.2],[465.8,316.8,458.9,313.7],[452.3,317.2,444.9,314.1],[438.8,317.6,430.9,314.5],[425.2,318.0,417.0,315.0],[411.6,318.4,403.0,315.5],[398.1,318.8,389.1,316.0],[384.5,319.3,375.1,316.6],[370.9,320.0,361.3,317.3],[357.2,320.8,347.6,318.3],[343.7,321.9,334.1,319.6],[330.3,323.4,320.8,321.2],[317.3,325.2,307.8,323.2],[304.6,327.3,295.1,325.4],[292.4,329.8,282.9,328.0],[280.7,332.5,271.1,330.9],[269.5,335.5,259.8,333.9],[259.1,338.8,249.2,337.4],[249.6,342.4,239.5,341.1],[240.6,346.3,230.4,345.0],[232.6,350.3,221.6,349.1],[225.5,354.5,213.7,353.4],[219.2,358.8,206.7,357.8],[213.8,363.4,200.7,362.4],[209.2,368.0,195.8,367.2],[204.8,372.6,191.1,372.0],[201.3,377.4,187.4,376.9],[198.6,382.2,184.5,381.8],[196.9,387.0,182.5,386.8],[195.9,391.9,181.2,391.9],[196.0,396.8,181.0,396.9],[197.1,401.7,181.7,401.9],[199.2,406.5,183.5,406.9],[202.0,411.2,186.0,411.9],[205.8,415.9,189.5,416.8],[210.4,420.5,193.7,421.6],[215.8,425.0,198.8,426.3],[221.8,429.4,204.6,430.9],[228.7,433.7,211.3,435.4],[236.6,437.7,218.9,439.7],[245.1,441.6,227.1,443.9],[254.4,445.4,236.0,447.9],[264.5,448.8,245.8,451.6],[275.6,452.0,256.3,455.1],[287.4,454.8,267.5,458.3],[300.0,457.3,279.5,461.2],[313.4,459.3,292.3,463.6],[327.6,460.7,305.6,465.6],[342.2,461.9,319.4,467.2],[357.1,462.6,333.6,468.4],[372.2,462.8,348.1,469.2],[387.5,462.8,362.6,469.8],[402.5,462.6,377.7,469.9],[417.0,462.3,393.2,469.8],[431.4,462.0,408.9,469.6],[445.7,461.7,424.6,469.3],[460.0,461.4,440.4,468.9],[474.3,461.0,456.2,468.5],[488.5,460.6,472.0,468.1],[502.8,460.2,487.8,467.7],[517.0,459.7,503.6,467.1],[531.1,459.3,519.5,466.6],[545.3,459.0,535.3,466.2],[559.6,458.6,551.1,465.8],[573.9,458.3,566.9,465.5],[588.1,457.8,582.7,465.0],[602.3,457.3,598.5,464.4],[616.5,457.0,614.3,464.0],[630.8,456.7,630.1,463.6],[645.0,456.3,645.9,463.1]];
+function laneAt(f) {
+  const q = Math.max(0, Math.min(1, f)) * (LANE.length - 1), i = Math.min(LANE.length - 2, Math.floor(q)), k = q - i;
+  return { i: i, p: LANE[i].map((v, j) => v + (LANE[i+1][j] - v) * k) };
+}
+function lanePath(f) {
+  const a = laneAt(f), pts = LANE.slice(0, a.i + 1).concat([a.p]);
+  return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1))
+    .concat(pts.reverse().map(p => p[2].toFixed(1) + ' ' + p[3].toFixed(1))).join('L') + 'Z';
+}
+$('laneFull').setAttribute('d', lanePath(1));
+function drawLane(f) {
+  if (Math.abs(f - lastF) < .0004) return;
+  /* Over the line: the finished lap glows and fades as the next one starts. */
+  if (lastF > .9 && f < .1) $('laneFull').animate([{opacity: .95}, {opacity: 0}], {duration: 2800, easing: 'ease-in'});
+  lastF = f;
+  const d = f > 0 ? lanePath(f) : '';
+  $('lane').setAttribute('d', d); $('laneGlow').setAttribute('d', d);
+  const p = laneAt(f).p, y = (p[1] + p[3]) / 2, z = .3 + .2 * Math.max(0, Math.min(1, (y - 300) / 165));
+  $('walker').style.transform = 'translate(' + ((p[0] + p[2]) / 2).toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + z.toFixed(2) + ')';
+}
+
+/* ---- visitors -------------------------------------------------------------
+   One party at a time, minutes apart, only over a moving workout, and it waits
+   for the coach to finish. The oval has galahs, a far flock of corellas and a
+   wedge-tailed eagle; the hill has the eagle. ?visit=galah shows one now. */
+const BIRDS = {
+  galah:   { w: 72,  h: 105, n: 8, count: [2, 3], size: [.5, .62],  secs: [13, 17], y: [138, 205], rise: 34, beat: .46, flaps: 7, glide: .7, rest: 2, bob: 5, far: false, gap: [58, 34] },
+  corella: { w: 44,  h: 40,  n: 8, count: [7, 11], size: [.36, .52], secs: [30, 40], y: [92, 112],  rise: 12, beat: .42, flaps: 9, glide: .5, rest: 2, bob: 3, far: true,  gap: [21, 13] },
+  eagle:   { w: 130, h: 102,  n: 8, count: [1, 1], size: [.44, .54], secs: [52, 66], y: [62, 104],  rise: 40, beat: .95, flaps: 4, glide: 6.5, rest: 0, bob: 9, far: false, gap: [0, 0] }
+};
+/* Wings: a burst of beats, then a glide held on the `rest` frame. Each beat
+   starts from and returns to that frame, so nothing jumps. */
+document.head.appendChild(document.createElement('style')).textContent = Object.keys(BIRDS).map(k => {
+  const b = BIRDS[k], total = b.flaps * b.beat + b.glide, at = [];
+  for (let i = 0; i < b.flaps * b.n; i++)
+    at.push((i * b.beat / b.n / total * 100).toFixed(3) + '%{transform:translate3d(-' + (b.rest + 1 + i) % b.n * 100 / b.n + '%,0,0)}');
+  const held = '{transform:translate3d(-' + b.rest * 100 / b.n + '%,0,0)}';
+  return '@keyframes wings-' + k + '{' + at.join('') + (b.flaps * b.beat / total * 100).toFixed(3) + '%' + held + '100%' + held + '}';
+}).join('');
+const VISITS = { oval: { dawn: ['galah', 'corella'], day: ['galah', 'corella', 'eagle', 'galah'], dusk: ['corella'], night: [] },
+                 hill: { dawn: ['eagle'], day: ['eagle'], dusk: [], night: [] } };
+const between = r => r[0] + Math.random() * (r[1] - r[0]);
+const visitNow = (/[?&]visit=(\w+)/.exec(location.search) || [])[1];
+let visiting = false, lastBird = '', nextVisit = performance.now() + between([30, 70]) * 1000;
+function clearBirds() {
+  $('birdsFar').innerHTML = ''; $('birdsNear').innerHTML = '';
+  if (visiting) nextVisit = performance.now() + between([80, 210]) * 1000;
+  visiting = false;
+}
+function sendBirds(kind) {
+  const b = BIRDS[kind], party = document.createElement('div'), left = Math.random() < .5;
+  const count = Math.round(between(b.count)), y = between(b.y), dy = (Math.random() - .5) * 2 * b.rise, reach = 60 + count * b.gap[0];
+  visiting = true; lastBird = kind;
+  party.className = 'party';
+  party.style.cssText = '--x0:' + (left ? 1280 + reach : -reach) + 'px;--x1:' + (left ? -reach : 1280 + reach) + 'px;--y0:' +
+    (y - dy / 2).toFixed(0) + 'px;--y1:' + (y + dy / 2).toFixed(0) + 'px;animation-duration:' + between(b.secs).toFixed(1) + 's';
+  for (let i = 0; i < count; i++) {
+    const z = between(b.size), w = Math.round(b.w * z), h = Math.round(b.h * z), e = document.createElement('div');
+    e.className = 'bird';
+    e.style.cssText = 'left:' + ((i - count / 2) * b.gap[0] + (Math.random() - .5) * b.gap[0] * .7).toFixed(0) + 'px;top:' +
+      ((Math.random() - .5) * 2 * b.gap[1]).toFixed(0) + 'px;--bob:' + b.bob + 'px;animation-duration:' + between(kind === 'eagle' ? [6, 8] : [1.6, 2.6]).toFixed(2) +
+      's;animation-delay:-' + (Math.random() * 3).toFixed(2) + 's';
+    e.innerHTML = '<div style="width:' + w + 'px;height:' + h + 'px' + (left ? ';transform:scaleX(-1)' : '') + '"><img alt="" src="vista/oval/' + kind +
+      '.webp" style="width:' + w * b.n + 'px' + (skyNow === 'day' ? '' : ';filter:brightness(' + (skyNow === 'dusk' ? .5 : .82) + ')') +
+      ';animation-name:wings-' + kind + ';animation-duration:' + ((b.flaps * b.beat + b.glide) * between([.92, 1.1])).toFixed(2) +
+      's;animation-delay:-' + (Math.random() * 9).toFixed(2) + 's" class="wings' + '"></div>';
+    party.appendChild(e);
+  }
+  party.addEventListener('animationend', e => { if (e.target === party) clearBirds(); });
+  $(b.far && oval ? 'birdsFar' : 'birdsNear').appendChild(party);
+}
+function visitors() {
+  if (shownScreen !== 'scLive') { if (visiting) clearBirds(); return; }
+  if (visiting || document.body.classList.contains('still') || $('coach').classList.contains('show')) return;
+  if (visitNow && BIRDS[visitNow]) { sendBirds(visitNow); return; }
+  if (performance.now() < nextVisit) return;
+  const all = VISITS[oval ? 'oval' : 'hill'][skyNow], fresh = all.filter(k => k !== lastBird), from = fresh.length ? fresh : all;
+  if (from.length) sendBirds(from[Math.floor(Math.random() * from.length)]);
 }
 
 /* ---- ground ----------------------------------------------------------------
@@ -818,6 +967,7 @@ window.render = function(raw) {
     ? 'BOARD LOCKED · AUTHENTICATING' : 'BOARD NOT ANSWERING · SHOWING LAST KNOWN READINGS';
 
   $('journey').classList.toggle('on', screen !== 'welcome');
+  place(screen !== 'welcome' && !(s.plan.name && s.plan.steps.length));
   if (screen === 'welcome') { showScreen('scSetup'); shownPhase = s.phase; return; }
 
   const guided = s.control === 'guided';
@@ -891,17 +1041,15 @@ window.render = function(raw) {
         : (s.segment.nextName || (s.plan.steps[s.segment.index] || {}).label || 'Next') + ' ' + nextGrade(s) + '%';
     }
   } else {
-    /* Casual: once up the trail is one lap, with a point every 100 m. */
-    if (pinFor !== 'laps') { setPins([.25, .5, .75, 1]); pinFor = 'laps'; }
+    /* No plan: once round the oval is one lap. */
     f = s.phase === 'warmup' ? 0 : s.session.lapFraction;
     $('laps').textContent = s.session.laps;
     $('lapBar').style.width = (s.session.lapFraction * 100).toFixed(1) + '%';
     $('segName').textContent = 'Lap ' + (s.session.laps + 1);
-    $('segMeta').textContent = Math.round(400 - s.session.lapFraction * 400) + ' m to the top';
-    $('sign').textContent = 'End of lap ' + (s.session.laps + 1);
+    $('segMeta').textContent = Math.round(400 - s.session.lapFraction * 400) + ' m to the line';
   }
   $('walker').style.display = '';
-  drawTrail(f);
+  if (oval) drawLane(f); else drawTrail(f);
 
   $('paused').classList.toggle('on', s.phase === 'paused');
   if (s.phase === 'paused') $('pausedWhere').textContent =
@@ -955,7 +1103,8 @@ function renderSummary(s) {
 
   $('signpost').style.display = 'none';
   $('walker').style.display = 'none';
-  setPins(planned ? planPins : [.25, .5, .75, 1]); pinFor = null;
+  if (oval) { drawLane(1); return; }
+  setPins(planPins); pinFor = null;
   drawTrail(1);
 }
 
@@ -968,6 +1117,7 @@ setInterval(() => {
   const h = new Date().getHours();
   $('greeting').textContent = 'Good ' + (h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening');
   document.body.classList.toggle('still', asleep || shownPhase === 'paused');
+  visitors();
 }, 1000);
 
 showScreen('scSetup');
