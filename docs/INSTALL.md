@@ -388,8 +388,8 @@ logcat should show `limits: <min>..<max> km/h, <min>..<max> %`.
 **Gen 7 tips:**
 
 - When Android asks **"Allow STRIDE to access iFIT-LargeX?"**, tick *Always open
-  STRIDE...* and tap **OK**. If the popup disappears before you tap it, close
-  and reopen STRIDE.
+  STRIDE...* and tap **OK**. If the popup disappears before you tap it, press
+  **ASK AGAIN** on STRIDE's screen.
 - Logcat should also print `fp2: model '...'` and `fp2: subscribed`.
 - The belt's slowest speed is around 1.5 km/h. Taking speed down to 0 pauses the
   belt without ending the workout, and tapping up resumes from 1.5 km/h. STOP

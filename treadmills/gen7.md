@@ -40,7 +40,7 @@ Everything is in the install guide, marked **Gen 7**. The differences:
    stays the home app. A home-screen alias, as used on Gen 6, does not survive
    a power cycle: the system starts the launcher itself.
 7. **The USB prompt can vanish** if the board re-attaches while it is open.
-   Close STRIDE and open it again, then tick *Always*.
+   Press ASK AGAIN on STRIDE's screen, then tick *Always*.
 
 ## How the board behaves
 
