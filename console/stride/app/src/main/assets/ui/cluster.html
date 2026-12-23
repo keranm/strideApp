@@ -55,7 +55,6 @@
 html,body{
   width:1280px;height:800px;overflow:hidden;
   background:var(--bg);
-  background-image:linear-gradient(180deg,#131618 0%,#0b0d0e 55%,#0d0f10 100%);
   color:var(--ink);
   font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;
   font-weight:300;
@@ -63,6 +62,10 @@ html,body{
   user-select:none;
   -webkit-tap-highlight-color:rgba(0,0,0,0);
 }
+/* The backdrop is a layer of its own. Left on the page itself, the console
+   repaints the gradients on every frame that anything moves: 20 fps, not 55. */
+#backdrop{position:absolute;left:0;top:0;width:1280px;height:800px;will-change:transform;
+  background-image:radial-gradient(760px 330px at 50% 30%,#182124 0%,rgba(14,18,20,0) 100%),linear-gradient(180deg,#101415 0%,#090b0c 55%,#0c0e0f 100%);}
 *:focus{outline:none}
 button{font-family:inherit;color:inherit;background:none;border:none;text-align:left;
        -webkit-tap-highlight-color:rgba(0,0,0,0);outline:none;touch-action:manipulation}
@@ -75,10 +78,11 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .screen.on{display:block}
 .gone{display:none !important}
 
-.bay{position:relative;display:block;background:var(--panel);
-     border:1px solid var(--line);border-radius:12px}
+.bay{position:relative;display:block;background:linear-gradient(127deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.035) 38%,rgba(255,255,255,0) 38.4%),linear-gradient(180deg,#1d2427,#12171a);
+     border:1px solid #333d42;border-top-color:#56646a;border-radius:9px;box-shadow:inset 0 0 18px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.45)}
 .bay.down{background:#0f1214}
-.bay.pick{background:#182226;border-color:var(--accent)}
+.bay.pick{background:linear-gradient(127deg,rgba(150,232,246,.13) 0%,rgba(150,232,246,.05) 38%,rgba(150,232,246,0) 38.4%),#132126;border-color:var(--accent);
+          box-shadow:0 0 24px rgba(111,208,224,.2),inset 0 0 20px rgba(111,208,224,.08)}
 
 /* ---- chrome bar ----------------------------------------------------------- */
 .chrome{position:absolute;left:0;top:0;width:1280px;height:66px;
@@ -180,8 +184,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .routes .shapes .nm{width:170px;line-height:1.2}
 .routes .shapes .sub{top:88px;width:244px}
 
-.key2{position:absolute;width:220px;height:100px;background:#1b2023;
-      border:1px solid #2c3337;border-radius:6px}
+.key2{position:absolute;width:220px;height:100px;background:linear-gradient(127deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.035) 38%,rgba(255,255,255,0) 38.4%),linear-gradient(180deg,#1d2427,#12171a);
+      border:1px solid #333d42;border-top-color:#56646a;border-radius:9px;box-shadow:inset 0 0 18px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.45)}
 .key2.down{background:#0f1214}
 .key2 .lab{position:absolute;left:0;top:38px;width:100%;text-align:center;
            font-size:17px;letter-spacing:.2em;color:var(--soft)}
@@ -190,46 +194,61 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 #btnSettings{right:34px;top:660px}
 
 /* ===================== live =============================================== */
-/* The dials. A 12px ring on a 1px dotted bezel, exactly as machined as the
-   panel can manage at this pixel density. */
-.dial{position:absolute;top:104px;width:300px;height:300px;border-radius:150px;
-      background:var(--panel);border:1px solid var(--line)}
-.dial.l{left:48px}
-.dial.r{right:48px}
-.dial svg{position:absolute;left:0;top:0;width:300px;height:300px}
-.dial .k{position:absolute;left:0;top:64px;width:300px;text-align:center;
-         font-size:13px;letter-spacing:.28em;color:var(--dim)}
-.dial .v{position:absolute;left:0;top:96px;width:300px;text-align:center;
-         font-size:86px;font-weight:500;letter-spacing:-.03em;line-height:1}
-.dial .n{position:absolute;left:0;top:196px;width:300px;text-align:center;
-         font-size:15px;letter-spacing:.06em}
+/* The dials. A lit ring inside a ring of ticks, with its own glow on the dash
+   behind it. Three things move here and all of them are opacity or transform:
+   the glow breathes, a glint travels round the bezel, and a ring spreads from
+   wherever you are. */
+.dial{position:absolute;top:96px;width:320px;height:320px;border-radius:160px;
+      background:radial-gradient(circle at 50% 44%,#151d20 0%,#0d1113 62%,#0a0d0e 100%)}
+.dial.l{left:36px}
+.dial.r{right:36px}
+.dial svg{position:absolute;left:0;top:0;width:320px;height:320px}
+.dial .aura{position:absolute;left:-60px;top:-60px;width:440px;height:440px;
+            background:radial-gradient(circle,rgba(111,208,224,0) 34%,rgba(111,208,224,.30) 36.5%,rgba(111,208,224,.10) 44%,rgba(111,208,224,0) 62%);
+            will-change:opacity;animation:aura 7s ease-in-out infinite}
+.dial.r .aura{background:radial-gradient(circle,rgba(225,240,248,0) 34%,rgba(225,240,248,.20) 36.5%,rgba(225,240,248,.07) 44%,rgba(225,240,248,0) 62%);
+              animation-delay:-3.5s}
+@keyframes aura{0%,100%{opacity:.62}50%{opacity:1}}
+.dial .glint{will-change:transform;animation:turn 14s linear infinite}
+.dial.r .glint{animation-duration:19s;animation-direction:reverse}
+@keyframes turn{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+.dial .k{position:absolute;left:0;top:80px;width:320px;text-align:center;
+         font-size:14px;letter-spacing:.2em;color:#a4b0b5}
+.dial .v{position:absolute;left:0;top:112px;width:320px;text-align:center;
+         font-size:88px;font-weight:500;letter-spacing:-.04em;line-height:1;text-shadow:0 0 22px rgba(170,225,240,.22)}
+.dial .n{position:absolute;left:0;top:214px;width:320px;text-align:center;
+         font-size:16px;letter-spacing:.06em}
 .dial.l .n{color:var(--accent)}
 .dial.r .n{color:var(--warn)}
 
-.centre{position:absolute;left:400px;top:88px;width:480px;height:332px;
-        border-radius:24px;background:var(--bay);border:1px solid var(--line)}
-.centre .k{position:absolute;left:0;top:22px;width:480px;text-align:center;
-           font-size:13px;letter-spacing:.3em;color:var(--dim)}
+/* No panel in the middle: the ground runs from one dial to the other. */
+.centre{position:absolute;left:330px;top:88px;width:620px;height:340px}
+.centre .k{position:absolute;left:0;top:14px;width:620px;text-align:center;
+           font-size:14px;letter-spacing:.24em;color:#a4b0b5}
 .hero{display:none}
 .hero.on{display:block}
+.here{position:absolute;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;will-change:transform}
+.here i{position:absolute;left:0;top:0;width:18px;height:18px;border-radius:9px;background:#f4fbfd;
+        box-shadow:0 0 12px 2px rgba(150,232,246,.75)}
+.here b{position:absolute;left:-3px;top:-3px;width:24px;height:24px;border-radius:12px;border:2px solid #8fe3f2;will-change:transform,opacity;
+        animation:ping 3.4s ease-out infinite}
+@keyframes ping{0%{transform:scale(.6);opacity:.8}70%,100%{transform:scale(2.5);opacity:0}}
 
-#heroLaps svg{position:absolute;left:0;top:56px;width:480px;height:240px}
-#heroLaps .n{position:absolute;left:0;top:130px;width:480px;text-align:center;
-             font-size:96px;font-weight:500;line-height:1}
-#heroLaps .c{position:absolute;left:0;top:246px;width:480px;text-align:center;
-             font-size:13px;letter-spacing:.24em;color:var(--dim)}
-
-#heroPath svg{position:absolute;left:20px;top:60px;width:440px;height:190px}
-#heroPath .ft{position:absolute;left:20px;top:258px;width:440px;display:flex;
-              font-size:14px;letter-spacing:.04em;color:var(--dim)}
-#heroPath .ft div{flex:1}
-#heroPath .ft .mid{text-align:center;color:var(--ink)}
+#heroLaps svg,#heroPath svg{position:absolute;left:0;top:0;width:620px;height:340px}
+#heroLaps .n{position:absolute;left:0;top:112px;width:620px;text-align:center;
+             font-size:84px;font-weight:500;line-height:1}
+#heroLaps .c{position:absolute;left:0;top:206px;width:620px;text-align:center;
+             font-size:14px;letter-spacing:.18em;color:#a4b0b5}
+#heroPath .ft{position:absolute;left:70px;top:300px;width:480px;display:flex;
+              font-size:15px;letter-spacing:.03em;color:#a4b0b5}
+#heroPath .ft div{flex:0 0 100px;white-space:nowrap}
+#heroPath .ft .mid{flex:1;text-align:center;color:var(--accent)}
 #heroPath .ft .end{text-align:right}
 
-#heroWarm .c{position:absolute;left:0;top:110px;width:480px;text-align:center;
-             font-size:118px;font-weight:500;line-height:1;letter-spacing:-.03em}
-#heroWarm .n{position:absolute;left:0;top:258px;width:480px;text-align:center;
-             font-size:15px;color:var(--dim)}
+#heroWarm .c{position:absolute;left:0;top:108px;width:620px;text-align:center;
+             font-size:122px;font-weight:500;line-height:1;letter-spacing:-.03em;text-shadow:0 0 26px rgba(111,208,224,.28)}
+#heroWarm .n{position:absolute;left:0;top:256px;width:620px;text-align:center;
+             font-size:16px;color:#a4b0b5}
 
 /* ---- telemetry ------------------------------------------------------------ */
 .tele{position:absolute;left:34px;top:444px;width:1212px;height:88px;
@@ -262,8 +281,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
    a bezel, and the highlight is what sells the bevel at this size. */
 .controls{position:absolute;left:34px;top:660px;width:1212px;display:flex}
 .controls .key{flex:1;height:104px;margin-right:10px;position:relative;
-               background:#1b2023;border:1px solid #2c3337;border-top:1px solid #3b444a;
-               border-radius:6px}
+               background:linear-gradient(127deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.035) 38%,rgba(255,255,255,0) 38.4%),linear-gradient(180deg,#1d2427,#12171a);
+               border:1px solid #333d42;border-top-color:#56646a;border-radius:9px;box-shadow:inset 0 0 18px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.45)}
 .controls .key.down{background:#0f1214}
 .controls .key .lab{position:absolute;left:0;top:40px;width:100%;text-align:center;
                     font-size:18px;letter-spacing:.16em}
@@ -275,7 +294,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .controls .key.fan .lab{top:28px}
 .controls .key.fan .sub{bottom:16px;font-size:13px;letter-spacing:0;color:var(--accent)}
 .controls .stop{width:216px;flex:none;height:104px;background:var(--alert);
-                border:1px solid #ff6a5c;border-radius:12px;position:relative}
+                border:1px solid #ff6a5c;border-radius:10px;position:relative;
+                background:linear-gradient(180deg,#e63a2c,#c8261a);box-shadow:0 4px 14px rgba(0,0,0,.5)}
 .controls .stop.down{background:#a8221a}
 .controls .stop .lab{position:absolute;left:0;top:38px;width:100%;text-align:center;
                      font-size:24px;font-weight:600;letter-spacing:.2em;color:#fff}
@@ -285,7 +305,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .paused{position:absolute;top:0;right:0;bottom:0;left:0;display:none;z-index:40}
 .paused.on{display:block}
 .paused .scrim{position:absolute;left:0;top:0;width:1280px;height:648px;
-               background:rgba(8,10,11,.975)}
+               background:rgba(8,10,11,.95)}
 .paused .k{position:absolute;left:0;top:180px;width:1280px;text-align:center;
            font-size:15px;letter-spacing:.34em;color:var(--accent)}
 .paused .h{position:absolute;left:0;top:230px;width:1280px;text-align:center;
@@ -294,7 +314,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
            font-size:16px;letter-spacing:.06em;color:var(--dim)}
 .paused .row{position:absolute;left:300px;top:400px;width:680px;display:flex}
 .paused .row .b{flex:1;height:136px;margin-right:20px;position:relative;
-                background:#1b2023;border:1px solid #2c3337;border-radius:8px}
+                background:linear-gradient(127deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.035) 38%,rgba(255,255,255,0) 38.4%),linear-gradient(180deg,#1d2427,#12171a);
+                border:1px solid #333d42;border-top-color:#56646a;border-radius:9px;box-shadow:inset 0 0 18px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.45)}
 .paused .row .b:last-child{margin-right:0}
 .paused .row .b.down{background:#0f1214}
 .paused .row .b.go{background:#173238;border-color:var(--accent)}
@@ -421,6 +442,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 </head>
 <body>
 
+<div id="backdrop"></div>
 <div class="chrome"></div>
 <div class="ch clock mono" id="clock">&mdash;</div>
 <div class="ch mode" id="modeWord">READY</div>
@@ -469,28 +491,44 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 <!-- ===================== 05–09 · LIVE ================================== -->
 <div class="screen" id="scLive">
   <div class="dial l">
-    <svg viewBox="0 0 300 300">
-      <circle cx="150" cy="150" r="136" fill="none" stroke="#1e2225" stroke-width="1" stroke-dasharray="2 11"/>
-      <circle cx="150" cy="150" r="120" fill="none" stroke="#20262a" stroke-width="12"/>
-      <circle id="incArc" cx="150" cy="150" r="120" fill="none" stroke="#6fd0e0" stroke-width="12"
-              pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 150 150)"/>
+    <div class="aura"></div>
+    <svg viewBox="0 0 320 320">
+      <circle cx="160" cy="160" r="158" fill="none" stroke="#6fd0e0" stroke-width="1.5" opacity=".45"/>
+      <path d="M175.1 16.8L175.8 9.8M189.9 19.1L191.4 12.3M204.5 23.0L206.7 16.4M218.6 28.4L221.4 22.1M244.6 43.5L248.8 37.8M256.4 53.0L261.0 47.8M267.0 63.6L272.2 59.0M276.5 75.4L282.2 71.2M291.6 101.4L297.9 98.6M297.0 115.5L303.6 113.3M300.9 130.1L307.7 128.6M303.2 144.9L310.2 144.2M303.2 175.1L310.2 175.8M300.9 189.9L307.7 191.4M297.0 204.5L303.6 206.7M291.6 218.6L297.9 221.4M276.5 244.6L282.2 248.8M267.0 256.4L272.2 261.0M256.4 267.0L261.0 272.2M244.6 276.5L248.8 282.2M218.6 291.6L221.4 297.9M204.5 297.0L206.7 303.6M189.9 300.9L191.4 307.7M175.1 303.2L175.8 310.2M144.9 303.2L144.2 310.2M130.1 300.9L128.6 307.7M115.5 297.0L113.3 303.6M101.4 291.6L98.6 297.9M75.4 276.5L71.2 282.2M63.6 267.0L59.0 272.2M53.0 256.4L47.8 261.0M43.5 244.6L37.8 248.8M28.4 218.6L22.1 221.4M23.0 204.5L16.4 206.7M19.1 189.9L12.3 191.4M16.8 175.1L9.8 175.8M16.8 144.9L9.8 144.2M19.1 130.1L12.3 128.6M23.0 115.5L16.4 113.3M28.4 101.4L22.1 98.6M43.5 75.4L37.8 71.2M53.0 63.6L47.8 59.0M63.6 53.0L59.0 47.8M75.4 43.5L71.2 37.8M101.4 28.4L98.6 22.1M115.5 23.0L113.3 16.4M130.1 19.1L128.6 12.3M144.9 16.8L144.2 9.8" stroke="#46545a" stroke-width="1.2"/>
+      <path d="M160.0 20.0L160.0 7.0M230.0 38.8L236.5 27.5M281.2 90.0L292.5 83.5M300.0 160.0L313.0 160.0M281.2 230.0L292.5 236.5M230.0 281.2L236.5 292.5M160.0 300.0L160.0 313.0M90.0 281.2L83.5 292.5M38.8 230.0L27.5 236.5M20.0 160.0L7.0 160.0M38.8 90.0L27.5 83.5M90.0 38.8L83.5 27.5" stroke="#6fd0e0" stroke-width="2.2"/>
+      <circle cx="160" cy="160" r="126" fill="none" stroke="#1b2326" stroke-width="13"/>
+      <circle cx="160" cy="160" r="117" fill="none" stroke="#39464b" stroke-width="1"/>
+      <circle id="incArcGlow" cx="160" cy="160" r="126" fill="none" stroke="#6fd0e0" stroke-width="24" opacity=".16"
+              pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 160 160)"/>
+      <circle id="incArc" cx="160" cy="160" r="126" fill="none" stroke="#6fd0e0" stroke-width="13"
+              pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 160 160)"/>
+      <path id="incArcTip" d="M160 22V48" stroke="#ffffff" stroke-width="3"/>
     </svg>
+    <svg class="glint" viewBox="0 0 320 320" fill="none" stroke="#c4f0fa" stroke-width="2.6"><path d="M18.0 90.7A158 158 0 0 1 29.0 71.6" stroke-opacity="0.19"/><path d="M29.0 71.6A158 158 0 0 1 42.6 54.3" stroke-opacity="0.28"/><path d="M42.6 54.3A158 158 0 0 1 58.4 39.0" stroke-opacity="0.37"/><path d="M58.4 39.0A158 158 0 0 1 76.3 26.0" stroke-opacity="0.46"/><path d="M76.3 26.0A158 158 0 0 1 95.7 15.7" stroke-opacity="0.55"/><path d="M95.7 15.7A158 158 0 0 1 116.4 8.1" stroke-opacity="0.64"/><path d="M116.4 8.1A158 158 0 0 1 138.0 3.5" stroke-opacity="0.73"/><path d="M138.0 3.5A158 158 0 0 1 160.0 2.0" stroke-opacity="0.82"/></svg>
     <div class="k">INCLINE %</div>
     <div class="v mono" id="incline">0.0</div>
     <div class="n mono" id="inclineNote">MANUAL</div>
   </div>
 
   <div class="dial r">
-    <svg viewBox="0 0 300 300">
-      <circle cx="150" cy="150" r="136" fill="none" stroke="#1e2225" stroke-width="1" stroke-dasharray="2 11"/>
-      <circle cx="150" cy="150" r="120" fill="none" stroke="#20262a" stroke-width="12"/>
-      <circle id="spdArc" cx="150" cy="150" r="120" fill="none" stroke="#eef3f5" stroke-width="12"
-              pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 150 150)"/>
+    <div class="aura"></div>
+    <svg viewBox="0 0 320 320">
+      <circle cx="160" cy="160" r="158" fill="none" stroke="#eef3f5" stroke-width="1.5" opacity=".45"/>
+      <path d="M175.1 16.8L175.8 9.8M189.9 19.1L191.4 12.3M204.5 23.0L206.7 16.4M218.6 28.4L221.4 22.1M244.6 43.5L248.8 37.8M256.4 53.0L261.0 47.8M267.0 63.6L272.2 59.0M276.5 75.4L282.2 71.2M291.6 101.4L297.9 98.6M297.0 115.5L303.6 113.3M300.9 130.1L307.7 128.6M303.2 144.9L310.2 144.2M303.2 175.1L310.2 175.8M300.9 189.9L307.7 191.4M297.0 204.5L303.6 206.7M291.6 218.6L297.9 221.4M276.5 244.6L282.2 248.8M267.0 256.4L272.2 261.0M256.4 267.0L261.0 272.2M244.6 276.5L248.8 282.2M218.6 291.6L221.4 297.9M204.5 297.0L206.7 303.6M189.9 300.9L191.4 307.7M175.1 303.2L175.8 310.2M144.9 303.2L144.2 310.2M130.1 300.9L128.6 307.7M115.5 297.0L113.3 303.6M101.4 291.6L98.6 297.9M75.4 276.5L71.2 282.2M63.6 267.0L59.0 272.2M53.0 256.4L47.8 261.0M43.5 244.6L37.8 248.8M28.4 218.6L22.1 221.4M23.0 204.5L16.4 206.7M19.1 189.9L12.3 191.4M16.8 175.1L9.8 175.8M16.8 144.9L9.8 144.2M19.1 130.1L12.3 128.6M23.0 115.5L16.4 113.3M28.4 101.4L22.1 98.6M43.5 75.4L37.8 71.2M53.0 63.6L47.8 59.0M63.6 53.0L59.0 47.8M75.4 43.5L71.2 37.8M101.4 28.4L98.6 22.1M115.5 23.0L113.3 16.4M130.1 19.1L128.6 12.3M144.9 16.8L144.2 9.8" stroke="#46545a" stroke-width="1.2"/>
+      <path d="M160.0 20.0L160.0 7.0M230.0 38.8L236.5 27.5M281.2 90.0L292.5 83.5M300.0 160.0L313.0 160.0M281.2 230.0L292.5 236.5M230.0 281.2L236.5 292.5M160.0 300.0L160.0 313.0M90.0 281.2L83.5 292.5M38.8 230.0L27.5 236.5M20.0 160.0L7.0 160.0M38.8 90.0L27.5 83.5M90.0 38.8L83.5 27.5" stroke="#eef3f5" stroke-width="2.2"/>
+      <circle cx="160" cy="160" r="126" fill="none" stroke="#1b2326" stroke-width="13"/>
+      <circle cx="160" cy="160" r="117" fill="none" stroke="#39464b" stroke-width="1"/>
+      <circle id="spdArcGlow" cx="160" cy="160" r="126" fill="none" stroke="#eef3f5" stroke-width="24" opacity=".16"
+              pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 160 160)"/>
+      <circle id="spdArc" cx="160" cy="160" r="126" fill="none" stroke="#eef3f5" stroke-width="13"
+              pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 160 160)"/>
+      <path id="spdArcTip" d="M160 22V48" stroke="#ffffff" stroke-width="3"/>
       <!-- The plan's suggestion, as a tick on the bezel. The plan never
            applies it; tapping it does. -->
-      <circle id="spdTick" cx="150" cy="150" r="120" fill="none" stroke="#e5b567" stroke-width="12"
-              pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 150 150)"/>
+      <circle id="spdTick" cx="160" cy="160" r="126" fill="none" stroke="#e5b567" stroke-width="24"
+              pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 160 160)"/>
     </svg>
+    <svg class="glint" viewBox="0 0 320 320" fill="none" stroke="#c4f0fa" stroke-width="2.6"><path d="M18.0 90.7A158 158 0 0 1 29.0 71.6" stroke-opacity="0.19"/><path d="M29.0 71.6A158 158 0 0 1 42.6 54.3" stroke-opacity="0.28"/><path d="M42.6 54.3A158 158 0 0 1 58.4 39.0" stroke-opacity="0.37"/><path d="M58.4 39.0A158 158 0 0 1 76.3 26.0" stroke-opacity="0.46"/><path d="M76.3 26.0A158 158 0 0 1 95.7 15.7" stroke-opacity="0.55"/><path d="M95.7 15.7A158 158 0 0 1 116.4 8.1" stroke-opacity="0.64"/><path d="M116.4 8.1A158 158 0 0 1 138.0 3.5" stroke-opacity="0.73"/><path d="M138.0 3.5A158 158 0 0 1 160.0 2.0" stroke-opacity="0.82"/></svg>
     <div class="k">SPEED <span data-u="speedU">KM/H</span></div>
     <div class="v mono" id="speed">0.0</div>
     <div class="n mono" id="suggest"></div>
@@ -500,26 +538,48 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <div class="k" id="centreLabel">&mdash;</div>
 
     <div class="hero" id="heroLaps">
-      <svg viewBox="0 0 480 240">
-        <path id="lapRail" fill="none" stroke="#20262a" stroke-width="9"/>
-        <path id="lapArc"  fill="none" stroke="#6fd0e0" stroke-width="9" stroke-linecap="round"
-              pathLength="1000" stroke-dasharray="0 1000"/>
-        <line id="lapTick" stroke="#c3cdd1" stroke-width="2"/>
+      <svg viewBox="0 0 620 340">
+        <path id="lapBed"  fill="#10171a"/>
+        <path id="lapEdgeO" fill="none" stroke="#3c4a4f" stroke-width="1.2"/>
+        <path id="lapEdgeI" fill="none" stroke="#3c4a4f" stroke-width="1.2"/>
+        <path id="lapRail" fill="#20292d"/>
+        <path id="lapHalo" fill="#6fd0e0" opacity=".17"/>
+        <path id="lapArc"  fill="#6fd0e0"/>
+        <path id="lapTick" stroke="#e6eef1" stroke-width="2.5"/>
       </svg>
+      <div class="here" id="lapHere"><b></b><i></i></div>
       <div class="n mono" id="laps">0</div>
       <div class="c">LAPS &middot; 400 M EACH</div>
     </div>
 
     <div class="hero" id="heroPath">
-      <svg viewBox="0 0 440 190">
-        <line id="gridC" x1="0" x2="440" stroke="#2c3236" stroke-width="1" stroke-dasharray="3 6"/>
-        <line id="gridB" x1="0" x2="440" stroke="#1c2124" stroke-width="1"/>
-        <line id="gridA" x1="0" x2="440" stroke="#1c2124" stroke-width="1"/>
-        <path id="profBase" fill="none" stroke="#3a4145" stroke-width="3"/>
-        <path id="profDone" fill="none" stroke="#6fd0e0" stroke-width="3"
-              pathLength="1000" stroke-dasharray="0 1000"/>
-        <circle id="walkDot" r="7" fill="#eef3f5"/>
+      <svg viewBox="0 0 620 340">
+        <defs>
+          <linearGradient id="litG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fd0e0" stop-opacity=".50"/><stop offset=".55" stop-color="#6fd0e0" stop-opacity=".16"/><stop offset="1" stop-color="#6fd0e0" stop-opacity="0"/></linearGradient>
+          <linearGradient id="dimG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b9ca3" stop-opacity=".34"/><stop offset="1" stop-color="#8b9ca3" stop-opacity="0"/></linearGradient>
+          <linearGradient id="inG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6fd0e0" stop-opacity="0"/><stop offset="1" stop-color="#6fd0e0"/></linearGradient>
+          <linearGradient id="outG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7d8b91"/><stop offset="1" stop-color="#7d8b91" stop-opacity="0"/></linearGradient>
+          <linearGradient id="endG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/><stop offset=".84" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+          <mask id="ends" maskUnits="userSpaceOnUse" x="-60" y="-20" width="600" height="280"><rect x="-60" y="-20" width="600" height="280" fill="url(#endG)"/></mask>
+          <clipPath id="litC"><rect id="litR" x="0" y="0" width="0" height="340"/></clipPath>
+        </defs>
+        <g transform="translate(70 62)">
+          <line id="gridA" x1="0" x2="480" stroke="#222b2f" stroke-width="1"/>
+          <line id="gridB" x1="0" x2="480" stroke="#222b2f" stroke-width="1"/>
+          <line id="gridC" x1="0" x2="480" stroke="#3a474c" stroke-width="1" stroke-dasharray="3 6"/>
+          <path id="fillDim" fill="url(#dimG)" mask="url(#ends)"/>
+          <path id="profBase" fill="none" stroke="#7d8b91" stroke-width="3" stroke-linejoin="round"/>
+        </g>
+        <!-- the ground carries on under each dial -->
+        <path id="runIn"  fill="none" stroke="url(#inG)"  stroke-width="3"/>
+        <path id="runOut" fill="none" stroke="url(#outG)" stroke-width="3"/>
+        <g clip-path="url(#litC)"><g transform="translate(70 62)">
+          <path id="fillLit" fill="url(#litG)" mask="url(#ends)"/>
+          <path id="litHalo" fill="none" stroke="#6fd0e0" stroke-width="13" opacity=".2" stroke-linejoin="round"/>
+          <path id="profDone" fill="none" stroke="#7fe0f0" stroke-width="4" stroke-linejoin="round"/>
+        </g></g>
       </svg>
+      <div class="here" id="pathHere"><b></b><i></i></div>
       <div class="ft mono">
         <div id="ftSeg">SEG &mdash;</div>
         <div class="mid" id="ftName">&mdash;</div>
@@ -634,18 +694,19 @@ const $ = STRIDE.$, tap = STRIDE.tap, mmss = STRIDE.mmss, nf = STRIDE.nf;
 const SPEED_FULL = 20, INCLINE_FULL = 12;
 
 /* ---- the lap track -------------------------------------------------------
-   Cluster's oval: 140px straights and r=96, inside the 480x240 centre bay. */
-const TRACK = STRIDE.track({straight:140, radius:96, cx:240, cy:120, squash:1});
-$('lapRail').setAttribute('d', TRACK.pathD(0));
-$('lapArc').setAttribute('d', TRACK.pathD(0));
+   Lying on the road between the dials, near side closer than the far. */
+const TRACK = STRIDE.groundTrack({half:.8, d:4.6, cx:310, hy:-282, fx:560, fy:1980});
+$('lapBed').setAttribute('d', TRACK.ribbon(0, 1, .15));
+$('lapRail').setAttribute('d', TRACK.ribbon(0, 1, .065));
+$('lapEdgeO').setAttribute('d', TRACK.line(.15));
+$('lapEdgeI').setAttribute('d', TRACK.line(-.15));
 (() => {
-  const p = TRACK.atFraction(0), t = $('lapTick');
-  t.setAttribute('x1', p.x); t.setAttribute('y1', p.y - 10);
-  t.setAttribute('x2', p.x); t.setAttribute('y2', p.y + 10);
+  const a = TRACK.at(0, .19), b = TRACK.at(0, -.19);
+  $('lapTick').setAttribute('d', 'M' + a.x + ' ' + a.y + 'L' + b.x + ' ' + b.y);
 })();
 
-/* ---- the incline profile -------------------------------------------------- */
-const PROF = {width:440, height:150, headroom:30};
+/* ---- the elevation profile ------------------------------------------------ */
+const PROF = {width:480, height:166, headroom:20};
 let prof = null, planName = '', planMinutes = 0;
 
 window.plan = function(p){
@@ -654,7 +715,15 @@ window.plan = function(p){
   prof = STRIDE.profile(steps, PROF);
   planMinutes = Math.round(prof.total / 60);
   $('profBase').setAttribute('d', prof.d);
-  $('profDone').setAttribute('d', prof.d);
+  ['profDone', 'litHalo'].forEach(id => $(id).setAttribute('d', prof.d));
+  // Down past the lowest ground, so the light has somewhere to fade to.
+  const y0 = prof.atSeconds(0).y + 62, y1 = prof.atSeconds(prof.total).y + 62;
+  const under = prof.d + 'L502 ' + (y1 - 54).toFixed(1) + 'L532 ' + (y1 - 53.9).toFixed(1) +
+    'V226H-50V' + (y0 - 52).toFixed(1) + 'L-22 ' + (y0 - 52.1).toFixed(1) + 'Z';
+  $('fillDim').setAttribute('d', under);
+  $('fillLit').setAttribute('d', under);
+  $('runIn').setAttribute('d',  'M20 ' + (y0 + 10).toFixed(1) + 'L48 ' + (y0 + 9.9).toFixed(1) + 'L70 ' + y0.toFixed(1));
+  $('runOut').setAttribute('d', 'M550 ' + y1.toFixed(1) + 'L572 ' + (y1 + 8).toFixed(1) + 'L602 ' + (y1 + 8.1).toFixed(1));
   const mid = (prof.hi + prof.lo) / 2;
   [['gridA', prof.hi], ['gridB', mid], ['gridC', 0]].forEach(([id, v]) => {
     const y = prof.yFor(v).toFixed(1);
@@ -960,10 +1029,8 @@ window.render = function(raw){
   const spdFull = lim.maxKph > 0 ? lim.maxKph : SPEED_FULL;
   $('incline').textContent = s.belt.incline.toFixed(1);
   $('speed').textContent   = STRIDE.spd(s.belt.speed);
-  $('incArc').setAttribute('stroke-dasharray',
-    dash(s.belt.incline / incFull));
-  $('spdArc').setAttribute('stroke-dasharray',
-    dash(s.belt.speed / spdFull));
+  needle('incArc', s.belt.incline / incFull);
+  needle('spdArc', s.belt.speed / spdFull);
 
   $('inclineNote').textContent = !guided ? 'MANUAL'
                                : s.targets.inclineAuto ? 'PROFILE' : 'MANUAL OVERRIDE';
@@ -992,7 +1059,7 @@ window.render = function(raw){
   ['heroLaps','heroPath','heroWarm'].forEach(h => $(h).classList.toggle('on', h === hero));
   $('centreLabel').textContent =
       timed  ? (s.phase === 'warmup' ? 'WARM-UP' : 'COOL-DOWN')
-    : guided ? 'INCLINE PROFILE'
+    : guided ? 'ELEVATION'
     : 'LAP COUNTER';
 
   if (hero === 'heroLaps') renderLaps(s);
@@ -1019,6 +1086,13 @@ window.render = function(raw){
  * restarts the animation in Chromium 83, so setting it on every 5 Hz frame
  * makes the heart twitch instead of beat.
  */
+function needle(id, f){
+  const d = dash(f);
+  $(id).setAttribute('stroke-dasharray', d);
+  $(id + 'Glow').setAttribute('stroke-dasharray', d);
+  $(id + 'Tip').setAttribute('transform', 'rotate(' + (Math.max(-1, Math.min(1, f || 0)) * 360).toFixed(1) + ' 160 160)');
+}
+
 let shownBpm = -1;
 function renderHeart(bpm){
   bpm = bpm || 0;
@@ -1062,18 +1136,19 @@ function tick(f){
 function renderLaps(s){
   const d = s.session.distance;
   $('laps').textContent = TRACK.laps(d);
-  $('lapArc').setAttribute('stroke-dasharray', TRACK.dash(d).toFixed(1) + ' 1000');
-  $('lapArc').style.opacity = TRACK.lapFraction(d) > 0.004 ? 1 : 0;
+  const f = TRACK.lapFraction(d), p = TRACK.at(f);
+  $('lapArc').setAttribute('d', TRACK.ribbon(0, f, .065));
+  $('lapHalo').setAttribute('d', TRACK.ribbon(0, f, .15));
+  $('lapHere').style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
 }
 
 function renderPath(s){
   if (!prof || prof.empty) return;
   // Plan time: one lap of ground, and Kotlin wraps the clock into it.
   const t = s.plan.elapsed;
-  $('profDone').setAttribute('stroke-dasharray', prof.dashAt(t).toFixed(1) + ' 1000');
   const p = prof.atSeconds(t);
-  $('walkDot').setAttribute('cx', p.x.toFixed(1));
-  $('walkDot').setAttribute('cy', p.y.toFixed(1));
+  $('litR').setAttribute('width', (p.x + 70).toFixed(1));
+  $('pathHere').style.transform = 'translate(' + (p.x + 70).toFixed(1) + 'px,' + (p.y + 62).toFixed(1) + 'px)';
   $('ftSeg').textContent  = 'SEG ' + s.segment.index + '/' + s.segment.count;
   $('ftName').textContent = s.segment.name.toUpperCase();
   $('ftLeft').textContent = '−' + s.segment.leftLabel;

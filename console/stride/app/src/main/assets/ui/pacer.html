@@ -81,9 +81,10 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .screen.on{display:block}
 .gone{display:none !important}
 
-.slab{position:relative;display:block;background:var(--panel);border-radius:36px}
-.slab.down{background:#2c2440}
-.slab.pick{background:var(--accent);color:var(--on-accent)}
+.slab{position:relative;display:block;border-radius:22px;border:1px solid #54487a;
+      background:linear-gradient(170deg,rgba(52,43,78,.93),rgba(30,24,44,.94));box-shadow:inset 0 0 0 5px rgba(22,18,31,.85),inset 0 0 0 6px #41365f}
+.slab.down{background:#3d3159}
+.slab.pick{background:var(--accent);color:var(--on-accent);border-color:#dcff7a;box-shadow:inset 0 0 0 5px #b4df3e,0 0 26px rgba(198,242,78,.22)}
 .slab.pick.down{background:#b2db44}
 
 /* ===================== setup ============================================= */
@@ -97,7 +98,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
           font-size:44px;font-weight:800}
 
 .row2{position:absolute;left:170px;top:280px;width:940px;display:flex}
-.row2 .slab{flex:1;height:340px;margin-right:32px;border-radius:40px}
+.row2 .slab{flex:1;height:340px;margin-right:32px}
 .row2 .slab:last-child{margin-right:0}
 /* The third card only when there is a route behind it. (940-64)/3 = 292px, so
    the wording stays short — "My routes", not a sentence. */
@@ -109,13 +110,13 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .routes .mins{display:none}
 .routes .shapes{top:146px}
 .row2 .nm{position:absolute;left:0;top:110px;width:100%;text-align:center;
-          font-size:60px;font-weight:800}
+          font-size:50px;font-weight:800;white-space:nowrap}
 .row2 .bl{position:absolute;left:40px;top:206px;width:calc(100% - 80px);text-align:center;
           font-size:19px;font-weight:700;line-height:1.5;color:var(--dim)}
 .row2 .slab.pick .bl{color:#3d520c}
 
 .mins{position:absolute;left:180px;top:146px;width:920px;display:flex}
-.mins .slab{flex:1;height:96px;margin-right:16px;border-radius:48px}
+.mins .slab{flex:1;height:96px;margin-right:16px;border-radius:20px}
 .mins .slab:last-child{margin-right:0}
 .mins .nm{position:absolute;left:0;top:28px;width:100%;text-align:center;
           font-size:30px;font-weight:800}
@@ -134,11 +135,11 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
    sparklines went off the left edge because `right:34px` was measured from a
    zero-width box. Every other slab in this file takes its width from flex or
    an explicit value; these four are the only full-width buttons. */
-.shapes .slab{width:100%;height:88px;margin-bottom:12px;border-radius:26px}
+.shapes .slab{width:100%;height:88px;margin-bottom:12px;border-radius:18px}
 .shapes .nm{position:absolute;left:34px;top:26px;font-size:28px;font-weight:800}
 .shapes .bl{position:absolute;left:300px;top:34px;width:420px;font-size:17px;
             font-weight:700;color:var(--dim)}
-.shapes .slab.pick{background:#2c3a12;color:var(--accent)}
+.shapes .slab.pick{background:#2c3a12;box-shadow:inset 0 0 0 5px #1b2409,inset 0 0 0 6px #6f8d27;color:var(--accent)}
 .shapes .slab.pick .nm{color:var(--accent)}
 .shapes .slab.pick .bl{color:var(--accent)}
 .shapes svg{position:absolute;right:34px;top:16px;width:420px;height:56px}
@@ -157,7 +158,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .shapes .loop.on{background:var(--accent)}
 .shapes .loop.on svg{fill:var(--on-accent)}
 
-.pill{position:absolute;height:80px;width:200px;background:var(--control);border-radius:40px}
+.pill{position:absolute;height:80px;width:200px;border-radius:18px;background:linear-gradient(180deg,#3b3158,#251e3a);border:1px solid #54487a;
+      box-shadow:inset 0 0 0 5px #1f1930,inset 0 0 0 6px #493d6b}
 .pill .lab{position:absolute;left:0;top:28px;width:100%;text-align:center;
            font-size:16px;font-weight:800;letter-spacing:.18em;color:#b6a9cd}
 #btnBack{left:36px;top:690px}
@@ -165,8 +167,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 #btnSettings{right:36px;top:690px}
 
 /* ===================== live ============================================== */
-.tag{position:absolute;top:28px;height:44px;line-height:44px;padding:0 20px;
-     background:#231c31;border-radius:22px;font-size:14px;font-weight:700;
+.tag{position:absolute;top:28px;height:44px;line-height:42px;padding:0 20px;
+     background:rgba(35,28,49,.86);border:1px solid #4a3f66;box-shadow:inset 0 0 0 3px rgba(22,18,31,.9),inset 0 0 0 4px #3a3050;border-radius:22px;font-size:14px;font-weight:700;
      letter-spacing:.16em;color:#b6a9cd}
 .tag.l{left:36px}
 .tag.r{right:36px}
@@ -175,23 +177,24 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
             background:var(--accent);color:var(--on-accent);border-radius:22px;
             font-size:14px;font-weight:800;letter-spacing:.18em}
 
-.fig{position:absolute;top:92px;width:400px;height:180px;background:var(--panel);border-radius:28px}
+.fig{position:absolute;top:92px;width:400px;height:190px}
 .fig.l{left:36px}
 .fig.r{right:36px}
-.fig .k{position:absolute;top:22px;font-size:14px;font-weight:800;letter-spacing:.2em;color:var(--dim)}
+.fig .k{position:absolute;top:16px;font-size:15px;font-weight:800;letter-spacing:.16em;color:#cfc4e6}
 .fig .v{position:absolute;top:44px;font-size:124px;font-weight:800;line-height:1;
-        letter-spacing:-.05em;font-variant-numeric:tabular-nums}
-.fig .u{position:absolute;bottom:22px;font-size:20px;font-weight:700;color:var(--dim)}
+        letter-spacing:-.05em;font-variant-numeric:tabular-nums;
+        text-shadow:0 0 26px rgba(198,242,78,.28),0 2px 10px rgba(10,6,20,.7)}
+.fig .u{position:absolute;bottom:0;font-size:21px;font-weight:700;color:#b6a9cd}
 .fig.l .k{left:30px}
 .fig.l .v{left:26px}
-.fig.l .u{right:28px}
+.fig.l .u{left:32px}
 .fig.r .k{right:30px}
 .fig.r .v{right:26px}
-.fig.r .u{left:28px}
+.fig.r .u{right:32px}
 
-/* The middle column, between the two figures. Empty on a casual walk — the
-   lap count it used to hold now lives inside the oval. */
-.mid{position:absolute;left:456px;top:96px;width:368px;text-align:center;display:none}
+/* The middle column, between the two figures. Empty on a manual workout: the
+   lap count lives inside the track. */
+.mid{position:absolute;left:400px;top:92px;width:480px;text-align:center;display:none}
 .mid.on{display:block}
 #midPlan .n{font-size:34px;font-weight:800;letter-spacing:-.01em}
 #midPlan .m{margin-top:10px;font-size:15px;font-weight:700;letter-spacing:.14em;color:var(--dim)}
@@ -201,42 +204,72 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
               padding:0 22px;background:var(--control);border-radius:24px;
               font-size:18px;font-weight:700;color:var(--accent)}
 #midPlan .sug.off{visibility:hidden}
+#midWarm{top:100px}
 #midWarm .k{font-size:15px;font-weight:800;letter-spacing:.2em;color:var(--dim)}
 #midWarm .n{margin-top:10px;font-size:32px;font-weight:800}
 #midWarm .m{margin-top:10px;font-size:16px;font-weight:700;color:var(--dim)}
 
-/* ---- the hero slab ------------------------------------------------------- */
-.hero{position:absolute;left:36px;top:282px;width:1208px;height:170px;
-      background:var(--slab);border-radius:32px;overflow:hidden;display:none}
+/* ---- the hero ------------------------------------------------------------- */
+.hero{position:absolute;left:0;top:300px;width:1280px;height:170px;display:none}
 .hero.on{display:block}
-.hero svg{position:absolute;left:0;top:0;width:1208px;height:170px}
-/* Bobs, because a lane you are walking down should feel walked. */
-.walker{position:absolute;width:34px;height:34px;border-radius:17px;background:#fff;
-        border:5px solid var(--bg);animation:bob 1.6s infinite}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.hero svg{position:absolute;left:0;top:0;width:1280px;height:170px;overflow:visible}
+#heroLaps svg{top:-20px;height:260px}
+/* Bobs, because a lane you are moving down should feel moved along. */
+.walker{position:absolute;left:0;top:0;width:32px;height:32px;margin:-16px 0 0 -16px;will-change:transform}
+.walker i{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:16px;background:#fff;
+        border:5px solid #2b3a10;box-shadow:0 0 18px rgba(198,242,78,.75);animation:bob 1.6s infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 .hero .ax{position:absolute;right:14px;font-size:11px;font-weight:800;
-          letter-spacing:.14em;color:#5b4f78}
-.hero .ll{position:absolute;left:26px;bottom:12px;font-size:13px;font-weight:800;
-          letter-spacing:.18em;color:var(--faint)}
-.hero .lr{position:absolute;right:26px;bottom:12px;font-size:13px;font-weight:800;
-          letter-spacing:.18em;color:var(--faint)}
-/* the oval's middle, which used to be a card of its own */
-#heroLaps .n{position:absolute;left:0;top:44px;width:1208px;text-align:center;
-             font-size:62px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-#heroLaps .k{position:absolute;left:0;top:112px;width:1208px;text-align:center;
-             font-size:13px;font-weight:800;letter-spacing:.2em;color:var(--dim)}
-#heroWarm{background:var(--accent);color:var(--on-accent)}
-#heroWarm .k{position:absolute;left:40px;top:26px;font-size:17px;font-weight:800;letter-spacing:.2em}
-#heroWarm .c{position:absolute;left:36px;top:50px;font-size:100px;font-weight:800;line-height:1;
-             font-variant-numeric:tabular-nums}
-#heroWarm .m{position:absolute;right:40px;top:70px;width:520px;text-align:right;
-             font-size:22px;font-weight:700}
+          letter-spacing:.14em;color:#8f82a8}
+.hero .ll{position:absolute;left:66px;top:200px;font-size:13px;font-weight:800;
+          letter-spacing:.18em;color:#8578a0}
+.hero .lr{position:absolute;right:66px;top:200px;font-size:13px;font-weight:800;
+          letter-spacing:.18em;color:#8578a0}
+/* the middle of the track */
+#heroLaps .n{position:absolute;left:0;top:58px;width:1280px;text-align:center;
+             font-size:72px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;
+             text-shadow:0 2px 14px rgba(10,6,20,.9)}
+#heroLaps .k{position:absolute;left:0;top:134px;width:1280px;text-align:center;text-shadow:0 1px 8px rgba(10,6,20,.9);
+             font-size:14px;font-weight:800;letter-spacing:.2em;color:#cfc4e6}
+#heroWarm{text-align:center}
+#heroWarm .k{position:absolute;left:0;top:2px;width:1280px;font-size:18px;font-weight:800;letter-spacing:.2em;color:var(--accent)}
+#heroWarm .c{position:absolute;left:0;top:26px;width:1280px;font-size:116px;font-weight:800;line-height:1;
+             font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(198,242,78,.3),0 2px 12px rgba(10,6,20,.8)}
+#heroWarm .m{position:absolute;left:0;top:148px;width:1280px;font-size:20px;font-weight:700;color:#cfc4e6}
+
+/* ---- the night ------------------------------------------------------------
+   Still pictures, with the floodlights and the fog as layers of their own so
+   they can move. Opacity and transform only. The lamps never quite hold still,
+   each side at its own pace, and the fog takes a minute and a half to cross. */
+#night,#night div{position:absolute;pointer-events:none}
+#night{left:0;top:0;width:1280px;height:800px;overflow:hidden}
+#night .scene{left:0;top:0;width:1280px;height:800px;opacity:0;transition:opacity 1.2s}
+#night .scene.on{opacity:1}
+#nHills{background:url(pacer/hills.webp)}
+#nStadium{background:url(pacer/stadium.webp)}
+#night svg{position:absolute;left:0;top:0;width:1280px;height:800px}
+#night .lamps{left:0;top:0;width:1280px;height:800px;transition:opacity 1.5s linear}
+#night .l,#night .r{top:60px;width:600px;height:420px}
+#night .l{left:120px;animation:lampL 13s ease-in-out infinite}
+#night .r{left:560px;animation:lampR 17s ease-in-out infinite}
+#nHills .l{background:url(pacer/hills-light-l.webp)}
+#nHills .r{background:url(pacer/hills-light-r.webp)}
+#nStadium .l{background:url(pacer/stadium-light-l.webp)}
+#nStadium .r{background:url(pacer/stadium-light-r.webp)}
+@keyframes lampL{0%,100%{opacity:.92}22%{opacity:.66}38%{opacity:.84}41%{opacity:.74}44%{opacity:.88}70%{opacity:.58}}
+@keyframes lampR{0%,100%{opacity:.7}30%{opacity:.95}52%{opacity:.62}74%{opacity:.86}77%{opacity:.76}80%{opacity:.9}}
+#night .fog{left:0;width:2560px;height:240px;will-change:transform}
+#night .f1{top:286px;background:url(pacer/fog-1.webp) repeat-x;animation:roll 95s linear infinite}
+#night .f2{top:216px;background:url(pacer/fog-2.webp) repeat-x;animation:roll 150s linear infinite reverse}
+@keyframes roll{0%{transform:translateX(0)}100%{transform:translateX(-1280px)}}
+#night .veil{left:0;top:0;width:1280px;height:800px;background:#120e1a;opacity:0;transition:opacity .8s}
+#night .veil.on{opacity:.58}
 
 /* ---- coach --------------------------------------------------------------- */
 /* Inverted to paper-white. On a violet field that is the loudest thing
    available short of the alert red, which is spoken for. */
 .coach{position:absolute;left:36px;top:460px;width:1208px;height:84px;
-       background:var(--ink);color:var(--bg);border-radius:28px;
+       background:var(--ink);color:var(--bg);border-radius:18px;z-index:5;
        opacity:0;pointer-events:none;transition:opacity .3s ease}
 .coach.show{opacity:1;pointer-events:auto}
 .coach.down{background:#ded7ef}
@@ -249,19 +282,21 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
 /* ---- telemetry ----------------------------------------------------------- */
 .tele{position:absolute;left:36px;top:554px;width:1208px;display:flex}
-.tele .cell{flex:1;height:92px;margin-right:16px;background:var(--panel);
-            border-radius:24px;position:relative}
+.tele .cell{flex:1;height:92px;margin-right:16px;border-radius:14px;position:relative;
+            background:linear-gradient(112deg,rgba(43,35,64,.92) 0%,rgba(30,24,44,.92) 72%,rgba(48,39,72,.92) 72.3%,rgba(30,24,44,.92) 86%);
+            border:1px solid #54487a;box-shadow:inset 0 0 0 4px #16121f,inset 0 0 0 5px #3d3357}
 .tele .cell:last-child{margin-right:0}
 .tele .k{position:absolute;left:24px;top:18px;font-size:13px;font-weight:800;
-         letter-spacing:.18em;color:var(--dim)}
+         letter-spacing:.16em;color:#a99cc4}
 .tele .v{position:absolute;left:22px;top:40px;font-size:40px;font-weight:800;
          font-variant-numeric:tabular-nums}
 .tele .v .u{font-size:18px;color:var(--dim)}
 
 /* ---- control row --------------------------------------------------------- */
 .controls{position:absolute;left:36px;top:660px;width:1208px;display:flex}
-.controls .key{flex:1;height:104px;margin-right:14px;background:var(--control);
-               border-radius:28px;position:relative}
+.controls .key{flex:1;height:104px;margin-right:12px;position:relative;border-radius:16px;
+               background:linear-gradient(180deg,#3b3158 0%,#2c2444 46%,#251e3a 100%);border:1px solid #54487a;
+               box-shadow:inset 0 0 0 5px #1f1930,inset 0 0 0 6px #493d6b,inset 0 9px 0 5px rgba(255,255,255,.035),0 5px 12px rgba(8,5,16,.55)}
 .controls .key.down{background:#3d3159}
 .controls .key .lab{position:absolute;left:0;top:38px;width:100%;text-align:center;
                     font-size:19px;font-weight:800;letter-spacing:.12em}
@@ -275,7 +310,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 /* Square-ish where everything else is a pill, so the hand finds it without
    the eye having to read. */
 .controls .stop{width:230px;flex:none;height:104px;background:var(--alert);
-                border-radius:16px;position:relative}
+                border-radius:16px;position:relative;box-shadow:inset 0 0 0 5px #d93a2c,inset 0 0 0 6px #ff7a6c,0 5px 14px rgba(8,5,16,.6)}
 .controls .stop.down{background:#cc3527}
 .controls .stop .lab{position:absolute;left:0;top:36px;width:100%;text-align:center;
                      font-size:26px;font-weight:800;letter-spacing:.16em;color:#fff}
@@ -285,7 +320,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .paused{position:absolute;top:0;right:0;bottom:0;left:0;display:none;z-index:40}
 .paused.on{display:block}
 .paused .scrim{position:absolute;left:0;top:0;width:1280px;height:652px;
-               background:rgba(14,11,20,.975)}
+               background:rgba(14,11,20,.86)}
 .paused .k{position:absolute;left:0;top:160px;width:1280px;text-align:center;
            font-size:24px;font-weight:800;letter-spacing:.2em;color:var(--accent)}
 .paused .h{position:absolute;left:0;top:212px;width:1280px;text-align:center;
@@ -293,7 +328,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .paused .s{position:absolute;left:0;top:342px;width:1280px;text-align:center;
            font-size:22px;font-weight:700;color:#b6a9cd}
 .paused .row{position:absolute;left:280px;top:418px;width:720px;display:flex}
-.paused .row .slab{flex:1;height:140px;margin-right:24px;border-radius:34px}
+.paused .row .slab{flex:1;height:140px;margin-right:24px}
 .paused .row .slab:last-child{margin-right:0}
 .paused .row .lab{position:absolute;left:0;top:54px;width:100%;text-align:center;
                   font-size:24px;font-weight:800;letter-spacing:.14em}
@@ -343,18 +378,19 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
                overflow:hidden;text-align:center;
                font-size:20px;line-height:1.45;color:#b8e62e}
 .sum .band{position:absolute;left:36px;top:300px;width:1208px;height:140px;
-           background:var(--slab);border-radius:32px;overflow:hidden}
+           overflow:hidden}
 .sum .band svg{position:absolute;left:0;top:0;width:1208px;height:140px}
 .sum .grid{position:absolute;left:36px;top:474px;width:1208px;display:flex}
-.sum .grid .cell{flex:1;height:130px;margin-right:16px;background:var(--panel);
-                 border-radius:26px;position:relative}
+.sum .grid .cell{flex:1;height:130px;margin-right:16px;position:relative;border-radius:14px;
+                 background:linear-gradient(112deg,rgba(43,35,64,.92),rgba(30,24,44,.92));border:1px solid #54487a;
+                 box-shadow:inset 0 0 0 4px #16121f,inset 0 0 0 5px #3d3357}
 .sum .grid .cell:last-child{margin-right:0}
 .sum .grid .kk{position:absolute;left:26px;top:24px;font-size:13px;font-weight:800;
                letter-spacing:.18em;color:var(--dim)}
 .sum .grid .vv{position:absolute;left:24px;top:52px;font-size:52px;font-weight:800;
                font-variant-numeric:tabular-nums}
 .sum .foot{position:absolute;left:36px;top:648px;width:1208px;display:flex}
-.sum .foot .slab{width:400px;height:112px;flex:none;border-radius:32px}
+.sum .foot .slab{width:400px;height:112px;flex:none}
 .sum .foot .lab{position:absolute;left:0;top:40px;width:100%;text-align:center;
                 font-size:22px;font-weight:800;letter-spacing:.16em}
 .sum .foot .note{margin-left:30px;height:112px;line-height:112px;font-size:22px;
@@ -395,6 +431,13 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 <body>
 
 <!-- ===================== 01–04 · SETUP ================================= -->
+<div id="night">
+  <div class="scene" id="nHills"><div class="lamps"><div class="l"></div><div class="r"></div></div></div>
+  <div class="scene on" id="nStadium"><svg viewBox="0 0 1280 800"><path id="lanes" fill="none" stroke="#a493cf" stroke-width="1.3" opacity=".62"/></svg><div class="lamps"><div class="l"></div><div class="r"></div></div></div>
+  <div class="fog f1"></div><div class="fog f2"></div>
+  <div class="veil on" id="veil"></div>
+</div>
+
 <div class="screen" id="scSetup">
   <div class="step" id="stProfile">
     <div class="ask" style="top:120px" id="greeting">Morning! Who&rsquo;s up?</div>
@@ -453,21 +496,23 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <div class="m" id="warmMeta">&mdash;</div>
   </div>
 
-  <!-- hero A · the lane, for a guided walk. Its height is the gradient. -->
+  <!-- hero A · the lane, for a guided workout. Its height is the ground's. -->
   <div class="hero" id="heroLane">
-    <svg viewBox="0 0 1208 170" preserveAspectRatio="none">
-      <line id="gridA" x1="0" x2="1208" stroke="#241d33" stroke-width="1"/>
-      <line id="gridB" x1="0" x2="1208" stroke="#241d33" stroke-width="1"/>
-      <line id="gridC" x1="0" x2="1208" stroke="#2c2340" stroke-width="1" stroke-dasharray="4 8"/>
-      <path id="laneUnder" fill="#231c31"/>
-      <path id="laneBase" fill="none" stroke="#3a3050" stroke-width="18" stroke-linecap="round"/>
-      <path id="laneGlow" fill="none" stroke="rgba(198,242,78,0.2)" stroke-width="26"
-            stroke-linecap="round" pathLength="1000" stroke-dasharray="0 1000"/>
+    <svg viewBox="0 0 1280 170" preserveAspectRatio="none">
+      <defs><linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2a2140" stop-opacity=".9"/><stop offset="1" stop-color="#16121f" stop-opacity="0"/>
+      </linearGradient></defs>
+      <path id="laneUnder" fill="url(#road)"/>
+      <path id="laneRoadE" fill="none" stroke="#54487a" stroke-width="50" stroke-linejoin="round" opacity=".55"/>
+      <path id="laneRoad" fill="none" stroke="#231b36" stroke-width="47" stroke-linejoin="round" opacity=".92"/>
+      <path id="laneBase" fill="none" stroke="#5a4c80" stroke-width="9" stroke-linejoin="round"/>
+      <path id="laneGlow" fill="none" stroke="rgba(198,242,78,0.17)" stroke-width="38"
+            stroke-linejoin="round" pathLength="1000" stroke-dasharray="0 1000"/>
       <path id="laneDone" fill="none" stroke="#c6f24e" stroke-width="16"
-            stroke-linecap="round" pathLength="1000" stroke-dasharray="0 1000"/>
+            stroke-linejoin="round" pathLength="1000" stroke-dasharray="0 1000"/>
       <g id="beads"></g>
     </svg>
-    <div class="walker" id="laneWalker"></div>
+    <div class="walker" id="laneWalker"><i></i></div>
     <div class="ax" id="axHi" style="top:30px">&mdash;</div>
     <div class="ax" id="axLo" style="top:126px">&mdash;</div>
     <div class="ll">BEHIND</div>
@@ -477,19 +522,15 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <!-- hero B · the oblique oval, for a casual one. Carries the lap count in
        its middle, which is why the top row lost a card. -->
   <div class="hero" id="heroLaps">
-    <svg viewBox="0 0 1208 170">
-      <path id="ovalBase" fill="none" stroke="#3a3050" stroke-width="18" stroke-linecap="round"/>
-      <path id="ovalGlow" fill="none" stroke="rgba(198,242,78,0.2)" stroke-width="26"
-            stroke-linecap="round" pathLength="1000" stroke-dasharray="0 1000"/>
-      <path id="ovalDone" fill="none" stroke="#c6f24e" stroke-width="16"
-            stroke-linecap="round" pathLength="1000" stroke-dasharray="0 1000"/>
-      <line id="ovalTick" stroke="#f7f4ff" stroke-width="3"/>
+    <svg viewBox="0 280 1280 260">
+      <path id="ovalBase" fill="#6a5a94" opacity=".3"/>
+      <path id="ovalGlow" fill="rgba(198,242,78,0.2)"/>
+      <path id="ovalDone" fill="#c6f24e"/>
+      <path id="ovalTick" stroke="#f7f4ff" stroke-width="3"/>
     </svg>
-    <div class="walker" id="ovalWalker"></div>
+    <div class="walker" id="ovalWalker"><i></i></div>
     <div class="n" id="laps">0</div>
     <div class="k">LAPS &middot; 400 M EACH</div>
-    <div class="ll">START / FINISH</div>
-    <div class="lr" id="lapPct">&mdash;</div>
   </div>
 
   <!-- hero C · warm-up takes the whole slab, in lime -->
@@ -541,6 +582,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <div class="sumcoach" id="sumCoach"></div>
   <div class="band">
     <svg viewBox="0 0 1208 140" preserveAspectRatio="none">
+      <path id="sumGlow" fill="none" stroke="rgba(198,242,78,.18)" stroke-width="30" stroke-linejoin="round"/>
       <path id="sumLine" fill="none" stroke="#c6f24e" stroke-width="12" stroke-linecap="round"/>
     </svg>
   </div>
@@ -605,29 +647,23 @@ let suggestKph = 0;
 const $ = STRIDE.$, tap = STRIDE.tap, mmss = STRIDE.mmss, nf = STRIDE.nf;
 const SVGNS = 'http://www.w3.org/2000/svg';
 
-/* ---- the oblique oval ----------------------------------------------------
-   Wide and flat: 620px straights, r=150, squashed to 0.44 of its height. That
-   is what lets a 400 m track live in a 170px slab at all, and it is also just
-   what a track looks like seen from one end of it.
-
-   The squash is applied to the *point*, never to the measurement — see the
-   ordering note in stride-core. Do it the other way round and the head dot
-   slides off the rail on the bends, which on a foreshortened oval is the most
-   visible place for it to happen. */
-const TRACK = STRIDE.track({straight:620, radius:150, cx:604, cy:85, squash:0.44});
-$('ovalBase').setAttribute('d', TRACK.pathD(0));
-$('ovalGlow').setAttribute('d', TRACK.pathD(0));
-$('ovalDone').setAttribute('d', TRACK.pathD(0));
+/* ---- the stadium track ----------------------------------------------------
+   These numbers are the camera of pacer/stadium.webp. The picture has no lane
+   lines in it: they are drawn here, from the same object as the lit lane, so
+   the lane you run in always lies exactly between two of them. */
+const TRACK = STRIDE.groundTrack({half:1.621, d:6.307, cx:640, hy:-111, fx:1274.5, fy:3219});
+const TRACK_W = .2058, LANE_W = TRACK_W / 3;
+$('lanes').setAttribute('d', [-1, -1/3, 1/3, 1].map(k => TRACK.line(TRACK_W * k)).join(''));
+$('ovalBase').setAttribute('d', TRACK.ribbon(0, 1, LANE_W));
 (() => {
-  const p = TRACK.atFraction(0), t = $('ovalTick');
-  t.setAttribute('x1', p.x); t.setAttribute('y1', p.y - 15);
-  t.setAttribute('x2', p.x); t.setAttribute('y2', p.y + 15);
+  const a = TRACK.at(0, TRACK_W), b = TRACK.at(0, -TRACK_W);
+  $('ovalTick').setAttribute('d', 'M' + a.x + ' ' + a.y + 'L' + b.x + ' ' + b.y);
 })();
 
 /* ---- the lane ------------------------------------------------------------
-   Height is gradient. Room left above and below for the 18px stroke and the
+   Height is the ground's. Room left above and below for the 18px stroke and the
    two corner labels. */
-const LANE = {width:1208, height:132, headroom:44};
+const LANE = {width:1280, height:122, headroom:32};
 const SUMM = {width:1208, height:112, headroom:28};
 let prof = null, summ = null, planName = '', planMinutes = 0;
 
@@ -638,35 +674,28 @@ window.plan = function(p){
   summ = STRIDE.profile(steps, SUMM);
   planMinutes = Math.round(prof.total / 60);
 
-  $('laneUnder').setAttribute('d', prof.d + ' L 1208 170 L 0 170 Z');
-  ['laneBase','laneGlow','laneDone'].forEach(id => $(id).setAttribute('d', prof.d));
+  $('laneUnder').setAttribute('d', prof.d + ' L 1280 170 L 0 170 Z');
+  ['laneRoadE','laneRoad','laneBase','laneGlow','laneDone'].forEach(id => $(id).setAttribute('d', prof.d));
   $('sumLine').setAttribute('d', summ.d);
+  $('sumGlow').setAttribute('d', summ.d);
 
-  const mid = (prof.hi + prof.lo) / 2;
-  [['gridA', prof.hi], ['gridB', mid], ['gridC', 0]].forEach(([id, v]) => {
-    const y = prof.yFor(v).toFixed(1);
-    $(id).setAttribute('y1', y); $(id).setAttribute('y2', y);
-  });
-  // On a template the lower label marks level ground — the line that means
-  // something, not the walk's lowest dip, which is just where this template
-  // happens to bottom out. A route has no such line: its axis is metres of
-  // elevation, so the labels are the high and low ground themselves, and "0%"
-  // over them would be nonsense.
-  const lowMark = prof.byDistance ? prof.lo : 0;
-  $('axHi').textContent = (prof.byDistance ? Math.round(prof.hi) : '+' + prof.hi) + prof.unit;
-  $('axLo').textContent = (prof.byDistance ? Math.round(prof.lo) : 0) + prof.unit;
+  // Only a route's heights are real metres; a template's are a shape.
+  $('axHi').textContent = prof.unit ? Math.round(prof.hi) + prof.unit : '';
+  $('axLo').textContent = prof.unit ? Math.round(prof.lo) + prof.unit : '';
   $('axHi').style.top = (prof.yFor(prof.hi) - 6).toFixed(0) + 'px';
-  $('axLo').style.top = (prof.yFor(lowMark) - 6).toFixed(0) + 'px';
+  $('axLo').style.top = (prof.yFor(prof.lo) - 6).toFixed(0) + 'px';
 
   // One bead per stretch, lit as it is passed.
   const g = $('beads');
   g.innerHTML = '';
   prof.pins.forEach(pt => {
-    const c = document.createElementNS(SVGNS, 'circle');
-    c.setAttribute('cx', pt.x.toFixed(1));
-    c.setAttribute('cy', pt.y.toFixed(1));
-    c.setAttribute('r', 7);
-    c.setAttribute('fill', '#4a3f66');
+    // A little marker light standing beside the lane, with its bead on it.
+    const c = document.createElementNS(SVGNS, 'g');
+    const x = pt.x.toFixed(1), y = pt.y.toFixed(1), up = (pt.y - 34).toFixed(1);
+    c.innerHTML = '<path d="M' + x + ' ' + (pt.y - 10).toFixed(1) + 'V' + up + '" stroke="#7a6ba3" stroke-width="2"/>' +
+      '<circle cx="' + x + '" cy="' + up + '" r="8" class="halo" fill="#b9a8ea" opacity=".18"/>' +
+      '<circle cx="' + x + '" cy="' + up + '" r="3.2" class="lamp" fill="#b9a8ea"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="7" class="bead" fill="#7a6ba3"/>';
     g.appendChild(c);
   });
 };
@@ -936,8 +965,8 @@ window.render = function(raw){
       : 'BOARD NOT ANSWERING · SHOWING LAST KNOWN READINGS';
   }
 
-  if (screen === 'welcome'){ showScreen('scSetup'); shownPhase = s.phase; return; }
-  if (screen === 'summary'){ showScreen('scSummary'); renderSummary(s); shownPhase = s.phase; return; }
+  if (screen === 'welcome'){ night('nStadium', true, 1); showScreen('scSetup'); shownPhase = s.phase; return; }
+  if (screen === 'summary'){ night(s.plan.steps.length ? 'nHills' : 'nStadium', true, 1); showScreen('scSummary'); renderSummary(s); shownPhase = s.phase; return; }
 
   showScreen('scLive');
   shownPhase = s.phase;
@@ -996,6 +1025,12 @@ window.render = function(raw){
 
   const hero = timed ? 'heroWarm' : guided ? 'heroLane' : 'heroLaps';
   ['heroLane','heroLaps','heroWarm'].forEach(h => $(h).classList.toggle('on', h === hero));
+  /* The floodlights come up through the warm-up and go down in the cool-down. */
+  if (s.phase !== litPhase){ litPhase = s.phase; litFull = 120; }
+  litFull = Math.max(litFull, s.phaseLeft || 0);
+  const gone = 1 - (s.phaseLeft || 0) / litFull;
+  night(guided ? 'nHills' : 'nStadium', false,
+        s.phase === 'warmup' ? .12 + .88 * gone : s.phase === 'cooldown' ? 1 - .8 * gone : 1);
   if (hero === 'heroLane') renderLane(s);
   if (hero === 'heroLaps') renderOval(s);
   if (hero === 'heroWarm') renderWarm(s);
@@ -1011,6 +1046,18 @@ window.render = function(raw){
   }
 };
 
+let litPhase = '', litFull = 120, nightWas = '';
+function night(scene, veil, light){
+  const key = scene + veil + light.toFixed(2);
+  if (key === nightWas) return;
+  nightWas = key;
+  ['nHills', 'nStadium'].forEach(id => {
+    $(id).classList.toggle('on', id === scene);
+    $(id).firstElementChild.style.opacity = light.toFixed(2);
+  });
+  $('veil').classList.toggle('on', veil);
+}
+
 function renderLane(s){
   if (!prof || prof.empty) return;
   // Plan time: one lap of ground, and Kotlin wraps the clock into it.
@@ -1019,11 +1066,15 @@ function renderLane(s){
   $('laneGlow').setAttribute('stroke-dasharray', dash);
   $('laneDone').setAttribute('stroke-dasharray', dash);
   const p = prof.atSeconds(t);
-  $('laneWalker').style.left = (p.x - 17).toFixed(1) + 'px';
-  $('laneWalker').style.top  = (p.y - 17).toFixed(1) + 'px';
+  $('laneWalker').style.transform = 'translate(' + Math.max(16, Math.min(1264, p.x)).toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
   const beads = $('beads').children;
   for (let i = 0; i < beads.length; i++){
-    beads[i].setAttribute('fill', prof.pins[i].x <= p.x ? '#ffb347' : '#4a3f66');
+    const lit = prof.pins[i].x <= p.x;
+    if (beads[i].__lit === lit) continue;
+    beads[i].__lit = lit;
+    beads[i].querySelector('.bead').setAttribute('fill', lit ? '#ffb347' : '#7a6ba3');
+    beads[i].querySelector('.lamp').setAttribute('fill', lit ? '#ffcf87' : '#b9a8ea');
+    beads[i].querySelector('.halo').setAttribute('fill', lit ? '#ffb347' : '#b9a8ea');
   }
   const left = Math.max(0, s.segment.count - s.segment.index);
   $('laneAhead').textContent = s.plan.loops ? 'AHEAD · ROUND AGAIN'
@@ -1034,21 +1085,11 @@ function renderOval(s){
   const d = s.session.distance;
   const frac = TRACK.lapFraction(d);
   $('laps').textContent = TRACK.laps(d);
-  $('lapPct').textContent = Math.round(frac * 100) + '% ROUND';
 
-  /* Not frac × 1000. On a squashed oval the drawn path length and the real
-     arc-length part company by several percent, and stroke-dasharray measures
-     the drawn one — so the bright arc would stop short of the dot. */
-  const dash = TRACK.dashFraction(frac).toFixed(1) + ' 1000';
-  $('ovalGlow').setAttribute('stroke-dasharray', dash);
-  $('ovalDone').setAttribute('stroke-dasharray', dash);
-  const on = frac > 0.004 ? 1 : 0;
-  $('ovalGlow').style.opacity = on;
-  $('ovalDone').style.opacity = on;
-
-  const p = TRACK.atFraction(frac);
-  $('ovalWalker').style.left = (p.x - 17).toFixed(1) + 'px';
-  $('ovalWalker').style.top  = (p.y - 17).toFixed(1) + 'px';
+  $('ovalGlow').setAttribute('d', TRACK.ribbon(0, frac, LANE_W * 1.6));
+  $('ovalDone').setAttribute('d', TRACK.ribbon(0, frac, LANE_W));
+  const p = TRACK.at(frac);
+  $('ovalWalker').style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + (p.y - 300).toFixed(1) + 'px)';
   $('ovalWalker').style.opacity = d > 0 ? 1 : 0;
 }
 

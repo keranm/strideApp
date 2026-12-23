@@ -10,56 +10,47 @@
 /* ---------------------------------------------------------------------------
    STRIDE · DAYLIGHT
 
-   Warm paper and ink. Ported from
-   claudeDesign/design_handoff_stride_console/designs/STRIDE 5 Daylight.dc.html.
+   Cut and torn paper. The only light one, for a bright room: navy cut-out
+   numbers on cream card, with weight behind them.
 
-   The only light one, and the only one solving a genuinely different problem:
-   a bright room, high ambient light, and eyes that are not twenty. Everything
-   that follows comes out of that. Dark-on-light needs more weight than
-   light-on-dark, so the numerals are 600 where Ember's are 200. Cards are
-   bounded by a 2px ink border rather than a tint, because a tint disappears
-   under a window. There is one green and it is used for exactly two things:
-   the recommended choice, and the ground already covered.
-
-   It is also laid out differently, not just painted differently. Editorial and
-   left-aligned rather than centred: the hero takes a 740px column on the left
-   and the two big figures stack in a 352px column on the right. And the casual
-   hero is not a track at all — a lap count set at 220px with a progress bar
-   under it says the same thing and says it from across the room.
+   THE HILLS are the workout. They start as plain cream paper and the coloured
+   sheets show wherever you have been. A manual workout has no hills, so it
+   gets a torn-paper lap ring that colours in the same way, and starts plain
+   again every lap. The sun rises through the warm-up, crosses while you work,
+   and goes down in the cool-down.
 
    Vertical budget, fixed:
 
-       34         status row
-       66         2px rule
-      100 – 390   hero
-      396 – 496   coach, docked under the hero column only
-      508        rule
-      526 – 600   telemetry
-      658 – 764   control row
+       22         status row
+       48 – 226   speed, title, incline
+      236 – 556   hills (the ridge itself never drops below 390)
+       50 – 455   lap ring, between the two figures
+      462 – 548   coach, over the foot of the hills and clear of the ridge
+      570 – 640   telemetry
+      664 – 764   control row
 
-   The coach is 740 wide, not 1192. The handoff draws it full width at y=392,
-   where it lands squarely on top of the incline readout in the right-hand
-   column — the same mistake, in a new place, that docking it was meant to fix.
-   Under the hero column it covers nothing.
+   Nothing here repaints on its own: every idle movement is transform or
+   opacity. The torn pieces are pictures in daylight/; only the hills are drawn
+   here, once per plan, because their shape is the plan's.
 
    Chromium 83: no `inset`, no flexbox `gap`, no `:has()`, no CSS nesting.
 --------------------------------------------------------------------------- */
 :root{
-  --bg:#eae6dc;
-  --card:#f6f3ea;
-  --ink:#1b1a17;
-  --dim:#6f6a5e;
-  --faint:#a39c8d;
-  --rule:#c9c3b4;
-  --fill:#dcd7c9;
-  --accent:#3d6b4a;
-  --tint:#dbe4d6;
-  --alert:#c02b1d;
+  --bg:#f3ecdd;
+  --card:#f7f1e4;
+  --ink:#22304a;
+  --dim:#5d6678;
+  --faint:#8d8f93;
+  --rule:#d9cfba;
+  --fill:#e6ddc9;
+  --accent:#3f7350;
+  --tint:#dfe8d2;
+  --alert:#cf3a33;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{
   width:1280px;height:800px;overflow:hidden;
-  background:var(--bg);color:var(--ink);
+  background:var(--bg) url(daylight/sheet.webp);color:var(--ink);
   font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;
   -webkit-font-smoothing:antialiased;
   user-select:none;
@@ -72,196 +63,233 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .screen{position:absolute;top:0;right:0;bottom:0;left:0;display:none}
 .screen.on{display:block}
 .gone{display:none !important}
-.cap{font-size:13px;letter-spacing:.28em;text-transform:uppercase;color:var(--dim)}
+.cap{font-size:15px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+/* Cut-out type: a hard little shadow for the card's thickness, a soft one under it. */
+.cut,.head,.sum .h,.paused .h{text-shadow:1px 2px 1px rgba(70,52,24,.28),3px 5px 6px rgba(70,52,24,.20)}
 
-/* The one card. A 2px ink border rather than a tint: a tint is the first thing
-   to vanish when the sun is on the panel. */
+/* ---- the sky ------------------------------------------------------------- */
+#sky{position:absolute;left:0;top:0;width:1280px;height:560px;overflow:hidden;pointer-events:none}
+#sun{position:absolute;left:-80px;top:-80px;width:160px;height:160px;will-change:transform;
+     transition:transform 1.4s linear}
+#sun.still{transition:none}
+#sun i{position:absolute;border-radius:50%;box-shadow:2px 5px 9px rgba(96,72,34,.28)}
+#sun i:nth-child(1){left:0;top:0;width:160px;height:160px;background:#f7e7c6;animation:breathe 9s ease-in-out infinite}
+#sun i:nth-child(2){left:19px;top:19px;width:122px;height:122px;background:#f8dfb0;animation:breathe 9s -3s ease-in-out infinite}
+#sun i:nth-child(3){left:38px;top:38px;width:84px;height:84px;background:#f9e3b4}
+#sun b{position:absolute;left:0;top:0;width:160px;height:160px;opacity:0;transition:opacity 4s linear}
+#sun b i:nth-child(1){background:#f6cf83;box-shadow:none}
+#sun b i:nth-child(2){background:#f4bb59}
+#sun b i:nth-child(3){background:#f3ae3d}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+.cloud{position:absolute;left:0;width:210px;height:100px;will-change:transform;opacity:.95}
+.cloud.a{top:236px;background:url(daylight/cloud-1.webp);animation:drift 170s linear infinite}
+.cloud.b{top:300px;background:url(daylight/cloud-2.webp);animation:drift 230s -120s linear infinite}
+@keyframes drift{0%{transform:translateX(-220px)}100%{transform:translateX(1300px)}}
+
+/* The one card: a sheet of card standing off the page. */
 .card{
   position:relative;display:block;
-  background:var(--card);border:2px solid var(--ink);border-radius:4px;
+  background:var(--card) url(daylight/sheet.webp);border-radius:10px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),2px 4px 5px rgba(92,70,36,.28),4px 9px 16px rgba(92,70,36,.16);
+  transition:transform .08s;
 }
-.card.down{background:var(--ink);color:var(--card)}
-.card.pick{background:var(--accent);border-color:var(--accent);color:#fff}
-.card.pick.down{background:#2f5439}
+.card.down{transform:translate(1px,3px)}
+.card.pick{background:var(--accent);color:#fff}
+.card.pick.down{background:#335f42}
 
 /* ===================== setup ============================================= */
-.head{position:absolute;left:44px;font-size:72px;font-weight:600;letter-spacing:-.02em}
-.sub{position:absolute;left:44px;font-size:26px;color:var(--dim)}
+#ground{position:absolute;left:0;top:500px;width:1280px;height:300px;background:url(daylight/hills-plain.webp)}
+.head{position:absolute;left:60px;font-size:72px;font-weight:700;letter-spacing:-.02em}
+.sub{position:absolute;left:62px;font-size:30px;font-weight:600;color:var(--ink)}
 
-.row4{position:absolute;left:44px;top:290px;width:1192px;display:flex}
-.row4 .card{flex:1;height:330px;margin-right:20px}
+/* Torn colour behind each choice, sliced so it fits a card of any width. */
+.row4,.row2,.mins,.shapes{z-index:0}
+.row4 .card:before,.row2 .card:before,.shapes .card.pick:before{
+  content:'';position:absolute;z-index:-1;left:-30px;right:-30px;top:-30px;bottom:-30px;
+  border:44px solid transparent;border-image:url(daylight/torn-plain.webp) 44 fill stretch}
+.row4 .card:nth-child(4n+1):before,.row2 .card.pick:before,.shapes .card.pick:before{border-image-source:url(daylight/torn-green.webp)}
+.row4 .card:nth-child(4n+2):before,.row2 .card:nth-child(1):before{border-image-source:url(daylight/torn-coral.webp)}
+.row4 .card:nth-child(4n+3):before,.row2 .card:nth-child(3):before{border-image-source:url(daylight/torn-blue.webp)}
+
+.row4{position:absolute;left:76px;top:298px;width:1128px;display:flex}
+.row4 .card{flex:1;height:216px;margin-right:52px}
 .row4 .card:last-child{margin-right:0}
-.row4 .nm{position:absolute;left:26px;bottom:34px;font-size:44px;font-weight:600}
+.row4 .nm{position:absolute;left:0;top:78px;width:100%;text-align:center;font-size:48px;font-weight:700}
 
-.row2{position:absolute;left:44px;top:280px;width:1192px;display:flex}
-.row2 .card{flex:1;height:340px;margin-right:26px}
+.row2{position:absolute;left:76px;top:280px;width:1128px;display:flex}
+.row2 .card{flex:1;height:280px;margin-right:52px;color:var(--ink);
+            background:var(--card) url(daylight/sheet.webp)}
 .row2 .card:last-child{margin-right:0}
-.row2 .nm{position:absolute;left:36px;top:96px;font-size:68px;font-weight:600}
-.row2 .bl{position:absolute;left:36px;top:212px;width:calc(100% - 72px);
-          font-size:21px;line-height:1.5;color:var(--dim)}
+.row2 .nm{position:absolute;left:32px;top:52px;font-size:54px;font-weight:700}
+.row2 .bl{position:absolute;left:34px;top:146px;width:calc(100% - 68px);
+          font-size:21px;line-height:1.45;color:var(--dim)}
 /* Three cards is a third of the room each, so the heading has to be able to
    wrap without landing on the blurb below it. */
-.row2.three .nm{font-size:52px;line-height:1.05;width:calc(100% - 72px)}
-.row2.three .bl{top:236px;font-size:19px}
-.row2 .card.pick .bl{color:#d9e6dc}
-
-.mins{position:absolute;left:44px;top:140px;width:1192px;display:flex}
-.mins .card{flex:1;height:92px;margin-right:12px}
-.mins .card:last-child{margin-right:0}
-.mins .nm{position:absolute;left:0;top:24px;width:100%;text-align:center;font-size:30px;font-weight:600}
-.mins .unit{width:140px;height:92px;line-height:92px;margin-left:16px;
-            font-size:15px;letter-spacing:.2em;color:var(--dim);flex:none}
-.shapes{position:absolute;left:44px;top:280px;width:1192px;display:flex}
-.shapes .card{flex:1;height:300px;margin-right:18px;overflow:hidden}
-.shapes .card:last-child{margin-right:0}
+.row2.three .nm{font-size:42px;line-height:1.05;width:calc(100% - 64px)}
+.row2.three .bl{top:158px;font-size:19px}
 .row2 .card.gone{display:none}
+
+.mins{position:absolute;left:60px;top:136px;width:1160px;display:flex}
+.mins .card{flex:1;height:86px;margin-right:16px}
+.mins .nm{position:absolute;left:0;top:24px;width:100%;text-align:center;font-size:30px;font-weight:700}
+.mins .unit{width:110px;height:86px;line-height:86px;font-size:15px;font-weight:600;letter-spacing:.12em;
+            color:var(--dim);flex:none}
+.shapes{position:absolute;left:60px;top:276px;width:1160px;display:flex}
+.shapes .card{flex:1;height:310px;margin-right:28px;color:var(--ink);
+              background:var(--card) url(daylight/sheet.webp)}
+.shapes .card:last-child{margin-right:0}
 /* A route carries its own length, so the duration row goes. Four cards either
    way — routes replace the shapes rather than joining them. */
 .routes .mins{display:none}
-.routes .shapes .card{flex:0 0 288px}
-.shapes .nm{position:absolute;left:24px;top:22px;font-size:26px;font-weight:600}
-.shapes .bl{position:absolute;left:24px;top:58px;width:220px;font-size:16px;color:var(--dim)}
-.shapes .card.pick{background:var(--tint);border-color:var(--accent);color:var(--ink)}
-.shapes .card.pick .nm{color:#2a4a33}
-.shapes .card.pick .bl{color:#4a6b52}
-.shapes svg{position:absolute;left:0;bottom:0;width:100%;height:130px}
+.routes .shapes .card{flex:0 0 269px}
+.shapes .nm{position:absolute;left:20px;top:184px;width:230px;font-size:25px;font-weight:700;line-height:1.12}
+.shapes .bl{position:absolute;left:20px;top:220px;width:230px;font-size:16px;line-height:1.35;color:var(--dim)}
+.shapes svg.view{position:absolute;left:14px;top:14px;width:calc(100% - 28px);height:156px;
+                 border-radius:5px;background:#eee5d2}
+.shapes .rim{position:absolute;left:14px;top:14px;right:14px;height:156px;border-radius:5px;
+             box-shadow:inset 3px 5px 8px rgba(92,70,36,.36),0 1px 0 #fff}
 /* The loop mark, top-right of a route card — see stride-core loopMark(). Its own
    corner, and a 60px target: it is pressed by somebody about to stand on a
-   treadmill, and catching it by accident sets off twice the walk they chose.
-   Ink border like every other affordance here; a tint would vanish in the sun. */
-.shapes .loop{position:absolute;right:18px;top:18px;width:60px;height:60px;
-              background:var(--card);border:2px solid var(--ink);border-radius:4px}
-.shapes .loop svg{position:absolute;left:15px;top:15px;width:28px;height:28px;
-                  bottom:auto;fill:var(--dim)}
-.shapes .loop.on{background:var(--accent);border-color:var(--accent)}
+   treadmill, and catching it by accident sets off twice the workout they chose. */
+.shapes .loop{position:absolute;right:22px;top:22px;width:60px;height:60px;
+              background:var(--card);border-radius:10px;box-shadow:2px 4px 7px rgba(92,70,36,.4)}
+.shapes .loop svg{position:absolute;left:16px;top:16px;width:28px;height:28px;fill:var(--dim)}
+.shapes .loop.on{background:var(--accent)}
 .shapes .loop.on svg{fill:#fff}
-/* Room for it. A route's name is somebody's typing on a phone, not a designed
-   label, so it wraps — and every child of this card is absolutely positioned,
-   which means a second line lands on the blurb rather than pushing it down. The
-   blurb drops on the routes step and the card can then take a two-line name. */
-.routes .shapes .nm{width:180px;line-height:1.15}
-.routes .shapes .bl{top:92px}
+/* A route's name is somebody's typing on a phone, so it can take two lines. */
+.routes .shapes .bl{top:246px}
 
-.btn{position:absolute;width:200px;height:90px}
-.btn .lab{position:absolute;left:0;top:32px;width:100%;text-align:center;
-          font-size:16px;font-weight:600;letter-spacing:.2em}
-#btnBack{left:44px;top:660px}
-#btnBegin{right:44px;top:660px}
-#btnSettings{right:44px;top:660px}
+.btn{position:absolute;width:200px;height:84px}
+.btn .lab{position:absolute;left:0;top:31px;width:100%;text-align:center;
+          font-size:18px;font-weight:700;letter-spacing:.08em}
+#btnBack{left:60px;top:672px}
+#btnBegin{right:60px;top:672px;background:var(--accent);color:#fff}
+#btnSettings{right:60px;top:672px}
 
 /* ===================== live ============================================== */
-.bar{position:absolute;left:44px;top:66px;width:1192px;height:2px;background:var(--ink)}
-.st{position:absolute;top:34px;font-size:13px;letter-spacing:.28em;color:var(--dim)}
-.st.l{left:44px}
-.st.r{right:44px}
+.st{position:absolute;top:22px;font-size:13px;font-weight:600;letter-spacing:.14em;color:var(--dim)}
+.st.l{left:60px}
+.st.r{right:60px}
 
-/* The right column. Speed above incline, because speed is the one being
-   decided moment to moment. */
-.figs{position:absolute;right:44px;top:104px;width:352px}
-.figs .speed{font-size:150px;font-weight:600;line-height:.92;margin-top:6px;
-             letter-spacing:-.045em;font-variant-numeric:tabular-nums}
-.figs .sug{margin-top:10px;padding:12px 16px;background:var(--tint);
-           border-left:4px solid var(--accent);font-size:19px;color:#2a4a33;
-           min-height:48px}
-.figs .sug.off{visibility:hidden}
-.figs .hr{margin-top:22px;width:100%;height:1px;background:var(--rule)}
-.figs .cap2{margin-top:18px;font-size:13px;letter-spacing:.26em;color:var(--dim)}
-.figs .inc{font-size:96px;font-weight:600;line-height:.95;margin-top:4px;
-           letter-spacing:-.04em;font-variant-numeric:tabular-nums}
-.figs .note{margin-top:4px;font-size:17px;color:var(--dim)}
+.fig{position:absolute;top:44px;width:330px}
+.fig.l{left:56px}
+.fig.r{right:56px;text-align:right}
+.fig .v{font-size:132px;font-weight:700;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.fig .k{margin-top:2px;font-size:22px;font-weight:700;letter-spacing:.01em}
+.fig .note{margin-top:3px;font-size:16px;font-weight:500;color:var(--dim)}
 
-.hero{position:absolute;left:44px;top:100px;width:740px;height:290px;display:none}
+.title{position:absolute;left:390px;top:58px;width:500px;text-align:center}
+.title .n{font-size:42px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;
+          text-overflow:ellipsis;line-height:1.25}
+.title .m{margin-top:4px;font-size:19px;font-weight:600;color:var(--dim)}
+.sug{position:absolute;left:530px;top:166px;width:220px;height:50px;line-height:50px;text-align:center;
+     background:var(--tint);border-radius:8px;font-size:20px;font-weight:700;color:#2f5a3e;
+     box-shadow:2px 3px 5px rgba(92,70,36,.3)}
+.sug.off{visibility:hidden}
+
+.hero{display:none}
 .hero.on{display:block}
+#hills{position:absolute;left:0;top:236px;width:1280px;height:320px;display:none}
+#hills.on{display:block}
+#hills.plain{background:url(daylight/hills-plain.webp) 0 20px no-repeat}
+#hills.plain canvas,#hills.plain #hillWin,#hills.plain #hillEdge{display:none}
+#hills canvas{position:absolute;left:0;top:0;width:1280px;height:320px}
+#hillWin{position:absolute;left:0;top:0;width:1280px;height:320px;overflow:hidden;transform:translateX(-1280px);
+         will-change:transform}
+#hillWin canvas{will-change:transform}
+/* the coloured sheets are cut square where you are, and stand a little proud */
+#hillEdge{position:absolute;left:0;bottom:0;width:9px;height:320px;overflow:hidden}
+#hillEdge i{position:absolute;left:0;top:0;width:9px;height:320px;
+  background:linear-gradient(90deg,rgba(84,62,28,.42),rgba(84,62,28,.12) 45%,rgba(84,62,28,0))}
+#hills:after{content:'';position:absolute;left:0;top:320px;width:1280px;height:12px;
+  background:linear-gradient(180deg,rgba(84,62,28,.34),rgba(84,62,28,.08) 55%,rgba(84,62,28,0))}
+.you{position:absolute;left:-17px;top:-17px;width:34px;height:34px;will-change:transform}
+.you i{position:absolute;left:0;top:0;width:34px;height:34px;border-radius:17px;
+       background:#d8332f;background-image:radial-gradient(circle at 38% 32%,rgba(255,255,255,.22),rgba(255,255,255,0) 60%);
+       box-shadow:0 1px 0 rgba(255,255,255,.35) inset,2px 4px 5px rgba(70,46,20,.5);animation:step 1.7s ease-in-out infinite}
+@keyframes step{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 
-/* hero · guided */
-#heroPath .n{font-size:44px;font-weight:600;letter-spacing:-.01em}
-#heroPath .m{margin-top:8px;font-size:16px;letter-spacing:.14em;color:var(--dim)}
-#heroPath svg{position:absolute;left:0;top:86px;width:740px;height:180px}
-#heroPath .ft{position:absolute;left:0;top:274px;width:740px;display:flex;
-              font-size:12px;letter-spacing:.22em;color:var(--dim)}
-#heroPath .ft div{flex:1}
-#heroPath .ft .mid{text-align:center;color:var(--accent)}
-#heroPath .ft .end{text-align:right}
+/* The lap ring. Pictures are 690x430; the track down the middle of the coral
+   sheet is the one the dot runs on. */
+#heroLaps{position:absolute;left:295px;top:36px;width:690px;height:430px}
+#heroLaps svg,#ringGhost{position:absolute;left:0;top:0;width:690px;height:430px}
+#ringGhost{background:url(daylight/ring-colour.webp);opacity:0}
+#ringGhost.go{animation:fade 2.2s ease-in}
+@keyframes fade{0%{opacity:1}100%{opacity:0}}
+#heroLaps .n{position:absolute;left:0;top:122px;width:690px;text-align:center;font-size:136px;font-weight:700;
+             line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#heroLaps .k{position:absolute;left:0;top:262px;width:690px;text-align:center;font-size:21px;font-weight:700}
 
-/* hero · casual. No oval: this direction is for a bright room and older eyes,
-   and a two-hundred-point number carries further than a ring does. */
-#heroLaps .k{font-size:16px;letter-spacing:.2em;color:var(--dim)}
-#heroLaps .n{position:absolute;left:0;top:32px;font-size:220px;font-weight:600;
-             line-height:.9;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
-#heroLaps .pct{position:absolute;top:148px;font-size:34px;color:var(--dim)}
-#heroLaps .track{position:absolute;left:0;top:244px;width:740px;height:22px;background:var(--fill)}
-#heroLaps .track i{display:block;height:22px;width:0;background:var(--accent);transition:width .3s ease}
-#heroLaps .lab{position:absolute;left:0;top:272px;font-size:13px;letter-spacing:.2em;color:var(--dim)}
+/* warm-up and cool-down */
+#heroWarm{position:absolute;left:390px;top:52px;width:500px;text-align:center}
+#heroWarm .k{font-size:22px;font-weight:700}
+#heroWarm .c{font-size:124px;font-weight:700;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#heroWarm .n{margin-top:2px;font-size:18px;font-weight:500;color:var(--dim)}
 
-/* hero · warm-up */
-#heroWarm .k{font-size:16px;letter-spacing:.24em;color:var(--accent)}
-#heroWarm .c{font-size:190px;font-weight:600;line-height:.94;margin-top:6px;
-             letter-spacing:-.05em;font-variant-numeric:tabular-nums}
-#heroWarm .n{margin-top:14px;font-size:22px;color:var(--dim)}
-
-/* coach · inverted, which on paper is how you say "listen to this" */
+/* coach: a strip of navy card */
 .coach{
-  position:absolute;left:44px;top:396px;width:740px;height:100px;
-  background:var(--ink);color:#f4f1e8;border-radius:4px;
-  opacity:0;pointer-events:none;transition:opacity .3s ease;
+  position:absolute;left:60px;top:462px;width:1160px;height:86px;
+  background:#22304a;color:#fbf6ea;border-radius:9px;
+  box-shadow:3px 6px 10px rgba(70,50,20,.42);
+  opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .3s ease,transform .3s ease;
 }
-.coach.show{opacity:1;pointer-events:auto}
-.coach.down{background:#33312b}
-.coach .w{position:absolute;left:26px;top:18px;font-size:12px;letter-spacing:.28em;color:#a3c4ac}
-.coach .x{position:absolute;right:26px;top:18px;font-size:12px;letter-spacing:.2em;color:#8f8a7d}
-.coach .t{position:absolute;left:26px;right:26px;top:42px;font-size:20px;font-weight:500;
-          line-height:1.4;overflow:hidden;max-height:56px}
+.coach.show{opacity:1;pointer-events:auto;transform:translateY(0)}
+.coach.down{background:#2d3d5b}
+.coach .w{position:absolute;left:26px;top:35px;font-size:14px;font-weight:700;letter-spacing:.1em;color:#a9cbde}
+.coach .x{position:absolute;right:26px;top:35px;font-size:13px;letter-spacing:.08em;color:#a5adbd}
+.coach .t{position:absolute;left:122px;width:850px;top:0;height:86px;display:flex;align-items:center;
+          font-size:23px;font-weight:500;line-height:1.3;overflow:hidden}
 
-.rule{position:absolute;left:44px;top:508px;width:1192px;height:1px;background:var(--rule)}
-.tele{position:absolute;left:44px;top:526px;width:1192px;display:flex}
-.tele .cell{flex:1}
-.tele .k{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim)}
-.tele .v{font-size:44px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
-.tele .v .u{font-size:19px;font-weight:400;color:var(--dim)}
+.tele{position:absolute;left:60px;top:582px;width:1160px;display:flex;justify-content:space-between;
+      align-items:baseline}
+.tele .cell{white-space:nowrap}
+.tele .k{display:inline;font-size:18px;font-weight:600;text-transform:uppercase;margin-right:9px}
+.tele .v{display:inline;font-size:34px;font-weight:700;font-variant-numeric:tabular-nums}
+.tele .v .u{font-size:21px;font-weight:600}
 .tele .hr .k{color:var(--faint)}
-.tele .hr .none{font-size:20px;margin-top:18px;color:var(--faint)}
-/* A reading that exists is a metric like the four beside it, and reads at the
-   same size and weight as they do. The faint styling belongs to the empty
-   state alone — it used to leak onto live readings, because the markup ships
-   with `none` on the value and only the *text* was ever swapped, never the
-   class. A heart rate is the one number here you cannot glance down and read
-   at 20px while walking. */
-.tele .hr.live .k{color:var(--dim)}
+.tele .hr .none{display:inline;font-size:19px;color:var(--faint)}
+/* A reading that exists is a metric like the four beside it. The faint styling
+   belongs to the empty state alone. */
+.tele .hr.live .k{color:var(--ink)}
 
-/* control row. STOP is the only saturated fill on the console. */
-.controls{position:absolute;left:44px;top:658px;width:1192px;display:flex}
-.controls .key{flex:1;height:106px;margin-right:12px;position:relative;
-               background:var(--card);border:2px solid var(--ink);border-radius:4px}
-.controls .key.down{background:var(--ink);color:var(--card)}
-.controls .key .lab{position:absolute;left:0;top:40px;width:100%;text-align:center;
-                    font-size:18px;font-weight:600;letter-spacing:.16em}
-.controls .key .sym{position:absolute;left:0;top:22px;width:100%;text-align:center;
-                    font-size:40px;font-weight:400}
-.controls .key .sub{position:absolute;left:0;bottom:14px;width:100%;text-align:center;
-                    font-size:12px;font-weight:600;letter-spacing:.2em}
-.controls .key.fan{margin-right:24px}
-.controls .key.fan .lab{top:28px}
-.controls .key.fan .sub{color:var(--accent);font-weight:400;letter-spacing:.18em}
-.controls .key.fan.down .sub{color:var(--tint)}
-.controls .stop{width:222px;flex:none;height:106px;position:relative;
-                background:var(--alert);border-radius:4px}
-.controls .stop.down{background:#8f1d13}
-.controls .stop .lab{position:absolute;left:0;top:36px;width:100%;text-align:center;
-                     font-size:25px;font-weight:700;letter-spacing:.2em;color:#fff}
-.controls .key.mute{opacity:.45}
+/* control row: card on card. STOP is the only red key. */
+.controls{position:absolute;left:66px;top:664px;width:1148px;display:flex}
+.controls .key{flex:1;height:92px;margin-right:24px;position:relative;border-radius:10px;
+               background:var(--card) url(daylight/sheet.webp);
+               box-shadow:inset 0 1px 0 #fff,2px 4px 5px rgba(92,70,36,.34),0 0 0 8px #efe6d3,2px 6px 9px 8px rgba(92,70,36,.26);
+               transition:transform .08s}
+.controls .key.down{transform:translate(1px,3px)}
+.controls #btnLead{box-shadow:inset 0 1px 0 #fff,2px 4px 5px rgba(92,70,36,.34),0 0 0 8px #b9d6e3,2px 6px 9px 8px rgba(92,70,36,.26)}
+.controls .key .lab{position:absolute;left:0;top:33px;width:100%;text-align:center;font-size:22px;font-weight:700}
+.controls .key .sym{position:absolute;left:0;top:4px;width:100%;text-align:center;font-size:46px;font-weight:700;line-height:1.1}
+.controls .key .sub{position:absolute;left:0;bottom:12px;width:100%;text-align:center;font-size:16px;font-weight:700}
+.controls .key.fan{margin-right:28px}
+.controls .key.fan .lab{top:20px}
+.controls .key.fan .sub{color:var(--accent)}
+.controls .stop{width:196px;flex:none;height:92px;position:relative;border-radius:10px;background:#d6433b;
+                box-shadow:inset 0 1px 0 rgba(255,255,255,.25),2px 4px 5px rgba(70,20,10,.45),0 0 0 8px #bf302a,2px 6px 9px 8px rgba(92,50,30,.36)}
+.controls .stop.down{background:#a92a24}
+.controls .stop .lab{position:absolute;left:0;top:29px;width:100%;text-align:center;
+                     font-size:29px;font-weight:700;letter-spacing:.03em;color:#fff6ea;text-shadow:1px 2px 2px rgba(70,10,6,.5)}
+.controls .key.mute span{opacity:.35}
 
-/* paused. Opaque, not a scrim: on paper a translucent overlay is mud. Stops at
-   the control row so STOP is never behind anything. */
-.paused{position:absolute;top:0;right:0;bottom:0;left:0;display:none;z-index:40}
-.paused.on{display:block}
-.paused .sheet{position:absolute;left:0;top:0;width:1280px;height:642px;background:var(--bg)}
-.paused .k{position:absolute;left:44px;top:150px;font-size:15px;letter-spacing:.3em;color:var(--dim)}
-.paused .h{position:absolute;left:44px;top:196px;width:1000px;font-size:96px;font-weight:600;
-           line-height:1.02;letter-spacing:-.03em}
-.paused .row{position:absolute;left:44px;top:430px;width:1192px;display:flex}
-.paused .row .card{width:460px;height:132px;margin-right:24px}
-.paused .row .lab{position:absolute;left:0;top:50px;width:100%;text-align:center;
-                  font-size:24px;font-weight:600;letter-spacing:.18em}
+/* paused. A sheet slides down over the scene and stops short of the control
+   row, so STOP is never behind anything. */
+.paused{position:absolute;top:0;left:0;width:1280px;height:654px;overflow:hidden;z-index:40;
+        pointer-events:none;visibility:hidden;transition:visibility 0s .45s}
+.paused.on{pointer-events:auto;visibility:visible;transition:none}
+.paused .slide{position:absolute;left:0;top:0;width:1280px;height:642px;transform:translateY(-642px);
+               transition:transform .45s cubic-bezier(.3,.7,.3,1);will-change:transform}
+.paused.on .slide{transform:translateY(0)}
+.paused .sheet{position:absolute;left:0;top:0;width:1280px;height:624px;background:var(--bg) url(daylight/sheet.webp)}
+.paused .sheet:after{content:'';position:absolute;left:0;top:606px;width:1280px;height:44px;background:url(daylight/sheet-edge.webp)}
+.paused .k{position:absolute;left:0;width:1280px;text-align:center;top:130px;font-size:19px;font-weight:700;color:var(--dim)}
+.paused .h{position:absolute;left:100px;top:172px;width:1080px;text-align:center;font-size:76px;font-weight:700;
+           line-height:1.08;letter-spacing:-.02em}
+.paused .row{position:absolute;left:170px;top:398px;width:940px;display:flex}
+.paused .row .card{flex:1;height:118px;margin-right:40px}
+.paused .row .card:last-child{margin-right:0}
+.paused .row .lab{position:absolute;left:0;top:43px;width:100%;text-align:center;font-size:26px;font-weight:700}
 
 /* safety key. The only screen allowed red as a field colour. */
 .safety{position:absolute;top:0;right:0;bottom:0;left:0;display:none;
@@ -283,28 +311,32 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
                    font-size:22px;font-weight:700;letter-spacing:.22em;color:#fff}
 
 /* summary */
-.sum .k{position:absolute;left:44px;top:80px;font-size:13px;letter-spacing:.3em;color:var(--dim)}
-.sum .h{position:absolute;left:44px;top:126px;width:1000px;font-size:96px;font-weight:600;
-        line-height:1.04;letter-spacing:-.03em}
-/* The coach's closing line, under the headline and left-aligned with it —
-   editorial, like the rest of this one. It carried nothing but `margin-top`
-   until 2026-08-10, and every one of its siblings on this screen is absolutely
-   positioned, so it fell out of the flow they had all left and rendered at
-   0,0, on top of the kicker. Same fault in Ember, Cluster and Pacer, and only
-   the Original escaped it because its summary is an ordinary flex column. */
-.sum .sumcoach{position:absolute;left:44px;top:236px;width:1000px;height:58px;
-               overflow:hidden;font-size:20px;line-height:1.45;color:#3f6b52}
-.sum svg{position:absolute;left:44px;top:300px;width:1192px;height:150px}
-.sum .rule{top:474px}
-.sum .grid{position:absolute;left:44px;top:496px;width:1192px;display:flex}
+.sum .k{position:absolute;left:60px;top:40px;font-size:15px;font-weight:600;letter-spacing:.1em;color:var(--dim)}
+.sum .h{position:absolute;left:60px;top:68px;width:900px;font-size:84px;font-weight:700;
+        line-height:1.1;letter-spacing:-.02em}
+/* The coach's closing line, under the headline and left-aligned with it. */
+.sum .sumcoach{position:absolute;left:62px;top:170px;width:800px;height:60px;
+               overflow:hidden;font-size:21px;font-weight:500;line-height:1.4;color:#3f6b52}
+#sumHills{position:absolute;left:0;top:240px;width:1280px;height:250px}
+.sum .cutline{position:absolute;left:0;top:490px;width:1280px;height:12px;
+  background:linear-gradient(180deg,rgba(84,62,28,.34),rgba(84,62,28,.08) 55%,rgba(84,62,28,0))}
+/* A manual workout has no hills to show, so it finishes on the ring. */
+.sum.ring #sumHills,.sum.ring .cutline{display:none}
+#sumRing{position:absolute;left:640px;top:104px;width:600px;height:374px;display:none;
+         background:url(daylight/ring-colour.webp) 0 0/600px 374px}
+.sum.ring #sumRing{display:block}
+.sum.ring .h{width:560px}
+.sum.ring .sumcoach{top:270px;width:540px;height:120px}
+#sumRing .n{position:absolute;left:0;top:112px;width:600px;text-align:center;font-size:112px;font-weight:700;line-height:1}
+#sumRing .c{position:absolute;left:0;top:226px;width:600px;text-align:center;font-size:19px;font-weight:700}
+.sum .grid{position:absolute;left:60px;top:518px;width:1160px;display:flex}
 .sum .grid .cell{flex:1}
-.sum .grid .kk{font-size:12px;letter-spacing:.24em;color:var(--dim)}
-.sum .grid .vv{font-size:58px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
-.sum .foot{position:absolute;left:44px;top:660px;width:1192px;display:flex}
-.sum .foot .card{width:360px;height:100px;flex:none}
-.sum .foot .lab{position:absolute;left:0;top:36px;width:100%;text-align:center;
-                font-size:20px;font-weight:600;letter-spacing:.2em}
-.sum .foot .note{margin-left:28px;height:100px;line-height:100px;font-size:21px;color:var(--dim)}
+.sum .grid .kk{font-size:16px;font-weight:600;color:var(--dim)}
+.sum .grid .vv{font-size:52px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.sum .foot{position:absolute;left:60px;top:662px;width:1160px;display:flex}
+.sum .foot .card{width:400px;height:92px;flex:none}
+.sum .foot .lab{position:absolute;left:0;top:32px;width:100%;text-align:center;font-size:24px;font-weight:700}
+.sum .foot .note{margin-left:30px;height:92px;line-height:92px;font-size:21px;font-weight:500;color:var(--dim)}
 
 /* settings */
 .settings{position:absolute;top:0;right:0;bottom:0;left:0;display:none;background:var(--bg);z-index:50}
@@ -334,19 +366,25 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 </head>
 <body>
 
+<div id="sky">
+  <div id="sun"><i></i><i></i><i></i><b id="sunWarm"><i></i><i></i><i></i></b></div>
+  <div class="cloud a"></div><div class="cloud b"></div>
+</div>
+
 <!-- ===================== 01–04 · SETUP ================================= -->
 <div class="screen" id="scSetup">
+  <div id="ground"></div>
   <div class="step" id="stProfile">
-    <div class="cap" style="position:absolute;left:44px;top:70px" id="stamp">STRIDE</div>
-    <div class="head" style="top:112px" id="greeting">Good morning.</div>
-    <div class="sub" style="top:212px">Who&rsquo;s working out?</div>
+    <div class="cap" style="position:absolute;left:62px;top:56px" id="stamp">STRIDE</div>
+    <div class="head" style="top:84px" id="greeting">Good morning.</div>
+    <div class="sub" style="top:178px">Who&rsquo;s working out?</div>
     <div class="row4" id="people"></div>
     <button class="card btn" id="btnSettings"><span class="lab">SETTINGS</span></button>
   </div>
 
 
   <div class="step gone" id="stControl">
-    <div class="head" id="controlAsk" style="top:112px">On your own, or guided?</div>
+    <div class="head" id="controlAsk" style="top:112px;font-size:60px">On your own, or guided?</div>
     <div class="row2" id="controlRow">
       <button class="card" id="pickCasual">
         <span class="nm">On your own</span>
@@ -361,7 +399,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   </div>
 
   <div class="step gone" id="stPlan">
-    <div class="head" id="planAsk" style="top:60px;font-size:46px">How long, and over what ground?</div>
+    <div class="head" id="planAsk" style="top:50px;font-size:48px">How long, and over what ground?</div>
     <div class="mins" id="mins"></div>
     <div class="shapes" id="shapes"></div>
   </div>
@@ -374,48 +412,48 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 <div class="screen" id="scLive">
   <div class="st l" id="stLeft">STRIDE</div>
   <div class="st r" id="stRight">&mdash;</div>
-  <div class="bar"></div>
 
-  <div class="figs">
-    <div class="cap">SPEED <span data-u="speedU">KM/H</span></div>
-    <div class="speed" id="speed">0.0</div>
-    <div class="sug off" id="suggest">&mdash;</div>
-    <div class="hr"></div>
-    <div class="cap2">INCLINE %</div>
-    <div class="inc" id="incline">0.0</div>
+  <!-- The ground. Two drawings of the same hills, plain and coloured; the
+       coloured one sits in a window that slides along with you. -->
+  <div id="hills">
+    <canvas id="hillPlain" width="1280" height="320"></canvas>
+    <div id="hillWin"><canvas id="hillColour" width="1280" height="320"></canvas></div>
+    <div id="hillEdge"><i></i></div>
+    <div class="you" id="youHill"><i></i></div>
+  </div>
+
+  <div class="fig l">
+    <div class="v cut" id="speed">0.0</div>
+    <div class="k">SPEED <span data-u="speedU">KM/H</span></div>
+  </div>
+  <div class="fig r">
+    <div class="v cut" id="incline">0.0</div>
+    <div class="k">INCLINE %</div>
     <div class="note" id="inclineNote">set by you</div>
   </div>
 
-  <div class="hero" id="heroPath">
-    <div class="n" id="segName">&mdash;</div>
+  <div class="hero title" id="heroPath">
+    <div class="n cut" id="segName">&mdash;</div>
     <div class="m" id="segMeta">&mdash;</div>
-    <svg viewBox="0 0 740 180" preserveAspectRatio="none">
-      <line id="gridBase" x1="0" x2="740" stroke="#c9c3b4" stroke-width="2" stroke-dasharray="6 8"/>
-      <path id="profFill" fill="#dcd7c9"/>
-      <path id="profBase" fill="none" stroke="#9c9484" stroke-width="3"/>
-      <path id="profDone" fill="none" stroke="#3d6b4a" stroke-width="5"
-            pathLength="1000" stroke-dasharray="0 1000"/>
-      <circle id="walkOut" r="11" fill="#1b1a17"/>
-      <circle id="walkIn"  r="4"  fill="#eae6dc"/>
-    </svg>
-    <div class="ft">
-      <div>BEHIND YOU</div>
-      <div class="mid" id="ftMid">NOW</div>
-      <div class="end">STILL TO COME</div>
-    </div>
   </div>
+  <div class="sug off" id="suggest">&mdash;</div>
 
   <div class="hero" id="heroLaps">
+    <svg viewBox="0 0 690 430">
+      <clipPath id="lapCut"><path id="lapWedge"/></clipPath>
+      <image href="daylight/ring-plain.webp" width="690" height="430"/>
+      <image href="daylight/ring-colour.webp" width="690" height="430" clip-path="url(#lapCut)"/>
+      <line id="lapStart" stroke="#8a7a5c" stroke-width="3"/>
+    </svg>
+    <div id="ringGhost"></div>
+    <div class="you" id="youLap"><i></i></div>
+    <div class="n cut" id="laps">0</div>
     <div class="k">LAPS OF 400 M</div>
-    <div class="n" id="laps">0</div>
-    <div class="pct" id="lapPct">and 0%</div>
-    <div class="track"><i id="lapBar"></i></div>
-    <div class="lab">CURRENT LAP</div>
   </div>
 
   <div class="hero" id="heroWarm">
-    <div class="k" id="warmTitle">WARM-UP &middot; EASY DOES IT</div>
-    <div class="c" id="warmClock">0:00</div>
+    <div class="k" id="warmTitle">WARM-UP</div>
+    <div class="c cut" id="warmClock">0:00</div>
     <div class="n" id="warmNote">&mdash;</div>
   </div>
 
@@ -425,9 +463,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <div class="t" id="coachText"></div>
   </div>
 
-  <div class="rule"></div>
   <div class="tele">
-    <div class="cell"><div class="k">Elapsed</div><div class="v" id="elapsed">0:00</div></div>
+    <div class="cell"><div class="k">Time</div><div class="v" id="elapsed">0:00</div></div>
     <div class="cell"><div class="k">Distance</div><div class="v"><span id="dist">0.00</span><span class="u" data-u="dist"> km</span></div></div>
     <div class="cell"><div class="k">Calories</div><div class="v" id="cals">0</div></div>
     <div class="cell"><div class="k">Climbed</div><div class="v"><span id="climb">0</span><span class="u"> m</span></div></div>
@@ -445,13 +482,15 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   </div>
 
   <div class="paused" id="paused">
+   <div class="slide">
     <div class="sheet"></div>
     <div class="k">PAUSED &middot; BELT STOPPED</div>
     <div class="h" id="pausedHead">Paused.</div>
     <div class="row">
       <button class="card pick" id="btnResume"><span class="lab">RESUME</span></button>
-      <button class="card" id="btnEnd"><span class="lab">END</span></button>
+      <button class="card" id="btnEnd"><span class="lab">END WORKOUT</span></button>
     </div>
+   </div>
   </div>
 </div>
 
@@ -460,11 +499,9 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   <div class="k" id="sumKind">&mdash;</div>
   <div class="h" id="sumHead">Nice work.</div>
   <div class="sumcoach" id="sumCoach"></div>
-  <svg viewBox="0 0 1192 150" preserveAspectRatio="none">
-    <path id="sumFill" fill="#dcd7c9"/>
-    <path id="sumLine" fill="none" stroke="#3d6b4a" stroke-width="4"/>
-  </svg>
-  <div class="rule"></div>
+  <canvas id="sumHills" width="1280" height="250"></canvas>
+  <div class="cutline"></div>
+  <div id="sumRing"><div class="n cut" id="sumLaps">0</div><div class="c">LAPS OF 400 M</div></div>
   <div class="grid">
     <div class="cell"><div class="kk">TIME</div><div class="vv" id="sumTime">0:00</div></div>
     <div class="cell"><div class="kk">DISTANCE</div><div class="vv" id="sumDist">0.00</div></div>
@@ -513,29 +550,121 @@ let suggestKph = 0;
 const $ = STRIDE.$, tap = STRIDE.tap, mmss = STRIDE.mmss, nf = STRIDE.nf;
 const SVGNS = 'http://www.w3.org/2000/svg';
 
-/* ---- the elevation profile ----------------------------------------------
-   Daylight draws the whole walk twice: once live in the hero, once across the
-   summary. Same geometry, two boxes. */
-const HERO = {width:740, height:180, headroom:26};
-const SUMM = {width:1192, height:150, headroom:20};
-let prof = null, summ = null, planName = '', planMinutes = 0;
+/* ---- the paper hills -----------------------------------------------------
+   Four torn sheets stacked under the plan's elevation. Drawn twice from the
+   same tears, once plain and once in colour, so the join is only a change of
+   paper. Once per plan: after that the only thing that moves is the window. */
+const PAD = 40;                                  // level ground at either end
+const HERO = {width:1200, height:154, headroom:34};
+const SUMM = {width:1200, height:112, headroom:22};
+const PLAIN  = ['#f7f1e5', '#eee6d5', '#f6f0e3', '#ede5d3'];
+const COLOUR = ['#86ab68', '#ee9285', '#a6c9dc', '#86ab68'];
+let prof = null, ridgeY = null, planName = '', planMinutes = 0;
+
+/* Repeatable wobble: value noise, so both drawings tear in the same places. */
+function wob(x, scale, seed){
+  const i = Math.floor(x / scale), f = x / scale - i, u = f * f * (3 - 2 * f);
+  const h = n => { const v = Math.sin((n + seed * 57.3) * 127.1) * 43758.5453; return v - Math.floor(v) - .5; };
+  return h(i) + (h(i + 1) - h(i)) * u;
+}
+/* The plan's height at every pixel across, with its corners eased the way
+   paper would be cut. */
+function ridgeOf(p){
+  const raw = new Float32Array(1281), n = 1600;
+  let at = 0, last = p.atSeconds(0).y;
+  for (let i = 0; i <= n; i++){
+    const q = p.atSeconds(p.total * i / n), x = Math.min(1280, Math.round(q.x + PAD));
+    while (at <= x) raw[at++] = q.y;
+    last = q.y;
+  }
+  while (at <= 1280) raw[at++] = last;
+  return soften(raw, 9);
+}
+function soften(a, w){
+  let out = a;
+  for (let pass = 0; pass < 2; pass++){
+    const src = out; out = new Float32Array(1281);
+    let sum = 0;
+    for (let i = -w; i <= w; i++) sum += src[Math.max(0, i)];
+    for (let x = 0; x <= 1280; x++){
+      out[x] = sum / (2 * w + 1);
+      sum += src[Math.min(1280, x + w + 1)] - src[Math.max(0, x - w)];
+    }
+  }
+  return out;
+}
+function paperHills(cv, ridge, cols, step){
+  const c = cv.getContext('2d'), H = cv.height;
+  c.clearRect(0, 0, 1280, H);
+  let line = ridge;
+  for (let k = 0; k < 4; k++){
+    if (k) line = soften(line, 34 + k * 16);
+    const edge = x => line[x] + k * step + (k ? Math.sin(x / (120 + k * 23) + k * 2.1) * step * .22 : 0)
+                    + wob(x, 19, k + 1) * 6 + wob(x, 6, k + 11) * 3.2 + wob(x, 2.3, k + 23) * 1.4;
+    const lay = extra => {
+      c.beginPath(); c.moveTo(-20, H + 20);
+      for (let x = 0; x <= 1280; x += 1) c.lineTo(x ? x : -20, edge(x) + extra(x));
+      c.lineTo(1300, edge(1280)); c.lineTo(1300, H + 20); c.closePath(); c.fill();
+    };
+    c.save();
+    c.shadowColor = 'rgba(84,62,28,.42)'; c.shadowBlur = 9; c.shadowOffsetX = 2; c.shadowOffsetY = 1;
+    // the rip: the sheet's own white core
+    c.fillStyle = cols[k]; lay(() => 0);
+    c.restore();
+    c.fillStyle = 'rgba(255,252,243,.68)'; lay(() => 0);
+    c.fillStyle = cols[k]; lay(x => 5.5 + wob(x, 9, k + 31) * 6 + wob(x, 3, k + 41) * 2.5);
+  }
+  // grain
+  const im = c.getImageData(0, 0, 1280, H), d = im.data;
+  let seed = 1234567;
+  for (let i = 0; i < d.length; i += 4){
+    if (!d[i + 3]) continue;
+    seed = (seed * 16807) % 2147483647;
+    const g = (seed % 9) - 4;
+    d[i] += g; d[i + 1] += g; d[i + 2] += g;
+  }
+  c.putImageData(im, 0, 0);
+}
 
 window.plan = function(p){
   const steps = STRIDE.setPlan(p);
   planName = (p && p.name) || '';
   prof = STRIDE.profile(steps, HERO);
-  summ = STRIDE.profile(steps, SUMM);
   planMinutes = Math.round(prof.total / 60);
-  $('profFill').setAttribute('d', prof.fill);
-  $('profBase').setAttribute('d', prof.d);
-  $('profDone').setAttribute('d', prof.d);
-  // The dashed line is level ground, wherever that falls on this walk's scale.
-  const zero = prof.yFor(0).toFixed(1);
-  $('gridBase').setAttribute('y1', zero);
-  $('gridBase').setAttribute('y2', zero);
-  $('sumFill').setAttribute('d', summ.fill);
-  $('sumLine').setAttribute('d', summ.d);
+  if (prof.empty) return;
+  ridgeY = ridgeOf(prof);
+  paperHills($('hillPlain'),  ridgeY, PLAIN,  33);
+  paperHills($('hillColour'), ridgeY, COLOUR, 33);
+  paperHills($('sumHills'), ridgeOf(STRIDE.profile(steps, SUMM)), COLOUR, 28);
 };
+
+/* ---- the lap ring --------------------------------------------------------
+   The same numbers the pictures were cut to: change one and change both. */
+const TRACK = STRIDE.track({straight:250, radius:151, cx:345, cy:215, squash:1});
+(() => {
+  const p = TRACK.atFraction(0), l = $('lapStart');
+  l.setAttribute('x1', p.x); l.setAttribute('x2', p.x);
+  l.setAttribute('y1', p.y - 46); l.setAttribute('y2', p.y + 38);
+})();
+/* Everything between the start line and you, wide enough to take in all three sheets. */
+function wedge(f){
+  if (f <= 0) return 'M0 0';
+  const n = Math.max(2, Math.ceil(f * 90)), out = [], back = [];
+  for (let i = 0; i <= n; i++){
+    const p = TRACK.atFraction(Math.min(.9999, f * i / n));
+    out.push((p.x + p.nx * 62).toFixed(1) + ' ' + (p.y + p.ny * 62).toFixed(1));
+    back.unshift((p.x - p.nx * 50).toFixed(1) + ' ' + (p.y - p.ny * 50).toFixed(1));
+  }
+  return 'M' + out.concat(back).join('L') + 'Z';
+}
+
+/* ---- the sun ------------------------------------------------------------- */
+let sunAt = '';
+function sun(x, y, warm, jump){
+  const t = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+  if (t !== sunAt){ $('sun').classList.toggle('still', !!jump); $('sun').style.transform = t; sunAt = t; }
+  $('sunWarm').style.opacity = warm.toFixed(2);
+}
 
 /* ---- setup --------------------------------------------------------------- */
 const STEPS = {profile:'stProfile', control:'stControl', plan:'stPlan'};
@@ -585,27 +714,35 @@ STRIDE.DURATIONS.forEach(m => {
   $('mins').appendChild(u);
 })();
 
-/* Filled sparklines, because on paper a filled shape reads as ground and a
-   bare line reads as a graph. */
+/* Each workout is a little window onto its own paper hills. */
 /* `routeId` is set only for the route cards, and is what earns the loop mark:
    a template has no direction to reverse. */
 function groundCard(name, blurb, points, chosen, onPick, routeId) {
   const lo = Math.min.apply(null, points), hi = Math.max.apply(null, points);
-  const span = (hi - lo) || 1;
-  const pts = points.map((v, i) =>
-    (i / (points.length - 1) * 260).toFixed(0) + ',' +
-    (106 - (v - lo) / span * 80).toFixed(0));
+  const span = (hi - lo) || 1, last = points.length - 1;
+  const at = (v, i) => [i / last * 260, 92 - (v - lo) / span * 62];
+  const hill = drop => {
+    const q = points.map(at);
+    let d = 'M-4 ' + (q[0][1] + drop).toFixed(1);
+    for (let i = 0; i < last; i++){
+      const m = (q[i][0] + q[i + 1][0]) / 2;
+      d += 'C' + m.toFixed(1) + ' ' + (q[i][1] + drop).toFixed(1) + ' ' + m.toFixed(1) + ' ' +
+           (q[i + 1][1] + drop).toFixed(1) + ' ' + q[i + 1][0].toFixed(1) + ' ' + (q[i + 1][1] + drop).toFixed(1);
+    }
+    return d + 'L264 ' + (q[last][1] + drop).toFixed(1) + 'V160H-4Z';
+  };
   const b = document.createElement('button');
   b.className = 'card' + (chosen ? ' pick' : '');
   b.innerHTML =
+    '<svg class="view" viewBox="0 0 260 150" preserveAspectRatio="none">' +
+      ['#86ab68', '#ee9285', '#a6c9dc', '#86ab68'].map((c, k) =>
+        '<path d="' + hill(k * 17 - 2) + '" fill="rgba(84,62,28,.22)"/>' +
+        '<path d="' + hill(k * 17) + '" fill="#fbf5e8"/>' +
+        '<path d="' + hill(k * 17 + 2.4) + '" fill="' + c + '"/>').join('') + '</svg>' +
+    '<span class="rim"></span>' +
     '<span class="nm">' + STRIDE.esc(name) + '</span>' +
     '<span class="bl">' + STRIDE.esc(blurb) + '</span>' +
-    (routeId ? STRIDE.loopMark(flow.looped(routeId)) : '') +
-    '<svg viewBox="0 0 260 110" preserveAspectRatio="none">' +
-      '<polygon points="' + pts.join(' ') + ' 260,110 0,110" fill="' +
-        (chosen ? '#c3d4c6' : '#dcd7c9') + '"/>' +
-      '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' +
-        (chosen ? '#3d6b4a' : '#1b1a17') + '" stroke-width="2"/></svg>';
+    (routeId ? STRIDE.loopMark(flow.looped(routeId)) : '');
   tap(b, (e) => {
     // One handler for both halves of the card — the mark cannot be a button of
     // its own inside this one. See stride-core tappedLoop().
@@ -800,8 +937,8 @@ window.render = function(raw){
   // Hardware interrupt: preempts every screen, routes to none of them.
   $('safety').classList.toggle('on', s.safetyKey === 'out');
 
-  if (screen === 'welcome'){ showScreen('scSetup'); shownPhase = s.phase; return; }
-  if (screen === 'summary'){ showScreen('scSummary'); renderSummary(s); shownPhase = s.phase; return; }
+  if (screen === 'welcome'){ $('stProfile').classList.contains('gone') ? sun(1206, 82, 0) : sun(1080, 150, 0); $('sun').style.visibility = 'visible'; showScreen('scSetup'); shownPhase = s.phase; return; }
+  if (screen === 'summary'){ sun(1096, 142, 1, true); showScreen('scSummary'); renderSummary(s); shownPhase = s.phase; return; }
 
   showScreen('scLive');
   shownPhase = s.phase;
@@ -814,7 +951,7 @@ window.render = function(raw){
     : s.phase === 'paused'   ? 'PAUSED'
     : s.ramping === 'resuming' ? 'RESUMING'
     : 'WORKING OUT';
-  $('stLeft').textContent = 'STRIDE · ' + (s.profile || '').toUpperCase() + ' · ' + word;
+  $('stLeft').textContent = [(s.profile || '').toUpperCase(), word].filter(Boolean).join(' · ');
 
   $('speed').textContent   = STRIDE.spd(s.belt.speed);
   $('incline').textContent = s.belt.incline.toFixed(1);
@@ -858,6 +995,11 @@ window.render = function(raw){
 
   const hero = timed ? 'heroWarm' : guided ? 'heroPath' : 'heroLaps';
   ['heroPath','heroLaps','heroWarm'].forEach(h => $(h).classList.toggle('on', h === hero));
+  const drawn = !!(prof && !prof.empty && s.plan.steps.length);
+  $('hills').classList.toggle('on', hero !== 'heroLaps');
+  $('hills').classList.toggle('plain', !drawn);
+  $('youHill').style.opacity = hero === 'heroPath' || (drawn && s.phase === 'cooldown') ? 1 : 0;
+  $('sun').style.visibility = hero === 'heroLaps' ? 'hidden' : 'visible';
 
   if (hero === 'heroPath') renderPath(s);
   if (hero === 'heroLaps') renderLaps(s);
@@ -873,43 +1015,59 @@ window.render = function(raw){
   }
 };
 
+/* Slides the coloured hills along to plan-time t and stands the dot on them. */
+function walkTo(t){
+  const p = prof.atSeconds(t), x = t > 0 ? Math.min(1280, p.x + PAD) : 0;   // nothing coloured before the off
+  const y = ridgeY[Math.round(x)];
+  $('hillWin').style.transform    = 'translateX(' + (x - 1280).toFixed(1) + 'px)';
+  $('hillColour').style.transform = 'translateX(' + (1280 - x).toFixed(1) + 'px)';
+  $('hillEdge').style.transform   = 'translateX(' + x.toFixed(1) + 'px)';
+  $('hillEdge').style.height      = (316 - y).toFixed(0) + 'px';
+  $('youHill').style.transform    = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+}
+
 function renderPath(s){
   if (!prof || prof.empty) return;
   $('segName').textContent = s.segment.name;
-  $('segMeta').textContent = ((s.plan.loops ? 'lap ' + s.plan.lap + ' · ' : '') +
-    planName + ' · ' + s.segment.index + ' of ' + s.segment.count + ' · ' +
-    s.segment.leftLabel + ' left').toUpperCase();
+  $('segMeta').textContent = (s.plan.loops ? 'Lap ' + s.plan.lap + ', ' : '') +
+    s.segment.index + ' of ' + s.segment.count + ', ' + s.segment.leftLabel + ' left';
   // Plan time: one lap of ground, and Kotlin wraps the clock into it.
-  const t = s.plan.elapsed;
-  $('profDone').setAttribute('stroke-dasharray', prof.dashAt(t).toFixed(1) + ' 1000');
-  const p = prof.atSeconds(t);
-  ['walkOut','walkIn'].forEach(id => {
-    $(id).setAttribute('cx', p.x.toFixed(1));
-    $(id).setAttribute('cy', p.y.toFixed(1));
-  });
-  $('ftMid').textContent = STRIDE.km(s.session.distance) + ' ' + STRIDE.distUnit().toUpperCase() + ' IN';
+  const t = s.plan.elapsed, f = Math.max(0, Math.min(1, t / (prof.total || 1)));
+  walkTo(t);
+  sun(330 + f * 600, 302, .25 + f * .75);
 }
 
+let lapsShown = -1;
 function renderLaps(s){
-  const d = s.session.distance;
-  const frac = (d % 400) / 400;
-  $('laps').textContent = Math.floor(d / 400);
-  $('lapPct').textContent = 'and ' + Math.round(frac * 100) + '%';
-  // Parked to the right of however many digits the lap count has, so it never
-  // sits on top of the number.
-  $('lapPct').style.left = (Math.floor(d / 400) >= 10 ? 250 : 140) + 'px';
-  $('lapBar').style.width = (frac * 740).toFixed(0) + 'px';
+  const d = s.session.distance, f = TRACK.lapFraction(d), n = TRACK.laps(d);
+  $('laps').textContent = n;
+  $('lapWedge').setAttribute('d', wedge(f));
+  const p = TRACK.atFraction(f);
+  $('youLap').style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
+  // A lap done: the finished ring lets go of its colour rather than blinking out.
+  if (lapsShown >= 0 && n === lapsShown + 1){
+    const g = $('ringGhost');
+    g.classList.remove('go'); void g.offsetWidth; g.classList.add('go');
+  }
+  lapsShown = n;
 }
 
+let phaseFull = 0, phaseWas = '';
 function renderWarm(s){
   const warm = s.phase === 'warmup';
-  $('warmTitle').textContent = warm ? 'WARM-UP · EASY DOES IT' : 'COOL-DOWN · EASING OFF';
+  $('warmTitle').textContent = warm ? 'WARM-UP' : 'COOL-DOWN';
   $('warmClock').textContent = mmss(s.phaseLeft);
-  /* A preview, never live plan state — the walk has not started yet, so it has
-     no segment and no clock of its own to report. */
+  if (s.phase !== phaseWas){ phaseWas = s.phase; phaseFull = 120; }
+  phaseFull = Math.max(phaseFull, s.phaseLeft || 0);
+  const f = 1 - (s.phaseLeft || 0) / phaseFull;
+  const guided = s.plan.steps.length > 0;
+  if (warm){ if (guided && ridgeY) walkTo(0); sun(330, 452 - f * 150, f * .25); }
+  else     { if (guided && ridgeY) walkTo(prof.total); sun(930, 302 + f * 170, 1); }
+  /* A preview, never live plan state: the workout has not started yet, so it
+     has no segment and no clock of its own to report. */
   $('warmNote').textContent = !warm
     ? 'The workout is done. Skip to finish.'
-    : s.plan.steps.length
+    : guided
       ? 'The first hill arrives when this reaches zero.'
       : 'Then the pace is yours. Skip whenever you’re ready.';
 }
@@ -917,6 +1075,10 @@ function renderWarm(s){
 function renderSummary(s){
   $('sumHead').textContent = 'Nice work, ' + (s.profile || 'you') + '.';
   $('sumCoach').textContent = s.summaryLine || '';
+  const ring = !(s.plan.steps.length && ridgeY);
+  $('scSummary').classList.toggle('ring', ring);
+  if (ring) $('sun').style.visibility = 'hidden'; else $('sun').style.visibility = 'visible';
+  $('sumLaps').textContent = TRACK.laps(s.session.distance);
   const d = new Date();
   $('sumKind').textContent = [
     (s.plan.name || 'A workout').toUpperCase(),
