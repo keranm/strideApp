@@ -39,3 +39,13 @@ archive/
 ios/*/Signing.local.xcconfig
 ios/*/*.xcodeproj/
 ios/*/build/
+xcuserdata/
+# Apple certificates, App Store Connect keys, provisioning, and app archives.
+*.cer
+*.p8
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.xcarchive/
+*.ipa
+ExportOptions.plist
