@@ -35,11 +35,12 @@ standing on it.
   Android tablet ever froze solid, the physical safety key is still your backup.
 - **Automatic finishes ramp down smoothly** at 2 km/h per second instead of
   stopping dead at the end of a plan.
-- **The red button cools down first, unless you change it.** Mid-workout it says
-  **COOL DOWN**: your pace comes down over 2, 3 or 5 minutes, then the belt
-  stops. **PAUSE** is always there to stop the belt, and once you're cooling
-  down the red button says **STOP**. In Settings → Treadmill you can make it
-  STOP all the time.
+- **The red button cools down first, unless you change it.** In every workout,
+  warm-up included, it says **COOL DOWN**: your pace comes down over 2, 3 or 5
+  minutes, then the belt stops. Once you're cooling down it says **STOP**, so
+  pressing it twice stops the belt. **PAUSE** stops it in one press, but isn't
+  on screen during a warm-up, where that button is SKIP. In Settings →
+  Treadmill you can make the red button STOP all the time.
 - **PAUSE and STOP are quick by default.** Above 6 km/h the belt sheds speed for
   about a second first, because stopping dead from a run can throw you forward.
   You can choose a gentler stop, which eases from any speed and takes up to

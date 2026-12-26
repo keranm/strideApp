@@ -613,6 +613,8 @@ class MainActivity : Activity() {
     @Volatile private var coolHeldMs = 0L
     /** The pace before cooling down, for RESUME to go back to. */
     @Volatile private var coolFromKph = 0.0
+    /** Warm-up time that was left when it was cut short by a cool-down, or 0. */
+    @Volatile private var coolFromWarmupMs = 0L
     /** The deck is being levelled; cleared by a hand on INCLINE. */
     @Volatile private var coolLevel = false
     @Volatile private var coolBeganSec = 0.0
@@ -2737,6 +2739,7 @@ class MainActivity : Activity() {
         // Pressed while still climbing back from a pause: that is the pace to
         // come back to, not wherever the ramp had got to.
         coolFromKph = maxOf(targetKph, rampTo)
+        coolFromWarmupMs = if (session == Session.WARMUP) (phaseEndsAt - now).coerceAtLeast(0L) else 0L
         rampTo = 0.0
         rampReason = ""
         coolBeganSec = elapsedSec()
@@ -2751,11 +2754,14 @@ class MainActivity : Activity() {
         return true
     }
 
-    /** RESUME while cooling down: back to the workout, at the pace it had. */
+    /** RESUME while cooling down: back to the workout or its warm-up, at the pace it had. */
     private fun leaveCoolDown() {
         cool = null
         planHeldSec += (elapsedSec() - coolBeganSec).coerceAtLeast(0.0)
-        phaseEndsAt = 0L
+        val warmupLeft = coolFromWarmupMs
+        coolFromWarmupMs = 0L
+        phaseTotalMs = cfg.warmupMs()
+        phaseEndsAt = if (warmupLeft > 0L) SystemClock.elapsedRealtime() + warmupLeft else 0L
         rampTo = coolFromKph
         rampReason = "resuming"
         inclineAuto = planSteps.isNotEmpty()
@@ -2764,7 +2770,7 @@ class MainActivity : Activity() {
         summaryLine = ""
         summaryUrl = ""
         summarySpoken = false
-        session = Session.ACTIVE
+        session = if (warmupLeft > 0L) Session.WARMUP else Session.ACTIVE
         Log.i(TAG, "cool-down left — back to ${"%.1f".format(rampTo)} km/h")
         repaint()
     }

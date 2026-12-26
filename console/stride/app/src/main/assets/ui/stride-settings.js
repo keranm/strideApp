@@ -876,7 +876,7 @@
       stepper('warmup_min', S.warmup_min || 0, 0, 10, 1, 'min')));
     g2.appendChild(row('Warm-up speed', 'Also the speed a cool-down eases back to.',
       speedStepper('warmup_kph', S.warmup_kph || 2, 1, 6)));
-    g2.appendChild(row('Red button', 'What it does mid-workout. During a cool-down it is always STOP.',
+    g2.appendChild(row('Red button', 'What it does in every workout. During a cool-down it is always STOP.',
       segment('red_button', [['cooldown', 'Cool down'], ['stop', 'Stop']], S.red_button || 'cooldown')));
     g2.appendChild(row('Cool-down', 'Brings your pace down across the whole time, then stops the belt.',
       segment('cooldown_min', [['2', '2 min'], ['3', '3 min'], ['5', '5 min']], String(S.cooldown_min || 2))));

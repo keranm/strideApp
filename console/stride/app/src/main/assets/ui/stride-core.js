@@ -1078,7 +1078,8 @@ function tap(el, fn) {
    interface. Both `active` and `running` are accepted: they are the two names
    the pages use for a workout in progress.
 
-   Red is COOL DOWN or STOP mid-workout, as Settings says. Once cooling down it
+   Red is COOL DOWN or STOP from the first step of any workout, warm-up
+   included, as Settings says. Once cooling down it
    is always STOP, so there is never a moment with no way to stop the belt. */
 function live(phase) { return phase === 'active' || phase === 'running'; }
 function leadLabel(phase) {
@@ -1090,7 +1091,10 @@ function pressLead(phase) {
   else if (phase === 'paused' || phase === 'cooldown') global.Stride.resume();
   else if (live(phase)) global.Stride.pause();
 }
-function redLabel(phase) { mi(); return redCools && live(phase) ? 'COOL DOWN' : 'STOP'; }
+function redLabel(phase) {
+  mi();
+  return redCools && (live(phase) || phase === 'warmup') ? 'COOL DOWN' : 'STOP';
+}
 /** @return true if this press paused the workout, so the page should ask what next. */
 function pressRed(phase) {
   if (redLabel(phase) === 'COOL DOWN') { global.Stride.coolDown(); return false; }

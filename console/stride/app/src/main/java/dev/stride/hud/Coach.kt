@@ -553,7 +553,7 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
             }
         }
         if (s.session == Session.COOLDOWN) return detectCoolDown(s)
-        if (was == Session.COOLDOWN && s.session == Session.ACTIVE) {
+        if (was == Session.COOLDOWN && (s.session == Session.ACTIVE || s.session == Session.WARMUP)) {
             // Changed their mind. The next cool-down starts afresh, and so does
             // the closing line.
             resetCoolDown()

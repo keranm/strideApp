@@ -584,9 +584,11 @@ class CoachTest {
     @Test
     fun `going back to the workout lets a second cool-down speak`() {
         val coach = coolDown(2, Coach.TALK_NORMAL) { 0 }.first
-        coach.observe(baseSnap(session = Session.ACTIVE, speed = 9.0, elapsed = 800.0))
-        val again = coach.observe(baseSnap(session = Session.COOLDOWN, speed = 9.0, elapsed = 801.0,
-            phaseLeft = 120.0, phaseTotal = 120.0))
-        assertEquals("cooldown", again?.kind)
+        for (back in listOf(Session.ACTIVE, Session.WARMUP)) {
+            coach.observe(baseSnap(session = back, speed = 9.0, elapsed = 800.0))
+            val again = coach.observe(baseSnap(session = Session.COOLDOWN, speed = 9.0, elapsed = 801.0,
+                phaseLeft = 120.0, phaseTotal = 120.0))
+            assertEquals("cooldown", again?.kind)
+        }
     }
 }
