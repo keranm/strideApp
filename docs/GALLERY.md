@@ -1,15 +1,12 @@
 # The six interfaces
 
-Pick one in **Settings → Interface**. The treadmill behaves the same in all of
-them. The numbers and names here are made up.
+Pick one in **Settings → Interface**. The treadmill behaves the same in all of them. The numbers and names here are made up.
 
-On the left, a manual workout, which counts laps of a 400 m track. On the right,
-a guided one, which shows the hills ahead.
+On the left, a manual workout, which counts laps of a 400 m track. On the right, a guided one, which shows the hills ahead.
 
 ## Vista
 
-A painted trail that lights up as you go. The sky follows the time of day, and
-birds cross now and then.
+A painted trail that lights up as you go. The sky follows the time of day, and birds cross now and then.
 
 | Manual | Guided |
 |---|---|
