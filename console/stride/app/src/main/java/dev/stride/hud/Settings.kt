@@ -88,6 +88,7 @@ class Settings(context: Context) {
         const val CLOCK_24 = "clock_24"
         const val BRIGHTNESS = "brightness"       // "dim" | "normal" | "bright"
         const val KEEP_AWAKE = "keep_awake"
+        const val PHONE_LINK = "phone_link"
 
         /**
          * How fast a guided walk may move the deck, as three named presets
@@ -407,6 +408,10 @@ class Settings(context: Context) {
     fun clock24(): Boolean = prefs.getBoolean(CLOCK_24, true)
     fun keepAwake(): Boolean = prefs.getBoolean(KEEP_AWAKE, true)
 
+    /** Off until somebody turns it on: the iPhone app it is for is not out yet. */
+    fun phoneLink(): Boolean = prefs.getBoolean(PHONE_LINK, false)
+    fun phoneLinkChosen(): Boolean = prefs.contains(PHONE_LINK)
+
     fun brightness(): Float = when (prefs.getString(BRIGHTNESS, "normal")) {
         "dim" -> 0.35f
         "bright" -> 1.0f
@@ -460,6 +465,7 @@ class Settings(context: Context) {
         .put(CLOCK_24, clock24())
         .put(BRIGHTNESS, prefs.getString(BRIGHTNESS, "normal"))
         .put(KEEP_AWAKE, keepAwake())
+        .put(PHONE_LINK, phoneLink())
 
     /**
      * Save one value, typed by what the key expects rather than by what
@@ -471,7 +477,7 @@ class Settings(context: Context) {
         val e = prefs.edit()
         when (key) {
             ALLOW_GUEST, HA_ENABLED, MQTT_TLS, COACH_ON, COACH_REMOTE,
-            COACH_MILESTONES, CLOCK_24, KEEP_AWAKE ->
+            COACH_MILESTONES, CLOCK_24, KEEP_AWAKE, PHONE_LINK ->
                 e.putBoolean(key, value == "true" || value == "1")
 
             MQTT_PORT, WARMUP_MIN, COOLDOWN_MIN, OPEN_LAP_MIN, SLEEP_MIN ->

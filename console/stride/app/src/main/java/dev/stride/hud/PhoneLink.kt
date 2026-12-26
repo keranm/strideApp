@@ -20,7 +20,8 @@ import java.util.concurrent.Executors
 
 /**
  * Stride Companion's way in: a small HTTP server on the local network,
- * announced with Bonjour, speaking ios/StrideCompanion/CONTRACT.md.
+ * announced with Bonjour, speaking the app's CONTRACT.md. Off unless
+ * Settings turns it on: the app is still on its way to the App Store.
  *
  * **What it can't do.** Nothing here touches the belt, the deck or the
  * session. A phone can read its own person's walks, hand over a weight and an
@@ -61,7 +62,8 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    private val pool = Executors.newFixedThreadPool(3)
+    /** Made by [start], since [stop] ends it and Settings can turn the link on again. */
+    @Volatile private var pool = Executors.newFixedThreadPool(3)
     private val random = SecureRandom()
 
     @Volatile private var server: ServerSocket? = null
@@ -73,8 +75,10 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
 
     // --- lifecycle -------------------------------------------------------------------
 
+    @Synchronized
     fun start() {
         if (server != null) return
+        if (pool.isShutdown) pool = Executors.newFixedThreadPool(3)
         val socket = try { ServerSocket(0) } catch (e: Exception) {
             Log.w(TAG, "cannot open a port (${e.message}) — no phone link")
             return
@@ -94,6 +98,7 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
         }
     }
 
+    @Synchronized
     fun stop() {
         networkCallback?.let { try { connectivity.unregisterNetworkCallback(it) } catch (_: Exception) {} }
         networkCallback = null
@@ -302,6 +307,9 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
         return ok(JSONObject().put("status", "paired").put("token", token)
             .put("personId", person.id).put("personName", person.name))
     }
+
+    /** True once a phone has paired. */
+    fun hasPhones(): Boolean = phones().length() > 0
 
     // --- tokens ---------------------------------------------------------------------------
 

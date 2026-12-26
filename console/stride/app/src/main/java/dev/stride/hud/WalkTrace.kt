@@ -13,7 +13,7 @@ import java.util.UUID
  * [History] keeps a summary of every walk forever and deliberately no trace.
  * This is the other half: one row a second while the belt runs, plus pauses
  * and plan segments, written when the walk ends and deleted once Stride
- * Companion says it has saved it (see PhoneLink and ios/StrideCompanion/CONTRACT.md).
+ * Companion says it has saved it (see PhoneLink). Nothing is written while the link is off.
  * Only the newest [KEEP] are held, so a phone that never comes back can't
  * fill the disk.
  *

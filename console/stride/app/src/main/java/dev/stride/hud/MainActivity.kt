@@ -1791,6 +1791,8 @@ class MainActivity : Activity() {
 
             Settings.HR_SOURCE, Settings.HR_ADDR -> applyStrap()
 
+            Settings.PHONE_LINK -> applyPhoneLink()
+
             Settings.COACH_ON, Settings.COACH_TALK, Settings.COACH_VOICE,
             Settings.COACH_REMOTE, Settings.COACH_MILESTONES, Settings.UNITS -> applyCoachSettings()
 
@@ -1800,8 +1802,16 @@ class MainActivity : Activity() {
                 applyBrightness()
                 applyStrap()
                 applyCoachSettings()
+                applyPhoneLink()
             }
         }
+    }
+
+    /** A console that already has a phone paired keeps its link. */
+    private fun applyPhoneLink() {
+        if (!cfg.phoneLinkChosen() && phoneLink.hasPhones()) cfg.set(Settings.PHONE_LINK, "true")
+        if (cfg.phoneLink()) phoneLink.start() else phoneLink.stop()
+        Log.i(TAG, "phone link: ${if (cfg.phoneLink()) "on" else "off"}")
     }
 
     private fun applyBrightness() = runOnUiThread {
@@ -2485,7 +2495,8 @@ class MainActivity : Activity() {
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Kept for the walker's phone on the same terms History keeps it:
         // a named walker and a walk long enough to be one.
-        if (sessionDistance >= History.MIN_DISTANCE_M && accumulatedMs / 1000.0 >= History.MIN_ELAPSED_S) {
+        if (cfg.phoneLink() &&
+            sessionDistance >= History.MIN_DISTANCE_M && accumulatedMs / 1000.0 >= History.MIN_ELAPSED_S) {
             walkTrace.finish(
                 personId = cfg.person(walker)?.id ?: "",
                 startedAtMs = sessionStartWall(),
@@ -2941,7 +2952,7 @@ class MainActivity : Activity() {
             loadUrl(assetFor(ui))
         }
         setContentView(web)
-        phoneLink.start()
+        applyPhoneLink()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or

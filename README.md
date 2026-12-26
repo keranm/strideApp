@@ -70,6 +70,11 @@ want Apple Health in Home Assistant without owning a treadmill. STRIDE can still
 replay outdoor walks as gradient profiles on the deck if you publish them over
 MQTT.
 
+**An iPhone app is on its way.** Stride Companion will be released on the App
+Store. The console already has its side of the connection (`PhoneLink.kt`),
+which is off until you turn it on in **Settings → Who works out**. It can't start,
+stop or change the belt.
+
 ---
 
 ## Using it with Home Assistant
