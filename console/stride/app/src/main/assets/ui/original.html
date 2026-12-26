@@ -1009,24 +1009,16 @@ if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
    starts it now, so there is no START — this slot is skip / pause / resume. */
 tap($('btnStart'), () => {
   closeFan();
-  switch (shownMode){
-    case 'warmup':   Stride.skipWarmup();  break;
-    case 'cooldown': Stride.skipCooldown(); break;
-    case 'paused':   Stride.resume();      break;
-    case 'running':  Stride.pause();       break;
-  }
+  STRIDE.pressLead(shownMode);
   ack($('btnStart'));
 });
 tap($('btnStop'),  () => {
-  // Cool-down is already the way out; STOP there would just be a second one.
-  if (shownMode !== 'warmup' && shownMode !== 'running' && shownMode !== 'paused') return;
   closeFan();
-  // Halt the belt first, ask second. Never the other way round.
-  Stride.pause();
-  $('confirm').classList.add('show');
+  // Acts on the belt first, asks second. Never the other way round.
+  if (STRIDE.pressRed(shownMode)) $('confirm').classList.add('show');
 });
 tap($('btnResume'), () => { $('confirm').classList.remove('show'); Stride.resume(); });
-tap($('btnEnd'),    () => { $('confirm').classList.remove('show'); Stride.end(); });
+tap($('btnEnd'),    () => { if (STRIDE.pressEnd()) $('confirm').classList.remove('show'); });
 tap($('btnDone'),   () => Stride.home());
 // The board only pulses mode 8 on removal, so we can't sense the key coming
 // back — you tell us. If it is still out, the next poll raises this again.
@@ -1464,18 +1456,15 @@ window.render = function(s){
     const where = [mmss(nz(s.elapsed)) + ' in'];
     if (s.segments) where.push(`${s.segmentLabel || 'segment ' + s.segment} · ${s.segment} of ${s.segments}`);
     else where.push(STRIDE.mi() ? STRIDE.miles(nz(s.distance)) + ' mi' : nf(nz(s.distance)) + ' m');
-    where.push('the belt has stopped');
+    where.push(STRIDE.pausedEnd($('btnEnd'), s.ramping, 'END WORKOUT') ? 'the belt is slowing' : 'the belt has stopped');
     $('pausedWhere').textContent = where.join(' · ');
   }
 
   const moving = (mode === 'running' || mode === 'warmup' || mode === 'cooldown');
   const btn = $('btnStart');
-  btn.textContent = mode === 'warmup'   ? 'SKIP'
-                  : mode === 'cooldown' ? 'SKIP'
-                  : mode === 'paused'   ? 'RESUME'
-                  : 'PAUSE';
+  btn.textContent = STRIDE.leadLabel(mode);
   btn.classList.toggle('active', mode === 'running');
-  $('btnStop').classList.toggle('muted', mode === 'cooldown');
+  $('btnStop').textContent = STRIDE.redLabel(mode);
   $('btnSpeedUp').classList.toggle('muted', !moving);
   $('btnSpeedDown').classList.toggle('muted', !moving);
 
@@ -1545,14 +1534,14 @@ window.render = function(s){
     }
   }
   if (timed){
-    const total = 120;                       // WARMUP_MS / COOLDOWN_MS
+    const total = nz(s.phaseTotal) || 120;
     const left = nz(s.phaseLeft);
     $('phase').dataset.kind = mode;
     $('phaseName').textContent  = mode === 'warmup' ? 'Warm up' : 'Cool down';
     $('phaseClock').textContent = mmss(left);
     $('phaseNote').textContent  = mode === 'warmup'
       ? 'easing in — skip whenever you’re ready'
-      : 'easing down — skip to finish';
+      : 'easing down — the belt stops when this reaches zero';
     $('phaseBar').style.width = Math.max(0, Math.min(100, (1 - left/total) * 100)) + '%';
 
     /* What is coming, phrased as a preview and never as live plan state. A

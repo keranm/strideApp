@@ -596,8 +596,9 @@ function adapt(raw) {
     board:     raw.boardLocked ? 'locked' : (raw.boardOk === false ? 'quiet' : 'ok'),
 
     /* Seconds left in a timed phase, and which ramp is in flight ("warmup",
-       "resuming", "cooldown", "stopping" or ""). */
+       "resuming", "stopping" or ""). */
     phaseLeft: raw.phaseLeft || 0,
+    phaseTotal: raw.phaseTotal || 120,
     ramping:   raw.ramping || '',
 
     raw: raw
@@ -1073,6 +1074,46 @@ function tap(el, fn) {
   return el;
 }
 
+/* The two big buttons change job with the phase, the same way in every
+   interface. Both `active` and `running` are accepted: they are the two names
+   the pages use for a workout in progress.
+
+   Red is COOL DOWN or STOP mid-workout, as Settings says. Once cooling down it
+   is always STOP, so there is never a moment with no way to stop the belt. */
+function live(phase) { return phase === 'active' || phase === 'running'; }
+function leadLabel(phase) {
+  return phase === 'warmup' ? 'SKIP'
+    : phase === 'paused' || phase === 'cooldown' ? 'RESUME' : 'PAUSE';
+}
+function pressLead(phase) {
+  if (phase === 'warmup') global.Stride.skipWarmup();
+  else if (phase === 'paused' || phase === 'cooldown') global.Stride.resume();
+  else if (live(phase)) global.Stride.pause();
+}
+function redLabel(phase) { mi(); return redCools && live(phase) ? 'COOL DOWN' : 'STOP'; }
+/** @return true if this press paused the workout, so the page should ask what next. */
+function pressRed(phase) {
+  if (redLabel(phase) === 'COOL DOWN') { global.Stride.coolDown(); return false; }
+  if (!live(phase) && phase !== 'warmup' && phase !== 'cooldown' && phase !== 'paused') return false;
+  global.Stride.pause();
+  return true;
+}
+
+/* A gentle stop takes seconds, and the pause screen covers STOP while it does.
+   So its END button is STOP NOW until the belt is at rest. */
+var slowing = false;
+function pausedEnd(labelEl, ramping, label) {
+  slowing = ramping === 'stopping';
+  labelEl.textContent = slowing ? 'STOP NOW' : label;
+  return slowing;
+}
+/** @return true if this press ended the workout. */
+function pressEnd() {
+  if (slowing) { global.Stride.pause(); return false; }
+  global.Stride.end();
+  return true;
+}
+
 /* Fine on a tap, coarse on a hold, the way the physical buttons behave.
    A flat coarse repeat was 3.6 km/h per second and the target "just took off";
    a uniformly slow one made a deliberate run to 18 km/h tedious. So it
@@ -1170,7 +1211,7 @@ function nf(n) {
 var MI_PER_KM = 0.621371;
 var M_PER_MI = 1609.344;
 var KM_PER_MI = 1.609344;
-var unitsAt = 0, unitsMi = false, warmKph = 2, sleepMin = 5;
+var unitsAt = 0, unitsMi = false, warmKph = 2, sleepMin = 5, redCools = true;
 var boardLim = { minKph: 0, maxKph: 19, minGrade: -3, maxGrade: 12 };
 function mi() {
   var now = Date.now();
@@ -1181,6 +1222,7 @@ function mi() {
       unitsMi = cfg.units === 'mi';
       warmKph = cfg.warmup_kph > 0 ? cfg.warmup_kph : 2;
       sleepMin = cfg.sleep_min > 0 ? cfg.sleep_min : 5;
+      redCools = cfg.red_button !== 'stop';
     }
     catch (e) { /* no bridge (a browser): stay metric, 2 km/h, 5 min sleep */ }
     try {
@@ -1283,7 +1325,7 @@ function fanLabel(n) { return n ? n + ' OF 4' : 'OFF'; }
 
 var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'skipWarmup', 'skipCooldown', 'pause',
               'setSpeed',
-              'resume', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
+              'resume', 'coolDown', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
               'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard', 'askForBoard'];
 
 /** @return true if this page is running without the console behind it. */
@@ -1621,7 +1663,7 @@ function demo(opts) {
 
   // Mid-workout, mid-hill. ?at=1500 previews any other moment.
   var t = q.at ? +q.at : opts.elapsed == null ? 512 : opts.elapsed;
-  var dist = 720, cals = 78;
+  var dist = 720, cals = 78, coolLeft = q.left ? +q.left : 130;
 
   function frame() {
     var phase = screen === 'live-casual' || screen === 'live-guided' ? 'running'
@@ -1633,7 +1675,9 @@ function demo(opts) {
     }
     if (!step) { step = steps[steps.length - 1]; idx = steps.length; }
 
-    var speed = moving ? (phase === 'warmup' ? 2.0 : 5.4) : 0;
+    /* ?left=70 opens a cool-down with that long to go. */
+    if (phase === 'cooldown') coolLeft = Math.max(0, coolLeft - 0.2);
+    var speed = moving ? (phase === 'warmup' ? 2.0 : phase === 'cooldown' ? 2 + 7 * coolLeft / 180 : 5.4) : 0;
     if (moving) { t += 0.2; dist += speed / 3.6 * 0.2; cals += 0.02; }
 
     global.render({
@@ -1642,7 +1686,8 @@ function demo(opts) {
       distance: Math.round(dist), elapsed: Math.round(t),
       calories: Math.round(cals), pulse: 0, fan: 2,
       workout: 'workout', dmk: q.dmk === '1',
-      ramping: '', phaseLeft: phase === 'warmup' ? 161 : 0, boardMode: 2,
+      ramping: q.ramping || '', phaseLeft: phase === 'warmup' ? 161 : phase === 'cooldown' ? coolLeft : 0,
+      phaseTotal: phase === 'warmup' ? 180 : phase === 'cooldown' ? 180 : 0, boardMode: 2,
       avgSpeed: 5.2, maxSpeed: 6.1, avgIncline: 3.4, maxIncline: 9.5,
       who: 'Sam',
       plan: guided ? 'Rolling hills' : '',
@@ -1804,6 +1849,12 @@ global.STRIDE = {
   currentUi: currentUi,
 
   tap: tap,
+  leadLabel: leadLabel,
+  pressLead: pressLead,
+  redLabel: redLabel,
+  pressRed: pressRed,
+  pausedEnd: pausedEnd,
+  pressEnd: pressEnd,
   stepper: stepper,
   hold: hold,
   suppress: suppress,

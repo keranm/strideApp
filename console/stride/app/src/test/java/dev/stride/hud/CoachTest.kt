@@ -149,6 +149,8 @@ class CoachTest {
         planElapsed: Double = elapsed,
         suggestPace: Double = 0.0,
         ramping: String = "",
+        phaseLeft: Double = 0.0,
+        phaseTotal: Double = 0.0,
     ) = Snapshot(
         speed = speed,
         incline = incline,
@@ -163,7 +165,8 @@ class CoachTest {
         workout = "workout",
         dmk = false,
         ramping = ramping,
-        phaseLeft = 0.0,
+        phaseLeft = phaseLeft,
+        phaseTotal = phaseTotal,
         boardMode = 2,
         avgSpeed = avgSpeed,
         maxSpeed = maxSpeed,
@@ -530,5 +533,60 @@ class CoachTest {
             println("  [TTS] $raw\n     -> $actual")
             assertEquals("Mismatch for: $raw", expected, actual)
         }
+    }
+
+    /** Ten minutes at 9 km/h, then a cool-down. Returns the coach and what the cool-down said. */
+    private fun coolDown(minutes: Int, talk: String, pulseAt: (Int) -> Int): Pair<Coach, List<Spoken>> {
+        var nowMs = 10_000L
+        val coach = Coach { nowMs }
+        coach.config = Coach.Config(talk = talk)
+        coach.observe(baseSnap(session = Session.WELCOME))
+        for (sec in 0..600) {
+            nowMs += 1_000L
+            coach.observe(baseSnap(speed = 9.0, distance = sec * 2.5, elapsed = sec.toDouble(), pulse = pulseAt(0)))
+        }
+        val out = ArrayList<Spoken>()
+        val total = minutes * 60
+        for (sec in 0..total) {
+            nowMs += 1_000L
+            coach.observe(baseSnap(
+                session = Session.COOLDOWN, speed = 5.0, distance = 1500.0 + sec * 1.4,
+                elapsed = 600.0 + sec, pulse = pulseAt(sec),
+                phaseLeft = (total - sec).toDouble(), phaseTotal = total.toDouble(),
+            ))?.let { out.add(Spoken(sec, it.kind, it.line)) }
+        }
+        return Pair(coach, out)
+    }
+
+    @Test
+    fun `a cool-down opens, reflects, sums up and warns before stopping`() {
+        for (min in Settings.COOLDOWN_CHOICES) {
+            val said = coolDown(min, Coach.TALK_NORMAL) { if (it == 0) 150 else 150 - it / 3 }.second
+            assertEquals(listOf("cooldown", "cooldown_mid", "summary", "cooldown_end"), said.map { it.kind })
+            assertTrue(said[1].line, said[1].line.contains("bpm"))
+            assertTrue("the warning comes before the stop", said[3].elapsedSec < min * 60)
+        }
+    }
+
+    @Test
+    fun `without a strap the midway line uses something else`() {
+        val mid = coolDown(2, Coach.TALK_NORMAL) { 0 }.second.first { it.kind == "cooldown_mid" }
+        assertFalse(mid.line, mid.line.contains("bpm"))
+    }
+
+    @Test
+    fun `sparing keeps the essentials`() {
+        val kinds = coolDown(2, Coach.TALK_SPARING) { 0 }.second.map { it.kind }
+        assertFalse("cooldown_mid" in kinds)
+        assertTrue("cooldown_end" in kinds)
+    }
+
+    @Test
+    fun `going back to the workout lets a second cool-down speak`() {
+        val coach = coolDown(2, Coach.TALK_NORMAL) { 0 }.first
+        coach.observe(baseSnap(session = Session.ACTIVE, speed = 9.0, elapsed = 800.0))
+        val again = coach.observe(baseSnap(session = Session.COOLDOWN, speed = 9.0, elapsed = 801.0,
+            phaseLeft = 120.0, phaseTotal = 120.0))
+        assertEquals("cooldown", again?.kind)
     }
 }

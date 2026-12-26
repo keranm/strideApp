@@ -64,6 +64,9 @@ class Settings(context: Context) {
         // --- deck ---
         const val WARMUP_MIN = "warmup_min"
         const val COOLDOWN_MIN = "cooldown_min"
+        const val RED_BUTTON = "red_button"       // "cooldown" | "stop"
+        const val STOP_FEEL = "stop_feel"         // "quick" | "gentle" | "very_gentle"
+        val COOLDOWN_CHOICES = listOf(2, 3, 5)
         const val WARMUP_KPH = "warmup_kph"
         const val INCLINE_RATE = "incline_rate"   // "gentle" | "normal" | "quick"
         const val OPEN_LAP_MIN = "open_lap_min"
@@ -343,7 +346,22 @@ class Settings(context: Context) {
     // --- deck -----------------------------------------------------------------
 
     fun warmupMs(): Long = prefs.getInt(WARMUP_MIN, 2) * 60_000L
-    fun cooldownMs(): Long = prefs.getInt(COOLDOWN_MIN, 2) * 60_000L
+    fun cooldownMs(): Long = cooldownMin() * 60_000L
+
+    /** Any length could be stored before this was a choice of three. */
+    private fun cooldownMin(): Int = prefs.getInt(COOLDOWN_MIN, 2)
+        .let { m -> COOLDOWN_CHOICES.minByOrNull { Math.abs(it - m) } ?: 2 }
+
+    /** What the red button does mid-workout. Once cooling down it is always STOP. */
+    fun redButton(): String =
+        if (prefs.getString(RED_BUTTON, "cooldown") == "stop") "stop" else "cooldown"
+
+    /** How PAUSE and STOP bring the belt to rest. See MainActivity.beginStop. */
+    fun stopFeel(): String = when (val f = prefs.getString(STOP_FEEL, "quick")) {
+        "gentle", "very_gentle" -> f
+        else -> "quick"
+    }
+
     fun warmupKph(): Double = prefs.getFloat(WARMUP_KPH, 2.0f).toDouble()
     fun openLapMin(): Int = prefs.getInt(OPEN_LAP_MIN, 20)
 
@@ -424,7 +442,9 @@ class Settings(context: Context) {
         .put(MQTT_TLS, mqttTls())
         .put(MQTT_PREFIX, mqttPrefix())
         .put(WARMUP_MIN, prefs.getInt(WARMUP_MIN, 2))
-        .put(COOLDOWN_MIN, prefs.getInt(COOLDOWN_MIN, 2))
+        .put(COOLDOWN_MIN, cooldownMin())
+        .put(RED_BUTTON, redButton())
+        .put(STOP_FEEL, stopFeel())
         .put(WARMUP_KPH, prefs.getFloat(WARMUP_KPH, 2.0f).toDouble())
         .put(INCLINE_RATE, prefs.getString(INCLINE_RATE, "normal"))
         .put(OPEN_LAP_MIN, openLapMin())

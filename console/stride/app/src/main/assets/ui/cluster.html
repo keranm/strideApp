@@ -438,6 +438,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
           font-size:112px;font-weight:200;color:#1c2225}
 .sleep .w{position:absolute;left:0;top:452px;width:1280px;text-align:center;
           font-size:17px;letter-spacing:.3em;text-transform:uppercase;color:#161b1d}
+/* COOL DOWN in a button drawn for STOP. */
+.stop.long .lab{display:inline-block;white-space:nowrap;transform:scale(.8)}
 </style>
 </head>
 <body>
@@ -614,17 +616,17 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <button class="key" id="btnInclineDown"><span class="sym">&minus;</span><span class="sub">INCLINE</span></button>
     <button class="key" id="btnInclineUp"><span class="sym">+</span><span class="sub">INCLINE</span></button>
     <button class="key fan" id="btnFan"><span class="lab">FAN</span><span class="sub mono" id="fanLab">0/4</span></button>
-    <button class="stop" id="btnStop"><span class="lab">STOP</span></button>
+    <button class="stop" id="btnStop"><span class="lab" id="redLab">STOP</span></button>
   </div>
 
   <div class="paused" id="paused">
     <div class="scrim"></div>
-    <div class="k">BELT STOPPED &middot; SESSION HELD</div>
+    <div class="k" id="pausedK">BELT STOPPED &middot; SESSION HELD</div>
     <div class="h mono" id="pausedAt">0:00</div>
     <div class="s mono" id="pausedWhere">&mdash;</div>
     <div class="row">
       <button class="b go" id="btnResume"><span class="lab">RESUME</span></button>
-      <button class="b" id="btnEnd"><span class="lab">END</span></button>
+      <button class="b" id="btnEnd"><span class="lab" id="endLab">END</span></button>
     </div>
   </div>
 </div>
@@ -887,21 +889,13 @@ if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
 /* ---- controls -------------------------------------------------------------- */
 let shownScreen = null, shownPhase = null;
 
-tap($('btnLead'), () => {
-  switch (shownPhase){
-    case 'warmup':   Stride.skipWarmup();   break;
-    case 'cooldown': Stride.skipCooldown(); break;
-    case 'paused':   Stride.resume();       break;
-    case 'active':   Stride.pause();        break;
-  }
-});
+tap($('btnLead'), () => STRIDE.pressLead(shownPhase));
 tap($('btnStop'), () => {
-  if (shownPhase !== 'active' && shownPhase !== 'warmup' && shownPhase !== 'paused') return;
-  Stride.pause();
-  $('paused').classList.add('on');
+  // Acts on the belt first, asks second. Never the other way round.
+  if (STRIDE.pressRed(shownPhase)) $('paused').classList.add('on');
 });
 tap($('btnResume'), () => { $('paused').classList.remove('on'); Stride.resume(); });
-tap($('btnEnd'),    () => { $('paused').classList.remove('on'); Stride.end(); });
+tap($('btnEnd'),    () => { if (STRIDE.pressEnd()) $('paused').classList.remove('on'); });
 tap($('btnDone'),   () => Stride.home());
 tap($('btnFan'),    () => Stride.fan());
 
@@ -1050,7 +1044,9 @@ window.render = function(raw){
   $('pulse').textContent   = s.session.pulse ? s.session.pulse : '——';
 
   $('fanLab').textContent  = s.fan + '/4';
-  $('leadLab').textContent = timed ? 'SKIP' : s.phase === 'paused' ? 'RESUME' : 'PAUSE';
+  $('leadLab').textContent = STRIDE.leadLabel(s.phase);
+  $('redLab').textContent = STRIDE.redLabel(s.phase);
+  $('btnStop').classList.toggle('long', $('redLab').textContent.length > 4);
   const moving = s.phase === 'active' || timed;
   $('btnSpeedUp').classList.toggle('mute', !moving);
   $('btnSpeedDown').classList.toggle('mute', !moving);
@@ -1069,6 +1065,8 @@ window.render = function(raw){
   if (s.phase !== 'paused') $('paused').classList.remove('on');
   if (s.phase === 'paused'){
     $('paused').classList.add('on');
+    $('pausedK').textContent = STRIDE.pausedEnd($('endLab'), s.ramping, 'END')
+      ? 'BELT SLOWING · SESSION HELD' : 'BELT STOPPED · SESSION HELD';
     $('pausedAt').textContent = mmss(s.session.elapsed);
     $('pausedWhere').textContent = guided && s.segment.count
       ? 'SEG ' + s.segment.index + '/' + s.segment.count + ' · ' +
@@ -1159,7 +1157,7 @@ function renderWarm(s){
   /* A statement about what happens next, not a report on a plan that has not
      started. No segment number, no plan clock. */
   $('warmNote').textContent = s.phase !== 'warmup'
-    ? 'Easing down. Skip to finish.'
+    ? 'Easing down. The belt stops at zero.'
     : s.plan.steps.length
       ? 'Easy pace. The profile begins after the warm-up.'
       : 'Easy pace. Skip whenever you are ready.';

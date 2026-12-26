@@ -54,6 +54,11 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         const val SEGMENT_MIN_CHANGE_PLAN = 1.0
         const val SUMMARY_MIN_MS = 4 * 60_000L + 30_000L
         const val SUMMARY_AT = 0.98
+        /** Left in a cool-down when its closing line is written, and when it
+         *  warns that the belt is about to stop. */
+        const val COOL_SUMMARY_S = 30.0
+        const val COOL_END_S = 10.0
+        const val COOL_HR_DROP_BPM = 8
 
         // --- Pace / effort thresholds ---
         const val RUN_SPEED_KPH = 7.2
@@ -208,7 +213,12 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
     private var halfwaySent = false
     private var finalStretchSent = false
     private var summarySent = false
-    private var cooldownAnnounced = false
+
+    // The cool-down's own three lines: starting, midway, about to stop.
+    private var coolStartSent = false
+    private var coolMidSent = false
+    private var coolEndSent = false
+    private var coolPeakHr = 0
 
     // Segment lookahead tracking
     private var lastSegment = 0
@@ -274,7 +284,7 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         halfwaySent = false
         finalStretchSent = false
         summarySent = false
-        cooldownAnnounced = false
+        resetCoolDown()
 
         lastSegment = 0
         warnedFor = 0
@@ -542,11 +552,13 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
                 return buildWarmupDone()
             }
         }
-        if (was != Session.COOLDOWN && s.session == Session.COOLDOWN) {
-            if (!cooldownAnnounced) {
-                cooldownAnnounced = true
-                return buildCooldown(s)
-            }
+        if (s.session == Session.COOLDOWN) return detectCoolDown(s)
+        if (was == Session.COOLDOWN && s.session == Session.ACTIVE) {
+            // Changed their mind. The next cool-down starts afresh, and so does
+            // the closing line.
+            resetCoolDown()
+            summarySent = false
+            return null
         }
         if (was == Session.PAUSED && s.session == Session.ACTIVE) {
             val held = (now - pausedAt) / 1000L
@@ -592,7 +604,6 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         ) {
             warnedFor = s.segment
             spokenIncline = s.nextIncline
-            if (enteringCooldownSeg) cooldownAnnounced = true
             return buildSegmentLookahead(s, enteringCooldownSeg)
         }
 
@@ -1243,12 +1254,93 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
     }
 
     // -------------------------------------------------------------------------
+    // Cool-down
+    // -------------------------------------------------------------------------
+
+    private fun resetCoolDown() {
+        coolStartSent = false
+        coolMidSent = false
+        coolEndSent = false
+        coolPeakHr = 0
+    }
+
+    private fun detectCoolDown(s: Snapshot): Moment? {
+        if (s.pulse > coolPeakHr) coolPeakHr = s.pulse
+        if (!coolStartSent) {
+            coolStartSent = true
+            return buildCooldown(s)
+        }
+        if (s.phaseTotal <= 0.0) return null
+        if (!coolMidSent && s.phaseLeft <= s.phaseTotal / 2.0) {
+            coolMidSent = true
+            if (config.talk != TALK_SPARING && s.phaseLeft > COOL_SUMMARY_S) return buildCoolMid(s)
+        }
+        if (!summarySent && s.phaseLeft <= COOL_SUMMARY_S && s.elapsed * 1000.0 >= SUMMARY_MIN_MS) {
+            summarySent = true
+            return Moment("summary", buildSummaryLine(s), "workout closing summary", priority = 3)
+        }
+        if (!coolEndSent && s.phaseLeft <= COOL_END_S + config.voiceLeadSec) {
+            coolEndSent = true
+            return buildCoolEnd()
+        }
+        return null
+    }
+
+    /** One thing worth taking away, the best available from this workout. */
+    private fun buildCoolMid(s: Snapshot): Moment {
+        val fell = if (s.pulse > 0) coolPeakHr - s.pulse else 0
+        val line = when {
+            fell >= COOL_HR_DROP_BPM -> voiceLine(
+                supportive = "Heart rate is down $fell bpm since you eased off. Nice recovery.",
+                drill = "Heart rate down $fell bpm already. Good engine.",
+                data = "Recovery: $coolPeakHr to ${s.pulse} bpm, down $fell.",
+                zen = "Your heart has settled by $fell beats. Keep breathing slowly.",
+            )
+            splitPacesSec.size >= 2 -> {
+                val best = splitPacesSec.indices.minByOrNull { splitPacesSec[it] } ?: 0
+                val which = "${unitShort()} ${best + 1}"
+                val pace = fmtPace(splitPacesSec[best])
+                voiceLine(
+                    supportive = "Your quickest was $which, at $pace. Nicely done.",
+                    drill = "Best split: $which at $pace. Beat it next time.",
+                    data = "Fastest split: $which, $pace.",
+                    zen = "You moved most freely in $which, at $pace.",
+                )
+            }
+            s.maxIncline >= STEEP_GRADE -> voiceLine(
+                supportive = "You took on ${fmtGrade(s.maxIncline)} today. Let the legs loosen.",
+                drill = "${fmtGrade(s.maxIncline)} climbed. Shake the legs out.",
+                data = "Peak incline ${fmtGrade(s.maxIncline)}, average ${fmtSpeed(s.avgSpeed)}.",
+                zen = "The ${fmtGrade(s.maxIncline)} climb is behind you. Let the legs soften.",
+            )
+            else -> voiceLine(
+                supportive = "Halfway through the cool-down. Shoulders loose, easy steps.",
+                drill = "Halfway down. Stay tall.",
+                data = "Cool-down half done. ${fmtDistExact(s.distance)} so far.",
+                zen = "Halfway. Let each breath get longer.",
+            )
+        }
+        return Moment("cooldown_mid", line, "halfway through the cool-down", priority = 2)
+    }
+
+    private fun buildCoolEnd(): Moment = Moment(
+        "cooldown_end",
+        voiceLine(
+            supportive = "Nearly there. The belt is about to stop.",
+            drill = "Belt stops in a moment. Stay on your feet.",
+            data = "Cool-down ending. Belt stopping shortly.",
+            zen = "The belt is about to come to rest.",
+        ),
+        "the belt is about to stop", priority = 3,
+    )
+
+    // -------------------------------------------------------------------------
     // Rate limiting & bookkeeping
     // -------------------------------------------------------------------------
 
     private fun allowed(kind: String, now: Long): Boolean {
         // Opening, cooldown, summary, and resumed are lifecycle moments — always allowed.
-        if (kind == "opening" || kind == "summary" || kind == "cooldown" || kind == "resumed") {
+        if (kind == "opening" || kind == "summary" || kind.startsWith("cooldown") || kind == "resumed") {
             return true
         }
 

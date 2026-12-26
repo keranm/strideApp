@@ -426,6 +426,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
           font-size:112px;font-weight:800;color:#221b33;font-variant-numeric:tabular-nums}
 .sleep .w{position:absolute;left:0;top:452px;width:1280px;text-align:center;
           font-size:17px;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:#181327}
+/* COOL DOWN in a button drawn for STOP. */
+.stop.long .lab{display:inline-block;white-space:nowrap;transform:scale(.8)}
 </style>
 </head>
 <body>
@@ -560,7 +562,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <button class="key" id="btnInclineDown"><span class="sym">&minus;</span><span class="sub">INCLINE</span></button>
     <button class="key" id="btnInclineUp"><span class="sym">+</span><span class="sub">INCLINE</span></button>
     <button class="key fan" id="btnFan"><span class="lab">FAN</span><span class="sub" id="fanLab">OFF</span></button>
-    <button class="stop" id="btnStop"><span class="lab">STOP</span></button>
+    <button class="stop" id="btnStop"><span class="lab" id="redLab">STOP</span></button>
   </div>
 
   <div class="paused" id="paused">
@@ -570,7 +572,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <div class="s" id="pausedWhere">No rush.</div>
     <div class="row">
       <button class="slab pick" id="btnResume"><span class="lab">BACK TO IT</span></button>
-      <button class="slab quiet" id="btnEnd"><span class="lab">I&rsquo;M DONE</span></button>
+      <button class="slab quiet" id="btnEnd"><span class="lab" id="endLab">I&rsquo;M DONE</span></button>
     </div>
   </div>
 </div>
@@ -849,21 +851,13 @@ if ($('btnUiClose')) tap($('btnUiClose'), () => STRIDE_SETTINGS.close());
 /* ---- controls ------------------------------------------------------------ */
 let shownScreen = null, shownPhase = null;
 
-tap($('btnLead'), () => {
-  switch (shownPhase){
-    case 'warmup':   Stride.skipWarmup();   break;
-    case 'cooldown': Stride.skipCooldown(); break;
-    case 'paused':   Stride.resume();       break;
-    case 'active':   Stride.pause();        break;
-  }
-});
+tap($('btnLead'), () => STRIDE.pressLead(shownPhase));
 tap($('btnStop'), () => {
-  if (shownPhase !== 'active' && shownPhase !== 'warmup' && shownPhase !== 'paused') return;
-  Stride.pause();
-  $('paused').classList.add('on');
+  // Acts on the belt first, asks second. Never the other way round.
+  if (STRIDE.pressRed(shownPhase)) $('paused').classList.add('on');
 });
 tap($('btnResume'), () => { $('paused').classList.remove('on'); Stride.resume(); });
-tap($('btnEnd'),    () => { $('paused').classList.remove('on'); Stride.end(); });
+tap($('btnEnd'),    () => { if (STRIDE.pressEnd()) $('paused').classList.remove('on'); });
 tap($('btnDone'),   () => Stride.home());
 tap($('btnFan'),    () => Stride.fan());
 
@@ -994,7 +988,9 @@ window.render = function(raw){
   $('climb').textContent   = Math.round(s.session.climb);
 
   $('fanLab').textContent  = STRIDE.fanLabel(s.fan);
-  $('leadLab').textContent = timed ? 'SKIP' : s.phase === 'paused' ? 'RESUME' : 'PAUSE';
+  $('leadLab').textContent = STRIDE.leadLabel(s.phase);
+  $('redLab').textContent = STRIDE.redLabel(s.phase);
+  $('btnStop').classList.toggle('long', $('redLab').textContent.length > 4);
   const moving = s.phase === 'active' || timed;
   $('btnSpeedUp').classList.toggle('mute', !moving);
   $('btnSpeedDown').classList.toggle('mute', !moving);
@@ -1026,7 +1022,7 @@ window.render = function(raw){
   const hero = timed ? 'heroWarm' : guided ? 'heroLane' : 'heroLaps';
   ['heroLane','heroLaps','heroWarm'].forEach(h => $(h).classList.toggle('on', h === hero));
   /* The floodlights come up through the warm-up and go down in the cool-down. */
-  if (s.phase !== litPhase){ litPhase = s.phase; litFull = 120; }
+  if (s.phase !== litPhase){ litPhase = s.phase; litFull = s.phaseTotal; }
   litFull = Math.max(litFull, s.phaseLeft || 0);
   const gone = 1 - (s.phaseLeft || 0) / litFull;
   night(guided ? 'nHills' : 'nStadium', false,
@@ -1039,8 +1035,9 @@ window.render = function(raw){
   if (s.phase === 'paused'){
     $('paused').classList.add('on');
     $('pausedAt').textContent = mmss(s.session.elapsed) + ' in';
+    const slowing = STRIDE.pausedEnd($('endLab'), s.ramping, 'I’M DONE');
     const left = guided ? s.segment.count - s.segment.index : 0;
-    $('pausedWhere').textContent = guided && s.segment.count
+    $('pausedWhere').textContent = slowing ? 'The belt is slowing.' : guided && s.segment.count
       ? (s.segment.index - 1) + ' down, ' + (left + 1) + ' waiting. No rush.'
       : STRIDE.km(s.session.distance) + ' ' + STRIDE.distUnit() + ' banked. No rush.';
   }
@@ -1097,7 +1094,7 @@ function renderWarm(s){
   const warm = s.phase === 'warmup';
   $('warmTitle').textContent = warm ? 'WARM-UP · TAKE IT EASY' : 'COOL-DOWN · EASING OFF';
   $('warmClock').textContent = mmss(s.phaseLeft);
-  $('warmNote').textContent = !warm ? 'that is the workout done — skip to finish'
+  $('warmNote').textContent = !warm ? 'easing off — the belt stops when this hits zero'
     : s.plan.steps.length ? 'the hills start when this hits zero'
     : 'then it is all yours — skip whenever';
 }

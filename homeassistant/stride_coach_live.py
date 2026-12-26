@@ -74,7 +74,12 @@ KINDS = {
                    "Hand the session over to him.",
     "milestone": "He has just passed a distance marker. Mark it without ceremony.",
     "cooldown": "He has ended the workout and the belt is easing down. This is "
-                "the last thing he hears while still moving.",
+                "the first of a few lines while it does.",
+    "cooldown_mid": "He is halfway through the cool-down and slowing. Share the "
+                    "one thing in the detail and the console's line that is worth "
+                    "taking away. Nothing to act on.",
+    "cooldown_end": "The belt is about to stop. Tell him so, plainly and briefly. "
+                    "He is still standing on it, so that matters more than style.",
     "resumed": "He paused and has started moving again. Acknowledge the restart, "
                "not the pause.",
     "pace_drop": "His pace has been below his session average for a while. He may "

@@ -34,8 +34,16 @@ standing on it.
   crashes completely, the board also stops the belt on its own. If the entire
   Android tablet ever froze solid, the physical safety key is still your backup.
 - **Automatic finishes ramp down smoothly** at 2 km/h per second instead of
-  stopping dead at the end of a plan. Pressing the **STOP** button bypasses the
-  ramp and stops immediately.
+  stopping dead at the end of a plan.
+- **The red button cools down first, unless you change it.** Mid-workout it says
+  **COOL DOWN**: your pace comes down over 2, 3 or 5 minutes, then the belt
+  stops. **PAUSE** is always there to stop the belt, and once you're cooling
+  down the red button says **STOP**. In Settings → Treadmill you can make it
+  STOP all the time.
+- **PAUSE and STOP are quick by default.** Above 6 km/h the belt sheds speed for
+  about a second first, because stopping dead from a run can throw you forward.
+  You can choose a gentler stop, which eases from any speed and takes up to
+  about 8 seconds. Press STOP again, or **STOP NOW**, to stop it outright.
 - **Hardware limits are enforced in Kotlin.** Speed and incline ranges are read
   from the motor board at startup and every command is clamped to those limits.
   Nothing in Settings or the HTML UI can ask the board to exceed them.

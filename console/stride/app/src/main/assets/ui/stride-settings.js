@@ -874,10 +874,17 @@
     var g2 = group('Starting and stopping');
     g2.appendChild(row('Warm-up', 'Skippable. Zero starts every workout at your chosen pace.',
       stepper('warmup_min', S.warmup_min || 0, 0, 10, 1, 'min')));
-    g2.appendChild(row('Cool-down', '',
-      stepper('cooldown_min', S.cooldown_min || 0, 0, 10, 1, 'min')));
     g2.appendChild(row('Warm-up speed', 'Also the speed a cool-down eases back to.',
       speedStepper('warmup_kph', S.warmup_kph || 2, 1, 6)));
+    g2.appendChild(row('Red button', 'What it does mid-workout. During a cool-down it is always STOP.',
+      segment('red_button', [['cooldown', 'Cool down'], ['stop', 'Stop']], S.red_button || 'cooldown')));
+    g2.appendChild(row('Cool-down', 'Brings your pace down across the whole time, then stops the belt.',
+      segment('cooldown_min', [['2', '2 min'], ['3', '3 min'], ['5', '5 min']], String(S.cooldown_min || 2))));
+    g2.appendChild(row('How it stops',
+      'For PAUSE and STOP. Quick only eases the belt above ' + STRIDE.spd(6) + ' ' + STRIDE.spdUnit() +
+      '. The gentler two ease it from any speed.',
+      segment('stop_feel', [['quick', 'Quick'], ['gentle', 'Gentle'], ['very_gentle', 'Very gentle']],
+        S.stop_feel || 'quick')));
     sc.appendChild(g2);
 
     var g3 = group('Guided workouts');
@@ -887,7 +894,7 @@
       segment('incline_rate', [['gentle', 'Gentle'], ['normal', 'Normal'], ['quick', 'Quick']],
         S.incline_rate || 'normal')));
     g3.appendChild(row('Open circuit lap',
-      'How long one lap is before the ground repeats. Nothing ends an open circuit but STOP.',
+      'How long one lap is before the ground repeats. Nothing ends an open circuit but you.',
       stepper('open_lap_min', S.open_lap_min || 20, 5, 45, 5, 'min')));
     sc.appendChild(g3);
 

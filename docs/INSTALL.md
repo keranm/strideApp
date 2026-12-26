@@ -407,7 +407,9 @@ logcat should show `limits: <min>..<max> km/h, <min>..<max> %`.
 All day-to-day settings live on the treadmill screen:
 
 - **Settings → Who walks:** Add your profile (nobody is pre-configured).
-- **Settings → Treadmill:** Warm-up speed/time, cool-down, and incline rate.
+- **Settings → Treadmill:** Warm-up speed/time, incline rate, whether the red
+  button is COOL DOWN or STOP, how long a cool-down lasts, and how gently PAUSE
+  and STOP bring the belt to rest.
 - **Settings → Coach:** Works 100% offline on the console. Choose on/off,
   cadence (*Sparing*, *Normal*, or *Chatty*), voice style (*Supportive*, *Drill
   sergeant*, *Data nerd*, or *Zen*), split milestones, and whether to send lines

@@ -393,7 +393,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
     <button class="key" id="btnInclineDown" style="left:514px;width:138px"><i>&minus;</i>INCLINE</button>
     <button class="key" id="btnInclineUp" style="left:666px;width:138px"><i>+</i>INCLINE</button>
     <button class="key" id="btnFan" style="left:818px;width:190px">FAN<br><span class="lamp"></span><span class="lamp"></span><span class="lamp"></span><span class="lamp"></span></button>
-    <button class="key red" id="btnStop" style="left:1030px;width:230px">STOP</button>
+    <button class="key red" id="btnStop" style="left:1030px;width:230px"><span id="redLab">STOP</span></button>
   </div>
 
   <div class="paused" id="paused">
@@ -841,21 +841,13 @@ tap($('btnSettings'), () => STRIDE_SETTINGS.open());
 /* ---- controls ------------------------------------------------------------ */
 let shownScreen = null, shownPhase = null;
 
-tap($('btnLead'), () => {
-  switch (shownPhase){
-    case 'warmup':   Stride.skipWarmup();   break;
-    case 'cooldown': Stride.skipCooldown(); break;
-    case 'paused':   Stride.resume();       break;
-    case 'active':   Stride.pause();        break;
-  }
-});
+tap($('btnLead'), () => STRIDE.pressLead(shownPhase));
 tap($('btnStop'), () => {
-  if (shownPhase !== 'active' && shownPhase !== 'warmup' && shownPhase !== 'paused') return;
-  Stride.pause();
-  $('paused').classList.add('on');
+  // Acts on the belt first, asks second. Never the other way round.
+  if (STRIDE.pressRed(shownPhase)) $('paused').classList.add('on');
 });
 tap($('btnResume'), () => { $('paused').classList.remove('on'); Stride.resume(); });
-tap($('btnEnd'),    () => { $('paused').classList.remove('on'); Stride.end(); });
+tap($('btnEnd'),    () => { if (STRIDE.pressEnd()) $('paused').classList.remove('on'); });
 tap($('btnDone'),   () => Stride.home());
 tap($('btnFan'),    () => Stride.fan());
 
@@ -1003,11 +995,11 @@ window.render = function(raw) {
 
   const lamps = $('btnFan').querySelectorAll('.lamp');
   for (let i = 0; i < 4; i++) lamps[i].classList.toggle('on', i < s.fan);
-  $('leadLab').textContent = timed ? 'SKIP' : s.phase === 'paused' ? 'RESUME' : 'PAUSE';
+  $('leadLab').textContent = STRIDE.leadLabel(s.phase);
+  $('redLab').textContent = STRIDE.redLabel(s.phase);
   const moving = s.phase === 'active' || timed;
   $('btnSpeedUp').classList.toggle('mute', !moving);
   $('btnSpeedDown').classList.toggle('mute', !moving);
-  $('btnStop').classList.toggle('mute', s.phase === 'cooldown');   // already the way out
 
   /* The clock takes the sky while easing in or out; the segment has not begun. */
   $('warm').classList.toggle('on', timed);
@@ -1017,7 +1009,7 @@ window.render = function(raw) {
     const up = s.phase === 'warmup', first = s.plan.steps[0];
     $('warmTitle').textContent = up ? 'Warm up' : 'Cool down';
     $('warmClock').textContent = mmss(s.phaseLeft);
-    $('warmNote').textContent = !up ? 'Easing off. Skip to finish.'
+    $('warmNote').textContent = !up ? 'Easing off, then the belt stops'
       : s.plan.name ? planName + ' starts when this reaches zero'
       : 'Then it is all yours';
   }
@@ -1053,6 +1045,7 @@ window.render = function(raw) {
 
   $('paused').classList.toggle('on', s.phase === 'paused');
   if (s.phase === 'paused') $('pausedWhere').textContent =
+    (STRIDE.pausedEnd($('btnEnd'), s.ramping, 'END WORKOUT') ? 'The belt is slowing  ·  ' : '') +
     (guided && s.segment.name ? s.segment.name + ' · ' : '') + STRIDE.km(s.session.distance) + ' ' + STRIDE.distUnit() + ' in · ' + mmss(s.session.elapsed);
 };
 

@@ -283,6 +283,16 @@ class MainActivity : Activity() {
         const val STOP_EASE_ABOVE_KPH = 6.0
 
         /**
+         * The gentler stops, chosen in Settings: from any speed, all the way
+         * down (issue #29). The rate rises with speed so that neither takes
+         * longer than [STOP_GENTLE_MAX_SEC], which has to stay inside
+         * [WIND_DOWN_MAX_MS].
+         */
+        const val STOP_GENTLE_KPH_PER_SEC = 2.0
+        const val STOP_VERY_GENTLE_KPH_PER_SEC = 1.0
+        const val STOP_GENTLE_MAX_SEC = 8.0
+
+        /**
          * How long a wind-down may hold [enforceStopped] off.
          *
          * A wind-down is the stop being carried out, so the safety net stands
@@ -383,6 +393,8 @@ class MainActivity : Activity() {
         const val WARMUP_KPH = 2.0
         const val WARMUP_MS = 2 * 60 * 1000L
         const val COOLDOWN_MS = 2 * 60 * 1000L
+        /** A cool-down resumed with seconds left still gets a short walk. */
+        const val COOL_RESUME_MIN_MS = 30_000L
 
         /** Longer than this between polls and the estimator re-seeds rather
          *  than integrating across a gap it knows nothing about. */
@@ -592,6 +604,20 @@ class MainActivity : Activity() {
 
     /** Deadline for a timed phase (warm-up / cool-down), on the elapsedRealtime clock. */
     @Volatile private var phaseEndsAt = 0L
+    @Volatile private var phaseTotalMs = 0L
+
+    // --- cool-down ------------------------------------------------------------
+    /** Paces the belt while cooling down; null the rest of the time. */
+    @Volatile private var cool: CoolDown? = null
+    /** Time left in a cool-down that a stop interrupted, for RESUME to finish. */
+    @Volatile private var coolHeldMs = 0L
+    /** The pace before cooling down, for RESUME to go back to. */
+    @Volatile private var coolFromKph = 0.0
+    /** The deck is being levelled; cleared by a hand on INCLINE. */
+    @Volatile private var coolLevel = false
+    @Volatile private var coolBeganSec = 0.0
+    /** Time spent in cool-downs that were resumed out of. A plan does not count it. */
+    @Volatile private var planHeldSec = 0.0
 
     // --- session (ours, not the board's) ------------------------------------
     @Volatile private var session = Session.WELCOME
@@ -790,6 +816,9 @@ class MainActivity : Activity() {
     @Volatile private var stopRate = DECEL_KPH_PER_SEC
     @Volatile private var stopFloor = 0.0
     @Volatile private var stopSince = 0L
+    /** A gentle stop: paced by the clock rather than by polls, and shown on screen. */
+    @Volatile private var stopGentle = false
+    @Volatile private var lastDecelAt = 0L
 
     /** Wall time is unusable here — the console's clock is years out and may
      *  jump if NTP ever reaches it. elapsedRealtime() only ever moves forward. */
@@ -970,6 +999,7 @@ class MainActivity : Activity() {
             session = Session.WARMUP
             activeSince = SystemClock.elapsedRealtime()
             phaseEndsAt = activeSince + cfg.warmupMs()
+            phaseTotalMs = cfg.warmupMs()
             targetKph = 0.0
             rampTo = cfg.warmupKph()
             rampReason = "warmup"
@@ -1140,6 +1170,7 @@ class MainActivity : Activity() {
             }
             if (Session.isMoving(session)) {
                 accumulatedMs += SystemClock.elapsedRealtime() - activeSince
+                holdCoolDown()
                 session = Session.PAUSED
                 phaseEndsAt = 0L
             }
@@ -1153,7 +1184,7 @@ class MainActivity : Activity() {
             // here and the overlay goes up while the belt is still moving,
             // which is the right way round. A STOP that took two seconds to
             // acknowledge would read as a console that had missed it.
-            if (beginWindDown(STOP_DECEL_KPH_PER_SEC, STOP_EASE_ABOVE_KPH, "stop pressed")) {
+            if (beginStop()) {
                 repaint()
                 return
             }
@@ -1172,10 +1203,26 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun resume() {
             if (dmk) return
+            if (session == Session.COOLDOWN) { leaveCoolDown(); return }
             if (session != Session.PAUSED) return
             if (refuseStart()) return
-            session = Session.ACTIVE
-            activeSince = SystemClock.elapsedRealtime()
+            val now = SystemClock.elapsedRealtime()
+            activeSince = now
+            // A stop during a cool-down resumes the cool-down, not the workout.
+            if (coolHeldMs > 0L) {
+                val left = coolHeldMs.coerceAtLeast(COOL_RESUME_MIN_MS)
+                coolHeldMs = 0L
+                phaseEndsAt = now + left
+                cool = CoolDown(if (pausedKph > 0.0) pausedKph else cfg.warmupKph(),
+                    coolFloorKph(), now, left)
+                session = Session.COOLDOWN
+            } else {
+                session = Session.ACTIVE
+            }
+            // Still running because the stop had not finished: the board needs
+            // no mode change, and a FitPro 2 board would take one as a cold
+            // start and drop to its slowest speed first.
+            val stillRunning = stopping && lastBoardMode == FitPro.Mode.RUNNING
             // RESUME during a STOP's wind-down catches the belt where it is and
             // climbs from there. Zeroing the target would drop it to a
             // standstill first, which is a lurch in each direction for someone
@@ -1188,50 +1235,41 @@ class MainActivity : Activity() {
             }
             rampTo = if (pausedKph > 0.0) pausedKph else cfg.warmupKph()
             rampReason = "resuming"
-            pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble())
+            pendingWrite = if (stillRunning) null
+                else mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble())
             Log.i(TAG, "resuming — ramping back to ${"%.1f".format(rampTo)} km/h")
             repaint()
         }
 
         /**
-         * "End workout" doesn't stop dead — it eases down. The belt ramps back
-         * to walking pace, the deck flattens, and the clock keeps running for
-         * [COOLDOWN_MS]. SKIP goes straight to the summary.
+         * COOL DOWN: the red button mid-workout, unless Settings says STOP.
+         *
+         * The pace comes down across the whole time and the belt stops at the
+         * end of it — see [CoolDown]. RESUME goes back to the workout, STOP
+         * stops the belt.
          */
+        @JavascriptInterface fun coolDown() {
+            if (session != Session.ACTIVE && session != Session.WARMUP) return
+            // Nothing to cool down from, so the press means stop.
+            if (beginCoolDown()) repaint() else pause()
+        }
+
+        /** Finish: from a pause straight away, from a moving belt by cooling down. */
         @JavascriptInterface fun end() {
-            if (session == Session.SUMMARY) return
-            // Ending from a pause means the belt is already stopped. Running a
-            // cool-down from there spins it back up to 2 km/h only to walk it
-            // down again, which is disconcerting and faintly alarming — the
-            // workout was over the moment STOP was pressed.
-            if (session == Session.PAUSED) {
-                Log.i(TAG, "ended from a pause — no cool-down, belt already stopping")
-                // The plan is deliberately left standing: the summary is a
-                // summary *of* it, and clearing it here is what used to put
-                // "manual walk" at the top of a guided walk's recap. It goes on
-                // the way out of the summary — see home().
-                finishWorkout()
-                repaint()
-                return
+            when (session) {
+                // The belt is already stopped or stopping. A cool-down here
+                // would start it again.
+                //
+                // The plan is left standing: the summary is a summary *of* it.
+                // It goes on the way out — see home().
+                Session.PAUSED -> {
+                    Log.i(TAG, "ended from a pause — no cool-down, belt already stopping")
+                    finishWorkout()
+                }
+                Session.COOLDOWN -> requestFinish()
+                Session.ACTIVE, Session.WARMUP -> if (!beginCoolDown()) requestFinish()
+                else -> return
             }
-            val now = SystemClock.elapsedRealtime()
-            // Coming out of a pause the clock is already stopped; restart it so
-            // the cool-down is counted like any other part of the workout.
-            if (!Session.isMoving(session)) activeSince = now
-            session = Session.COOLDOWN
-            phaseEndsAt = now + cfg.cooldownMs()
-            pausedKph = 0.0
-            rampTo = cfg.warmupKph()
-            rampReason = "cooldown"
-            // Put the machine back how you'd want to find it. Incline is the one
-            // setting that persists otherwise, and starting the next walk on
-            // yesterday's hill is a nasty surprise.
-            targetGrade = 0.0
-            pendingWrite = mapOf(
-                FitPro.Field.GRADE to 0.0,
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
-            )
-            Log.i(TAG, "cooling down for ${cfg.cooldownMs() / 1000}s")
             repaint()
         }
 
@@ -1296,8 +1334,12 @@ class MainActivity : Activity() {
             // Below the machine's minimum there is no "slow", only stopped —
             // so stepping down out of the bottom of the range means stop, and
             // stepping up out of zero jumps straight to the minimum.
-            next = if (next < minKph) { if (delta > 0) minKph else 0.0 } else next
+            // Not while cooling down: that ends in a stop of its own.
+            next = if (next < minKph) {
+                if (delta > 0 || session == Session.COOLDOWN) minKph else 0.0
+            } else next
             targetKph = next.coerceIn(0.0, maxKph)
+            cool?.adopt(targetKph, SystemClock.elapsedRealtime())
             pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
         }
 
@@ -1316,6 +1358,7 @@ class MainActivity : Activity() {
             if (!Session.isMoving(session) || dmk) return
             rampTo = 0.0; rampReason = ""   // as with any manual change
             targetKph = if (kph < minKph) 0.0 else kph.coerceIn(0.0, maxKph)
+            cool?.adopt(targetKph, SystemClock.elapsedRealtime())
             pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
             Log.i(TAG, "pace: took the suggestion, ${"%.1f".format(targetKph)} km/h")
         }
@@ -1329,6 +1372,7 @@ class MainActivity : Activity() {
                 inclineAuto = false
                 Log.i(TAG, "guided: incline taken over by hand for this segment")
             }
+            coolLevel = false
             // A hand on the incline outranks the levelling nag, exactly as it
             // outranks the plan. Otherwise setting a slope from the summary
             // screen would be undone a fifth of a second later.
@@ -2156,6 +2200,8 @@ class MainActivity : Activity() {
         // Nothing to wind down from — and a pulled safety key has already
         // stopped the belt more decisively than this ever could.
         if (targetKph <= floor || dmk) return false
+        stopGentle = false
+        lastDecelAt = 0L
         stopping = true
         stopRate = rate
         stopFloor = floor
@@ -2202,7 +2248,13 @@ class MainActivity : Activity() {
      */
     private fun decelStep(): Map<FitPro.Field, Double>? {
         if (!stopping) return null
-        val step = stopRate * POLL_MS / 1000.0
+        // The quick stop was tuned on the belt in polls, so it stays that way. A
+        // gentle one can last seconds, where slow polls would add up.
+        val now = SystemClock.elapsedRealtime()
+        val ms = if (stopGentle && lastDecelAt > 0L) (now - lastDecelAt).coerceIn(POLL_MS, 1000L)
+                 else POLL_MS
+        lastDecelAt = now
+        val step = stopRate * ms / 1000.0
         targetKph = (targetKph - step).coerceAtLeast(0.0)
         if (targetKph <= stopFloor || targetKph < minKph) {
             stopping = false
@@ -2405,6 +2457,8 @@ class MainActivity : Activity() {
         }
         session = Session.SUMMARY
         phaseEndsAt = 0L
+        cool = null
+        coolHeldMs = 0L
         rampTo = 0.0
         pausedKph = 0.0
         Log.i(TAG, "workout ended: ${"%.0f".format(sessionDistance)} m in " +
@@ -2639,7 +2693,13 @@ class MainActivity : Activity() {
      * dead where it is.
      */
     private fun driveIncline(target: Double) {
-        if (!inclineAuto || dmk || session != Session.ACTIVE) return
+        if (!inclineAuto || session != Session.ACTIVE) return
+        moveDeck(target)
+    }
+
+    /** One step of the deck towards [target], at the rate set in Settings. */
+    private fun moveDeck(target: Double) {
+        if (dmk) return
         if (pendingWrite != null) return          // don't stamp on a queued write
 
         val goal = target.coerceIn(minGrade, maxGrade)
@@ -2656,7 +2716,94 @@ class MainActivity : Activity() {
         }
         targetGrade = next.coerceIn(minGrade, maxGrade)
         pendingWrite = mapOf(FitPro.Field.GRADE to targetGrade)
-        Log.i(TAG, "guided: incline -> ${"%.1f".format(targetGrade)}% (goal ${"%.1f".format(goal)}%)")
+        Log.i(TAG, "incline -> ${"%.1f".format(targetGrade)}% (goal ${"%.1f".format(goal)}%)")
+    }
+
+    // -------------------------------------------------------------------------
+    // Cool-down and the choice of stop
+    // -------------------------------------------------------------------------
+
+    /** An easy walk: the warm-up speed, or slower if they are already slower. */
+    private fun coolFloorKph(): Double = cfg.warmupKph().coerceIn(minKph, maxKph)
+
+    /**
+     * Start cooling down. False when there is no moving belt to cool down from,
+     * and the caller should stop in the ordinary way.
+     */
+    private fun beginCoolDown(): Boolean {
+        if (dmk || (session != Session.ACTIVE && session != Session.WARMUP)) return false
+        if (targetKph < minKph) return false
+        val now = SystemClock.elapsedRealtime()
+        // Pressed while still climbing back from a pause: that is the pace to
+        // come back to, not wherever the ramp had got to.
+        coolFromKph = maxOf(targetKph, rampTo)
+        rampTo = 0.0
+        rampReason = ""
+        coolBeganSec = elapsedSec()
+        coolLevel = true
+        coolHeldMs = 0L
+        cool = CoolDown(targetKph, coolFloorKph(), now, cfg.cooldownMs())
+        phaseTotalMs = cfg.cooldownMs()
+        phaseEndsAt = now + phaseTotalMs
+        session = Session.COOLDOWN
+        Log.i(TAG, "cooling down from ${"%.1f".format(targetKph)} km/h " +
+                "over ${phaseTotalMs / 1000}s")
+        return true
+    }
+
+    /** RESUME while cooling down: back to the workout, at the pace it had. */
+    private fun leaveCoolDown() {
+        cool = null
+        planHeldSec += (elapsedSec() - coolBeganSec).coerceAtLeast(0.0)
+        phaseEndsAt = 0L
+        rampTo = coolFromKph
+        rampReason = "resuming"
+        inclineAuto = planSteps.isNotEmpty()
+        // The closing line may already be written. It would describe a workout
+        // that has since carried on.
+        summaryLine = ""
+        summaryUrl = ""
+        summarySpoken = false
+        session = Session.ACTIVE
+        Log.i(TAG, "cool-down left — back to ${"%.1f".format(rampTo)} km/h")
+        repaint()
+    }
+
+    /** Call before a stop changes the session: keeps the cool-down's time left. */
+    private fun holdCoolDown() {
+        coolHeldMs = if (session == Session.COOLDOWN)
+            (phaseEndsAt - SystemClock.elapsedRealtime()).coerceAtLeast(1L) else 0L
+        cool = null
+    }
+
+    /** One step of the cool-down's pace, or null if it is already right. */
+    private fun coolStep(): Map<FitPro.Field, Double>? {
+        val c = cool ?: return null
+        if (session != Session.COOLDOWN || dmk || rampTo > 0.0) return null
+        val next = quantiseKph(c.step(targetKph, SystemClock.elapsedRealtime()))
+            .coerceAtLeast(minKph)
+        if (next > targetKph - 0.05) return null      // it never adds speed
+        targetKph = next
+        c.sent(next)
+        return mapOf(FitPro.Field.KPH to next)
+    }
+
+    /** PAUSE or STOP, as gently as Settings asks. False: nothing to ease. */
+    private fun beginStop(): Boolean {
+        val rate = when (cfg.stopFeel()) {
+            "gentle" -> STOP_GENTLE_KPH_PER_SEC
+            "very_gentle" -> STOP_VERY_GENTLE_KPH_PER_SEC
+            else -> return beginWindDown(STOP_DECEL_KPH_PER_SEC, STOP_EASE_ABOVE_KPH, "stop pressed")
+        }
+        val began = beginWindDown(maxOf(rate, targetKph / STOP_GENTLE_MAX_SEC), 0.0, "stop pressed")
+        stopGentle = began
+        return began
+    }
+
+    private fun rampingNow(): String = when {
+        stopping && stopGentle && session == Session.PAUSED -> "stopping"
+        rampTo > 0.0 -> rampReason
+        else -> ""
     }
 
     /** Warm-up rolls into the workout; cool-down rolls into the summary. */
@@ -2695,6 +2842,9 @@ class MainActivity : Activity() {
         lastZoneAt = 0L
         climbM = 0.0
         lastClimbMetres = 0.0
+        cool = null
+        coolHeldMs = 0L
+        planHeldSec = 0.0
         earned = emptyList()
         sessionStartedAt = System.currentTimeMillis()
         sessionStartedUptime = SystemClock.elapsedRealtime()
@@ -3016,6 +3166,7 @@ class MainActivity : Activity() {
         watchdogTripped = false
         if (Session.isMoving(session)) {
             accumulatedMs += SystemClock.elapsedRealtime() - activeSince
+            holdCoolDown()
             session = Session.PAUSED
             phaseEndsAt = 0L
         }
@@ -3312,7 +3463,7 @@ class MainActivity : Activity() {
             val writes = enforceStopped(beltStillKph())
                 ?: enforceLevel(lastActualGrade)
                 ?: enforceFanOff()
-                ?: queued ?: decelStep() ?: rampStep() ?: idleStep()
+                ?: queued ?: decelStep() ?: rampStep() ?: coolStep() ?: idleStep()
 
             if (writes != null) lastWriteMs = SystemClock.elapsedRealtime()
 
@@ -3601,6 +3752,7 @@ class MainActivity : Activity() {
         dmk = dmkLatched
         if (keyOut && Session.isMoving(session)) {
             accumulatedMs += SystemClock.elapsedRealtime() - activeSince
+            holdCoolDown()
             session = Session.PAUSED
             phaseEndsAt = 0L
             targetKph = 0.0
@@ -3624,6 +3776,7 @@ class MainActivity : Activity() {
             Session.isMoving(session)) {
             Log.i(TAG, "board paused itself (console STOP key?) — pausing workout to match")
             accumulatedMs += SystemClock.elapsedRealtime() - activeSince
+            holdCoolDown()
             session = Session.PAUSED
             phaseEndsAt = 0L
             if (targetKph > 0.0) pausedKph = targetKph
@@ -3744,9 +3897,13 @@ class MainActivity : Activity() {
         }
 
         val elapsedNow = elapsedSec()
-        if (Session.isMoving(session)) {
+        if (session == Session.COOLDOWN) {
+            // The plan stands still: running out during a cool-down would cut
+            // it short, and its hills are over.
+            if (coolLevel) moveDeck(0.0)
+        } else if (Session.isMoving(session)) {
             // A route is ground, not a timetable — see routeTick.
-            if (route != null) routeTick(sessionDistance) else planTick(elapsedNow)
+            if (route != null) routeTick(sessionDistance) else planTick(elapsedNow - planHeldSec)
         }
         val step = currentStep()
 
@@ -3765,8 +3922,9 @@ class MainActivity : Activity() {
             session = session,
             workout = workout,
             dmk = dmk,
-            ramping = if (rampTo > 0.0) rampReason else "",
+            ramping = rampingNow(),
             phaseLeft = phaseLeftSec(),
+            phaseTotal = if (phaseEndsAt > 0L) phaseTotalMs / 1000.0 else 0.0,
             boardMode = boardMode ?: -1,
             // Ground covered over time on the belt, not the average of a
             // sampled estimate. This is the one speed figure that can be
@@ -4102,7 +4260,8 @@ class MainActivity : Activity() {
             targetIncline = targetGrade,
             elapsed = elapsedSec(),
             phaseLeft = phaseLeftSec(),
-            ramping = if (rampTo > 0.0) rampReason else "",
+            phaseTotal = if (phaseEndsAt > 0L) phaseTotalMs / 1000.0 else 0.0,
+            ramping = rampingNow(),
         ))
     }
 

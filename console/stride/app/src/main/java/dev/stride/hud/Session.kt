@@ -90,7 +90,8 @@ data class Snapshot(
     val session: Int,
     val workout: String,
     val dmk: Boolean,
-    /** "warmup", "resuming", "cooldown", or empty when no ramp is in flight. */
+    /** "warmup", "resuming", "stopping" (a gentle stop still slowing the belt),
+     *  or empty when no ramp is in flight. */
     val ramping: String,
     /** Seconds left in a timed phase (warm-up / cool-down); 0 otherwise. */
     val phaseLeft: Double,
@@ -104,6 +105,8 @@ data class Snapshot(
      *  strap that connected late or dropped out must not drag the number
      *  towards zero. Both are 0 when nothing ever read. */
     val avgPulse: Int = 0,
+    /** How long the timed phase is altogether, seconds; 0 outside one. */
+    val phaseTotal: Double = 0.0,
     val maxPulse: Int = 0,
     /**
      * The *walker's* maximum heart rate, or 0 when they have not given an age.
@@ -261,6 +264,7 @@ data class Snapshot(
         append("\"dmk\":$dmk,")
         append("\"ramping\":\"${esc(ramping)}\",")
         append("\"phaseLeft\":${"%.0f".format(phaseLeft)},")
+        append("\"phaseTotal\":${"%.0f".format(phaseTotal)},")
         append("\"boardMode\":$boardMode,")
         append("\"boardOk\":$boardOk,")
         append("\"boardLocked\":$boardLocked,")
