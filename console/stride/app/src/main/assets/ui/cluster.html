@@ -615,7 +615,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
     <button class="key" id="btnSpeedUp"><span class="sym">+</span><span class="sub">SPEED</span></button>
     <button class="key" id="btnInclineDown"><span class="sym">&minus;</span><span class="sub">INCLINE</span></button>
     <button class="key" id="btnInclineUp"><span class="sym">+</span><span class="sub">INCLINE</span></button>
-    <button class="key fan" id="btnFan"><span class="lab">FAN</span><span class="sub mono" id="fanLab">0/4</span></button>
+    <button class="key fan" id="btnFan"><span class="lab">FAN</span><span class="sub mono" id="fanLab">OFF</span></button>
     <button class="stop" id="btnStop"><span class="lab" id="redLab">STOP</span></button>
   </div>
 
@@ -1043,7 +1043,7 @@ window.render = function(raw){
   $('climb').textContent   = Math.round(s.session.climb);
   $('pulse').textContent   = s.session.pulse ? s.session.pulse : '——';
 
-  $('fanLab').textContent  = s.fan + '/4';
+  $('fanLab').textContent  = s.fan === 4 ? 'AUTO' : s.fan ? s.fan + '/3' : 'OFF';
   $('leadLab').textContent = STRIDE.leadLabel(s.phase);
   $('redLab').textContent = STRIDE.redLabel(s.phase);
   $('btnStop').classList.toggle('long', $('redLab').textContent.length > 4);

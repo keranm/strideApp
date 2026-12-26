@@ -1355,7 +1355,7 @@ if (typeof document !== 'undefined') {
 var FAN_NAMES = ['OFF', 'LOW', 'MEDIUM', 'HIGH', 'AUTO'];
 function fanName(n) { return FAN_NAMES[n] || 'OFF'; }
 /** The control row's own label: "OFF" or "2 OF 4". */
-function fanLabel(n) { return n ? n + ' OF 4' : 'OFF'; }
+function fanLabel(n) { return n === 4 ? 'AUTO' : n ? n + ' OF 3' : 'OFF'; }
 
 /* ===========================================================================
    6. THE BRIDGE
@@ -1726,7 +1726,7 @@ function demo(opts) {
       speed: speed, incline: guided ? step.incline : 1.5,
       targetSpeed: speed, targetIncline: guided ? step.incline : 1.5,
       distance: Math.round(dist), elapsed: Math.round(t),
-      calories: Math.round(cals), pulse: 0, fan: 2,
+      calories: Math.round(cals), pulse: 0, fan: q.fan ? +q.fan : 2,
       workout: 'workout', dmk: q.dmk === '1',
       ramping: q.ramping || '', phaseLeft: phase === 'warmup' ? 161 : phase === 'cooldown' ? coolLeft : 0,
       phaseTotal: phase === 'warmup' ? 180 : phase === 'cooldown' ? 180 : 0, boardMode: 2,

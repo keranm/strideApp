@@ -20,6 +20,7 @@ Guest workouts get a summary and aren't recorded.
 
 - **Speed and incline** change with the buttons on screen. In a guided workout,
   changing the incline yourself takes it over from the plan.
+- **FAN** has three speeds, then AUTO.
 - **PAUSE** stops the belt and keeps your workout. **RESUME** takes you back to
   the pace you were at.
 - **COOL DOWN** brings you down to warm-up speed, levels the deck and stops the

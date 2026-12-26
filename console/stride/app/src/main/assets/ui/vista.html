@@ -209,6 +209,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
 .controls .red{font-size:36px}
 .lamp{display:inline-block;width:18px;height:18px;margin:10px 4px 0;border-radius:50%;background:#a3988c}
 .lamp.on{background:#ffb52e;box-shadow:0 0 0 3px rgba(255,190,70,.35)}
+.lamp.auto{background:#2f8fe8;box-shadow:0 0 0 3px rgba(47,143,232,.35)}
 
 /* ---- coach: over the sky, where nothing is being read -------------------- */
 .coach{position:absolute;left:312px;top:156px;width:656px;min-height:92px;padding:12px 20px 14px;border-radius:18px;
@@ -994,7 +995,9 @@ window.render = function(raw) {
   renderHeart(s.session.pulse);
 
   const lamps = $('btnFan').querySelectorAll('.lamp');
-  for (let i = 0; i < 4; i++) lamps[i].classList.toggle('on', i < s.fan);
+  /* Three speeds, then a blue one for AUTO, lit by itself: the board picks the speed. */
+  for (let i = 0; i < 3; i++) lamps[i].classList.toggle('on', s.fan < 4 && i < s.fan);
+  lamps[3].classList.toggle('auto', s.fan === 4);
   $('leadLab').textContent = STRIDE.leadLabel(s.phase);
   $('redLab').textContent = STRIDE.redLabel(s.phase);
   const moving = s.phase === 'active' || timed;

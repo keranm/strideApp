@@ -1455,7 +1455,7 @@ window.render = function(s){
   modeEl.dataset.mode = mode;
 
   const fan = nz(s.fan);
-  $('btnFan').textContent = fan ? 'FAN ' + ['','I','II','III','A'][fan] : 'FAN';
+  $('btnFan').textContent = fan ? 'FAN ' + ['','I','II','III','AUTO'][fan] : 'FAN';
   [...$('fanmenu').querySelectorAll('button')]
     .forEach(b => b.classList.toggle('on', parseInt(b.dataset.fan, 10) === fan));
 

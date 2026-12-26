@@ -28,6 +28,7 @@ rather it said STOP all the time, change it in **Settings → Treadmill**.
 
 ## Fixed
 
+- The fan shows three speeds and AUTO. Five interfaces called AUTO "4 of 4".
 - "Climbed" counts uphill only. It used to fall on the way down.
 - The coach only mentions your heart rate creeping up if your pace hasn't
   changed.
