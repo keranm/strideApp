@@ -37,6 +37,9 @@ rather it said STOP all the time, change it in **Settings → Treadmill**.
 - **If STRIDE crashes on a Gen 6 or earlier treadmill, the belt can keep
   running.** Use the safety key. See
   [SAFETY.md](https://github.com/keranm/strideApp/blob/main/SAFETY.md).
+- **Try the cool-down and the gentler stops with nobody on the belt first.** So
+  far the cool-down has run on a treadmill from 3 km/h, and the gentler stops
+  have only been tested off it.
 - The fan button doesn't work on Gen 7.
 
 ## Install
