@@ -26,7 +26,7 @@ On the console, open **Settings → About tablet** (**About phone** on some Gen 
 - **Android version:** 7, 9 or 13.
 - **Build number:** `EKA2_…` and `MKA…` are Gen 6 or earlier. `VKX1_…` is Gen 7.
 
-[treadmills/](../treadmills/README.md) lists every machine STRIDE has been tried on. If yours isn't there, carry on: [step 1.6](#16-identify-your-motor-board) checks the motor board without moving anything.
+[treadmills/](../treadmills/README.md) lists every machine STRIDE has been tried on. If yours isn't there, carry on: [step 1.6](#16-identify-your-motor-board) checks the motor board.
 
 ---
 

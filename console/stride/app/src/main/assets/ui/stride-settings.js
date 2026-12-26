@@ -716,7 +716,7 @@
     var g3 = group('iPhone');
     g3.appendChild(row('Phone link',
       'For Stride Companion, an iPhone app that is on its way. Lets a phone on ' +
-      'your wifi ask to pair with this treadmill. It can never move the belt.',
+      'your wifi ask to pair with this treadmill.',
       toggle('phone_link', !!S.phone_link)));
     sc.appendChild(g3);
 

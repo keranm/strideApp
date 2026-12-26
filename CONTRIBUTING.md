@@ -4,7 +4,7 @@ Fork it, change it, build on it. STRIDE is [Apache-2.0](LICENSE), and you keep t
 
 ## What helps most
 
-1. **A report on your treadmill**, whether STRIDE works on it or not. Run [`usbprobe`](docs/INSTALL.md#16-identify-your-motor-board), which can't move anything, and [send me what it says](https://github.com/keranm/strideApp/issues/new/choose). Or add a page to [`treadmills/`](treadmills/README.md) from the [template](treadmills/TEMPLATE.md).
+1. **A report on your treadmill**, whether STRIDE works on it or not. Run [`usbprobe`](docs/INSTALL.md#16-identify-your-motor-board) and [send me what it says](https://github.com/keranm/strideApp/issues/new/choose). Or add a page to [`treadmills/`](treadmills/README.md) from the [template](treadmills/TEMPLATE.md).
 2. **Fixes to the [install guide](docs/INSTALL.md)**, wherever it didn't match your console.
 3. **Code.** For anything big, open an issue first so we don't both build it.
 
