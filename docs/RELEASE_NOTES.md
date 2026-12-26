@@ -2,7 +2,7 @@
 
 Six interfaces, a proper cool-down, and gentler stops.
 
-![Vista](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/guided-vista.webp)
+![STRIDE, in the Original interface](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/manual-original.webp)
 
 ## The red button has changed
 

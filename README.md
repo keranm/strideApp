@@ -5,7 +5,7 @@
 STRIDE replaces the software on the treadmill's own screen. You get on, press
 start and work out: no login, no subscription, no internet connection.
 
-![Vista, one of the six interfaces, on a guided workout](docs/screenshots/guided-vista.webp)
+![Original, one of the six interfaces, on a manual workout](docs/screenshots/manual-original.webp)
 
 - **Six interfaces**, from an instrument panel to torn paper to a painted trail
   that lights up as you go. [See them all](docs/GALLERY.md).
