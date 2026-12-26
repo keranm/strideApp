@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you. The known-good list is currently one machine, so every report
-        moves this forward. Reports where it did **not** work are just as useful.
+        Thank you. Every report helps the next person with the same treadmill,
+        and reports where it did **not** work are just as useful.
   - type: input
     id: model
     attributes:

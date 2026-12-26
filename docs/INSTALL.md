@@ -1,92 +1,39 @@
 # Installing STRIDE
 
-> 🚧 **Living guide:** Community members have followed these steps on Gen 6,
-> Android 7, and Gen 7 consoles, though small details still vary by model and
-> firmware build. If something on your console doesn't match what's written
-> here, please [open an issue](https://github.com/keranm/strideApp/issues).
+This takes your treadmill from iFit to STRIDE. Allow about an hour.
 
-**Please read [SAFETY.md](../SAFETY.md) before you start.** This software drives
-a motorised treadmill.
+Read [SAFETY.md](../SAFETY.md) first. A factory reset puts iFit back at any
+point.
 
-> **Gen 7 note:** Part 1 works on Gen 7 consoles as well. It has been tested on
-> a Gen 7 incline trainer running August 2026 iFit builds: privileged mode, ADB
-> over Wireless debugging, disabling iFit, and driving the belt and deck all
-> worked (tested empty-belt first, then walked on). Gen 7 motor boards use the
-> newer [FitPro 2](../protocol/FITPRO2_PROTOCOL.md) protocol, which STRIDE
-> supports in v0.9.0 and later. Any Gen 7 differences are marked **Gen 7**
-> below. Only one Gen 7 machine has been reported so far, so take your time.
-
-If you ever want to undo everything and go back to stock, a factory reset on
-the console puts iFit back.
-
----
+Most steps are the same on every console. Where Gen 7 (Android 13) differs, it's
+marked **Gen 7**. If your console doesn't match what's written here,
+[tell me](https://github.com/keranm/strideApp/issues/new/choose) and I'll fix
+the guide.
 
 ## What you need
 
 | | |
 |---|---|
-| A treadmill | A NordicTrack or ProForm with a FitPro motor board and an Android console. See [Step 0](#step-0-check-your-treadmill). |
-| A computer | macOS, Linux, or Windows with `adb` and Python 3.9+. On Windows, run the `.sh` scripts in Git Bash (see [Windows](#windows)). |
-| JDK 17 + Android SDK | Only needed if you want to build the APK yourself. You can download a [signed APK](https://github.com/keranm/strideApp/releases/latest) instead (see [step 1.7](#17-install-stride)). |
-| Home Assistant | Optional. Requires an MQTT broker. |
-| An iPhone | Optional, only if you want Apple Health integration. |
+| A treadmill | A NordicTrack or ProForm with an Android screen. See [Step 0](#step-0-check-your-treadmill). |
+| A computer | macOS, Linux or Windows, with `adb`. On Windows, see [Windows notes](#windows-notes). |
+| A paperclip | For the reset button. |
+| Home Assistant | Optional, with an MQTT broker. The scripts need Python 3.9 or newer. |
 
-Set aside about an hour for Part 1 and ten minutes for Part 2. Parts 2 and 3
-are completely optional; if you stop at the end of Part 1, you already have a
-working standalone treadmill with no subscription.
+Part 1 gives you a working treadmill. Part 2 adds Home Assistant.
 
 ---
 
 ## Step 0. Check your treadmill
 
-STRIDE runs on **Gen 6** (Android 9), older **Android 7** consoles (`minSdk 24`),
-and **Gen 7** (Android 13, FitPro 2) NordicTrack and ProForm treadmills. The
-full list of confirmed machines is kept in
-[`treadmills/`](../treadmills/README.md).
+On the console, open **Settings → About tablet** (**About phone** on some Gen 7
+consoles) and note two things:
 
-Reference Gen 6 machine (the one STRIDE was originally built on):
+- **Android version:** 7, 9 or 13.
+- **Build number:** `EKA2_…` and `MKA…` are Gen 6 or earlier. `VKX1_…` is Gen 7.
 
-| | |
-|---|---|
-| Model | NordicTrack C 1750 |
-| Generation | Gen 6 ("CLASSIC" embedded console) |
-| GlassOS | 8.51.7.1070 |
-| System version | EKA2_20221110 |
-| Firmware | 84.121 |
-| Motor board | FitPro, device id `0x04` (STRIDE also auto-probes `0x05` incline trainers and `0x02`) |
-| Ranges reported | Incline -3% to +12%, speed 1.6 to 20 km/h |
-
-- **Confirmed on FitPro 1 (Android 7 & 9):** NordicTrack C 1750, T 8.5 S, Elite
-  1000, Elite 900, Commercial X22i (`0x05`); ProForm City T7, 600i, PFTL79720.
-- **Confirmed on FitPro 2 (Gen 7, Android 13):** NordicTrack X22i (`ETNT39225-INT`).
-- **What's required:** An Android console you can reach over `adb` (and JDK 17
-  if you're building from source, as newer JDKs like 25 will fail Gradle).
-
-Reference Gen 7 machine (tested and walked on with STRIDE):
-
-| | |
-|---|---|
-| Machine type | Incline trainer (iFit reports `INCLINE_TRAINER`) |
-| Generation | Gen 7 ("CLASSIC" embedded console) |
-| Android | 13 |
-| System version | `VKX1_20240619` |
-| iFit / GlassOS | 2026.08.25 builds, firmware 1.19 |
-| Console hardware | MediaTek MT8390 ("Xenon") |
-| Model string | `ETNT39225-INT` |
-| Motor board | USB `0x213C`/`0x0003` ("iFIT-LargeX"), **FitPro 2**, firmware 1.19 |
-| Ranges reported | Incline -6% to +40%, speed 1.5 to 20 km/h |
-
-Things you can check right now on the console screen:
-
-1. Open **Settings → About tablet**. Some Gen 7 consoles, like the C 2450,
-   call it **About phone**.
-2. Check **Build number** (for example `EKA2_20221110` on the C 1750).
-3. Check **Android version** (for example Android 9).
-
-You won't be able to check the motor board until ADB is enabled and iFit is
-disabled, which happens in [step 1.6](#16-identify-your-motor-board). Feel free
-to [open an issue](https://github.com/keranm/strideApp/issues) with what you
-find, whether it works or not.
+[treadmills/](../treadmills/README.md) lists every machine STRIDE has been tried
+on. If yours isn't there, carry on: [step 1.6](#16-identify-your-motor-board)
+checks the motor board without moving anything.
 
 ---
 
@@ -242,7 +189,7 @@ It performs five steps in order:
 5. Installs STRIDE (if you've built it locally) and sets it as the home app.
 
 Pass `STRIDE_KIOSK=0` if you'd rather skip setting STRIDE as the default home
-launcher (the script also prints the command to undo the home-app change).
+launcher (the script prints the command to undo that).
 
 ```sh
 ./tools/unchain.sh
@@ -336,7 +283,7 @@ No build tools needed, just `adb` from step 1.4.
 
 Download `stride-*.apk` from
 [the latest release](https://github.com/keranm/strideApp/releases/latest)
-(v0.9.0 and later include Gen 6, Android 7, and Gen 7 support), then run:
+and run:
 
 ```sh
 adb install -r stride-*.apk
@@ -391,39 +338,28 @@ logcat should show `limits: <min>..<max> km/h, <min>..<max> %`.
   STRIDE...* and tap **OK**. If the popup disappears before you tap it, press
   **ASK AGAIN** on STRIDE's screen.
 - Logcat should also print `fp2: model '...'` and `fp2: subscribed`.
-- The belt's slowest speed is around 1.5 km/h. Taking speed down to 0 pauses the
-  belt without ending the workout, and tapping up resumes from 1.5 km/h. STOP
-  and the safety key work the same as Gen 6.
-- The fan button isn't wired up on Gen 7 yet.
+- The belt's slowest speed is around 1.5 km/h. Taking the speed down to 0 pauses
+  the belt without ending the workout, and tapping up resumes from 1.5 km/h.
+- The fan button doesn't work on Gen 7.
 - If you ran `unchain.sh` with `STRIDE_KIOSK=0`, it grants *Display over other
   apps* so Android 13 lets STRIDE auto-launch on boot while keeping the normal
   Android launcher available. Pin STRIDE to the dock for quick access, and give
   the console a minute after changing settings before switching off at the wall.
-- Test with an empty belt first (start, speed, zero/pause, resume, STOP,
-  incline, safety key) before stepping on.
 
-### 1.8 Configure STRIDE on the console
+### 1.8 First run
 
-All day-to-day settings live on the treadmill screen:
+1. Clip on the safety key and stand beside the treadmill, not on it.
+2. In **Settings → Who works out**, add yourself. Your age turns on heart rate
+   zones.
+3. In **Settings → Display**, choose kilometres or miles.
+4. Start a manual workout. The belt moves straight away.
+5. Change the speed and incline, then try PAUSE, RESUME, COOL DOWN and STOP.
+6. Start again and pull the safety key.
 
-- **Settings → Who walks:** Add your profile (nobody is pre-configured).
-- **Settings → Treadmill:** Warm-up speed/time, incline rate, whether the red
-  button is COOL DOWN or STOP, how long a cool-down lasts, and how gently PAUSE
-  and STOP bring the belt to rest.
-- **Settings → Coach:** Works 100% offline on the console. Choose on/off,
-  cadence (*Sparing*, *Normal*, or *Chatty*), voice style (*Supportive*, *Drill
-  sergeant*, *Data nerd*, or *Zen*), split milestones, and whether to send lines
-  to Home Assistant for spoken audio.
-- **Settings → Display:** Kilometres or Miles, screen brightness, and *Sleep
-  after* (dims to a clock, then drops to `1/255` pure black with paused idle
-  repaints two minutes later, and works across all five layouts).
-- **Settings → Interface:** Pick one of the five screen layouts (*Original* is
-  the most widely tested).
+✅ The belt does what the screen says, distance counts up, and the key stops it.
 
-✅ Clip the safety key, start a workout, and verify the belt moves and distance
-counts up.
-
-**You can stop right here if you don't use Home Assistant.**
+**[Using STRIDE](USING.md)** covers everything else. If you don't use Home
+Assistant, you're finished.
 
 ---
 
@@ -442,7 +378,7 @@ and an MQTT broker. No custom component or HACS package is required.
 ✅ A **Treadmill** device should appear under **Settings → Devices & Services →
 MQTT** with speed, incline, distance, elapsed time, pulse, calories, mode, and
 workout entities. A separate device will also appear for each person the first
-time they finish a walk.
+time they finish a workout.
 
 ### 2.2 Optional: daily, weekly, and monthly totals
 
@@ -543,7 +479,7 @@ and no API credits needed):
   console reveals the ribbon at the exact moment audio playback starts.
 
 On the treadmill, check that **Settings → Coach → Home Assistant voice** is
-turned on and your profile in **Settings → Who walks** has coaching enabled.
+turned on and your profile in **Settings → Who works out** has coaching enabled.
 
 *(If you still want an LLM in Home Assistant to rewrite live coaching lines
 instead of speaking the console's own lines, set `coach_ai_task` in
@@ -571,21 +507,7 @@ Home Assistant:
 `kind: morning` and a `task` should populate `sensor.stride_coach`.
 
 After running `stride_persons.py`, your Home Assistant users will also appear
-under *From Home Assistant* in **Settings → Who walks** on the console.
-
----
-
-## Part 3. Apple Health (iPhone, optional)
-
-Apple Health syncing now lives in its own companion project,
-**[AH for HA](https://github.com/keranm/ah-for-ha)**, with its own setup guide.
-There's nothing in this repo you need to install for it.
-
-AH for HA can also publish your outdoor walks as gradient profiles over MQTT,
-which STRIDE will replay on the treadmill deck.
-
-> `homeassistant/stride_health_webhook.py` is kept only for older installs. If
-> you're setting this up from scratch, you don't need it.
+under *From Home Assistant* in **Settings → Who works out** on the console.
 
 ---
 
@@ -600,10 +522,10 @@ The treadmill side doesn't care what OS your computer runs:
    `.sh` scripts from **Git Bash** (plain `adb` commands work in PowerShell too).
 3. To install STRIDE without building anything, use the released APK in
    [step 1.7 Option A](#option-a-install-the-released-apk).
-4. `console/usbprobe` is source-only right now, so for step 1.6 you'll need
-   Android Studio (which installs the SDK under `%LOCALAPPDATA%\Android\Sdk`)
-   and JDK 17. Set `export JAVA_HOME="/c/Program Files/<your JDK 17 folder>"`
-   before running `./run.sh`.
+4. For step 1.6, use the prebuilt `usbprobe-*.apk` from the same page.
+5. To build either app yourself you'll need JDK 17 and Android Studio, which puts
+   the SDK under `%LOCALAPPDATA%\Android\Sdk`. Set
+   `export JAVA_HOME="/c/Program Files/<your JDK 17 folder>"` before `./run.sh`.
 
 If Windows Firewall pops up the first time you run `adb`, allow it on private
 networks.
@@ -621,10 +543,9 @@ networks.
 
 ## Credit
 
-Steps 1.1 to 1.4 are based on a community *NordicTrack Gen 6 modding guide*
-(which originally led into QZ Companion). If you know the original author, please
-[let us know](https://github.com/keranm/strideApp/issues) so we can credit them
-properly.
+Steps 1.1 to 1.4 are based on a community *NordicTrack Gen 6 modding guide*. If
+you know who wrote it, [tell me](https://github.com/keranm/strideApp/issues) and
+I'll credit them.
 
 ---
 

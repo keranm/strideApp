@@ -11,7 +11,7 @@ reference: which board, which protocol, which quirks, and what was tested.
 | Generation | Android | Motor board | Protocol | STRIDE | Page |
 |---|---|---|---|---|---|
 | Gen 6 (and older Android 7 consoles) | 7 / 9 | FitPro, USB `0x213C`/`0x0002` | [FitPro 1](../protocol/FITPRO_PROTOCOL.md) | In daily use across multiple models | [gen6.md](gen6.md) |
-| Gen 7 | 13 | iFIT-LargeX, USB `0x213C`/`0x0003` | [FitPro 2](../protocol/FITPRO2_PROTOCOL.md) | Walked on, one machine | [gen7.md](gen7.md) |
+| Gen 7 | 13 | iFIT-LargeX, USB `0x213C`/`0x0003` | [FitPro 2](../protocol/FITPRO2_PROTOCOL.md) | Walked on | [gen7.md](gen7.md) |
 
 To find yours: **Settings → Equipment info** on the iFit console shows
 *Generation*. Or look at **Settings → About tablet** (or **About phone**) **→ Build number**: `EKA2_…`
@@ -22,6 +22,7 @@ has been Gen 6, `VKX1_…` Gen 7.
 | Machine | Generation | Type | Status | Page |
 |---|---|---|---|---|
 | NordicTrack C 1750 | Gen 6 (Android 9) | Treadmill (`0x04`) | Daily use since 2026 | [nordictrack-c1750-gen6.md](nordictrack-c1750-gen6.md) |
+| NordicTrack C 1750 (402977) | Gen 5 (Android 7.0) | Treadmill (`0x04`, −3..15 %) | Run on, with a modified fork of STRIDE (#31) | — |
 | NordicTrack T 8.5 S (`NTL11219A`) | Gen 6 (Android 9) | Treadmill (`0x04`) | Daily use (reported in #21) | — |
 | NordicTrack T 7.5 S | Gen 6 (Android 9) | Treadmill (`0x04`, 0..12 %) | Walked on (#29) | [nordictrack-t75s-gen6.md](nordictrack-t75s-gen6.md) |
 | NordicTrack Elite 1000 | Gen 6 (Android 9) | Treadmill (`0x04`) | Working once `glassos_service` disabled (#10) | — |
@@ -31,6 +32,7 @@ has been Gen 6, `VKX1_…` Gen 7.
 | ProForm SMART Performance 600i (`PFTL79518`) | Android 7.0 | Treadmill (`0x04`, 0..10 %) | Working (#15) | — |
 | ProForm `PFTL79720` (MP10-ARGON) | Android 7.0 | Treadmill (`0x04`, 0..12 %) | Walked on (#16) | — |
 | NordicTrack X22i (`ETNT39225-INT`) | Gen 7 (Android 13) | Incline trainer (FitPro 2) | Walked on, October 2026 | [nordictrack-x22i-gen7.md](nordictrack-x22i-gen7.md) |
+| NordicTrack C 2450 | Gen 7 (Android 13) | Treadmill (FitPro 2) | Connects; belt not confirmed yet (#5) | — |
 
 ## Add yours
 

@@ -6,8 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Nobody who did not already know the answers has followed the guide end
-        to end. If you got stuck, that is a bug in the guide, not in you.
+        If you got stuck, that is a bug in the guide, not in you.
   - type: input
     id: step
     attributes:

@@ -387,11 +387,36 @@ Worth separating the two halves in any console that has a screen of its own: wak
 one gesture, and waking a machine spins a motor controller up in whatever room it is standing in.
 ICON's own console asked before doing the second, which is the right instinct.
 
+## Console buttons
+
+The console's own buttons arrive in `KeyObject` (field 7, 14 bytes). They never
+reach Android as key presses. @[geoeng](https://github.com/geoeng) read these on
+a Gen 5 C 1750 ([#31](https://github.com/keranm/strideApp/issues/31)); they
+haven't been checked on another model.
+
+| Button | Code |
+|---|---|
+| Stop / Start | 1 / 2 |
+| Speed up / down | 3 / 4 |
+| Incline up / down | 5 / 6 |
+| Fan up / down | 50 / 51 |
+| Volume up / down | 200 / 201 |
+| Speed presets, 1 to 12 mph | 1000 to 1011 (999 + mph) |
+| Incline presets, −3 to 15 % | 1227 to 1245 (1230 + percent) |
+
+- Bytes 0-1 are the code, low byte first. 0 means nothing is pressed.
+- Bytes 12-13 look like how long the button has been held, in milliseconds.
+- The code stays for about 50 to 120 ms after release.
+
+On that board, Start moves the belt by itself (1.6 km/h) only from Pause. From
+Idle and Results it reports the press and nothing else.
+
 ## Remaining unknowns
 
 1. Whether FitPro**2** framing differs from FitPro**1**; the console answers FitPro1 framing, so
    this may not matter.
-2. `KeyObject` (7, 14 bytes) decoding — the physical-button payload structure.
+2. `KeyObject` (7, 14 bytes): bytes 2-11. The rest is under
+   [Console buttons](#console-buttons).
 3. Whether `StartRequested` (96) / `RequireStartRequested` (108) gate anything we haven't hit —
    not needed for the verified sequence above.
 

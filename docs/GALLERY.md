@@ -1,80 +1,62 @@
-# Screenshots
+# The six interfaces
 
-1280×800, straight off the console. Mocked-up numbers, made-up names.
+Pick one in **Settings → Interface**. The treadmill behaves the same in all of
+them. The numbers and names here are made up.
 
-## The five interfaces
+On the left, a manual workout, which counts laps of a 400 m track. On the right,
+a guided one, which shows the hills ahead.
 
-Each one is a separate document with its own layout — not a theme. The
-treadmill behaves the same in all of them.
+## Vista
 
-### Original
-A 400 m oval, lap count in the middle.
+A painted trail that lights up as you go. The sky follows the time of day, and
+birds cross now and then.
 
-![Original](screenshots/oval-original.png)
+| Manual | Guided |
+|---|---|
+| ![Vista, manual](screenshots/manual-vista.webp) | ![Vista, guided](screenshots/guided-vista.webp) |
 
-### Ember
-Near-black and amber. Built for 6am.
+## Original
 
-![Ember](screenshots/oval-ember.png)
+A holographic cockpit flying over wireframe hills. The one you start with.
 
-### Cluster
-Dials and mono figures. An instrument panel.
+| Manual | Guided |
+|---|---|
+| ![Original, manual](screenshots/manual-original.webp) | ![Original, guided](screenshots/guided-original.webp) |
 
-![Cluster](screenshots/oval-cluster.png)
+## Ember
 
-### Daylight
-The light one, for a bright room.
+Near-black and amber, with lava filling the hill you've climbed. Built for 6am.
 
-![Daylight](screenshots/oval-daylight.png)
+| Manual | Guided |
+|---|---|
+| ![Ember, manual](screenshots/manual-ember.webp) | ![Ember, guided](screenshots/guided-ember.webp) |
 
-### Pacer
-Chunky pills, hard to misread mid-stride.
+## Cluster
 
-![Pacer](screenshots/oval-pacer.png)
+The dash of an electric car.
 
-## A guided walk
+| Manual | Guided |
+|---|---|
+| ![Cluster, manual](screenshots/manual-cluster.webp) | ![Cluster, guided](screenshots/guided-cluster.webp) |
 
-The oval is replaced by the ground ahead — the profile, where you are on it,
-and the next segment. STRIDE moves the incline; "lift to 6.4 km/h" is only a
-suggestion and the belt doesn't act on it.
+## Daylight
 
-![Original, guided walk](screenshots/ui-original.png)
+Torn paper that colours in as you go. The light one, for a bright room.
 
-Same walk in Pacer, drawn as a lane:
+| Manual | Guided |
+|---|---|
+| ![Daylight, manual](screenshots/manual-daylight.webp) | ![Daylight, guided](screenshots/guided-daylight.webp) |
 
-![Pacer, guided walk](screenshots/ui-pacer.png)
+## Pacer
 
-## Settings
+A night race under floodlights. Big numbers, hard to misread.
 
-On the treadmill's own screen. No config files, no rebuild.
+| Manual | Guided |
+|---|---|
+| ![Pacer, manual](screenshots/manual-pacer.webp) | ![Pacer, guided](screenshots/guided-pacer.webp) |
 
-### Who walks
-Everyone gets their own totals. Coaching and recording are per person, and can
-be linked to a Home Assistant `person`.
+## Choosing one
 
-![Who walks](screenshots/settings-who-walks.png)
+![Settings, Interface](screenshots/settings-interface.webp)
 
-### Heart rate
-Bluetooth chest straps, using the standard heart rate service — the scan
-filters on service UUID, not brand, so most straps work.
-
-![Heart rate](screenshots/settings-heart-rate.png)
-
-### Display
-Kilometres or miles, and everything that comes with living with a screen
-that's on all day. Units change every screen and everything published; the
-board stays metric underneath either way.
-
-![Display](screenshots/settings-display.png)
-
-### About
-The board line is read over USB at startup.
-
-![About](screenshots/settings-about.png)
-
-## Welcome
-
-Nobody is set up out of the box, so it offers a guest walk until you add
-people.
-
-![Welcome](screenshots/welcome.png)
+[Using STRIDE](USING.md) has the cool-down, summary and settings screens.

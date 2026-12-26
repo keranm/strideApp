@@ -1014,7 +1014,7 @@
   function paneRoutes(pane) {
     var sc = head(pane, 'My routes',
       'Workouts you have already done outdoors, converted into ground this ' +
-      'treadmill can follow. They arrive from the STRIDE Health app on your ' +
+      'treadmill can follow. They arrive from your ' +
       'phone and are kept on the console, so they work with the network down.');
 
     /* Live, because routes arrive while you are looking at this.
@@ -1048,8 +1048,8 @@
     if (!routes.length) {
       var g0 = group('');
       g0.appendChild(row('No routes yet',
-        'Open STRIDE Health on your phone, go to Workouts & Routes, convert an ' +
-        'outdoor workout and keep it. It arrives here on the next sync.',
+        'Routes come from Stride Companion, an iPhone app that is on its way. ' +
+        'They appear here once your phone sends them.',
         el('div', 'sx-ro', '—')));
       sc.appendChild(g0);
       return;

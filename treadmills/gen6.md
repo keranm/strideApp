@@ -1,7 +1,8 @@
 # Gen 6 consoles
 
-The generation STRIDE was built on. One machine is in daily use:
-[NordicTrack C 1750](nordictrack-c1750-gen6.md).
+The generation STRIDE was built on, starting with the
+[NordicTrack C 1750](nordictrack-c1750-gen6.md). Android 7 consoles use the same
+motor board, so they're covered here too.
 
 ## At a glance
 
@@ -34,6 +35,10 @@ two permissions, uninstall iFit, USB debugging, then `tools/unchain.sh`.
   and refuse software starts until it is cleared to `0`, require `Pause → Results → Idle`
   when ending a workout, or require an atomic `{KPH, GRADE, WARM_UP}` start
   frame. STRIDE handles all three automatically.
+- The belt can keep running if the app goes away. On a Gen 5 C 1750 it held its
+  speed until the console's Stop button was pressed (#31).
+- After 10 minutes paused, that board moved itself to Results and refused both
+  Running and Pause for about 2 minutes. Seen once (#31).
 - Incline trainers (e.g. Gen 6 X22i) answer on FitPro device `0x05`
   (`INCLINE_TRAINER`) rather than `0x04`; STRIDE probes `4`, `5`, then `2`.
 
@@ -43,7 +48,7 @@ the protocol notes.
 
 ## Moving to Gen 7
 
-The one Gen 7 machine seen so far has a different Android, a different motor
+Gen 7 has a different Android, a different motor
 board and a different protocol. See [gen7.md](gen7.md). Whether an iFit
 update can move a Gen 6 console onto any of that is unknown. If you are on
 Gen 6 and STRIDE works, declining iFit updates costs nothing.

@@ -1,8 +1,7 @@
 # Gen 7 consoles
 
-STRIDE drives a Gen 7 as of October 2026, on one machine, the
-[NordicTrack X22i](nordictrack-x22i-gen7.md). It was tested with the belt empty
-first and has since been walked on. Treat it as new.
+STRIDE has driven a Gen 7 since October 2026, starting with the
+[NordicTrack X22i](nordictrack-x22i-gen7.md).
 
 ## At a glance
 

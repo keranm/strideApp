@@ -1,41 +1,59 @@
-# STRIDE v0.9.7
+# STRIDE 1.0
 
-A safety and diagnosis release, from testing on a NordicTrack C 2450 (Gen 7).
+Six interfaces, a proper cool-down, and gentler stops.
 
-**Please read [SAFETY.md](https://github.com/keranm/strideApp/blob/main/SAFETY.md)
-first.** This software drives a motorised treadmill, and your physical safety
-key is always the real emergency stop.
+![Vista](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/guided-vista.webp)
 
-**Not yet run on a treadmill.** The automated tests pass and the new screen was
-checked in a browser. Keep the belt clear and the safety key in reach the first
-time you start it.
+## The red button has changed
+
+It now says **COOL DOWN**. Press it and your pace comes down over 2, 3 or 5
+minutes, then the belt stops. Press it again to stop straight away. If you'd
+rather it said STOP all the time, change it in **Settings → Treadmill**.
 
 ## What's new
 
-- **No start without a treadmill.** STRIDE used to accept a workout before it
-  had connected to the motor board, and the belt could have started later, when
-  the board connected. It now refuses, and drops anything pressed before then.
-- **It tells you what is wrong.** If STRIDE has no permission to use the
-  treadmill, can't find it, or gets no answer, the screen says so. **ASK AGAIN**
-  brings Android's permission box back.
-- **Fewer permission pop-ups.** STRIDE asks three times, then waits for you to
-  press ASK AGAIN. It used to ask about every 20 seconds.
-- **More useful logs** when Android's permission box closes by itself.
+- **Vista**, a sixth interface: a painted trail that lights up as you go, with a
+  country running track for manual workouts.
+- **The other five, rebuilt.** A holographic cockpit, lava filling a hill, an
+  electric car's dash, torn paper and a floodlit night race.
+  [See them all](https://github.com/keranm/strideApp/blob/main/docs/GALLERY.md).
+- **Cool-down.** The deck levels, the coach talks you through it, and RESUME
+  takes you back to your workout.
+- **Gentler stops.** PAUSE and STOP can be Quick, Gentle or Very gentle.
+- **Heart rate zones on every summary.** Four interfaces were leaving them out.
+- **Phone link**, for Stride Companion, an iPhone app that's on its way. Off
+  until you turn it on.
+- **New documentation**, with a
+  [guide to using STRIDE](https://github.com/keranm/strideApp/blob/main/docs/USING.md).
 
-## Known issue
+## Fixed
 
-On a C 2450, Android closes the *Allow STRIDE to access iFIT-LargeX?* box before
-it can be tapped, so STRIDE can't connect. This release doesn't fix that. See
-[issue #5](https://github.com/keranm/strideApp/issues/5).
+- "Climbed" counts uphill only. It used to fall on the way down.
+- The coach only mentions your heart rate creeping up if your pace hasn't
+  changed.
+
+## Good to know
+
+- **If STRIDE crashes on a Gen 6 or earlier treadmill, the belt can keep
+  running.** Use the safety key. See
+  [SAFETY.md](https://github.com/keranm/strideApp/blob/main/SAFETY.md).
+- The fan button doesn't work on Gen 7.
 
 ## Install
 
 ```sh
-adb install -r stride-v0.9.7.apk
+adb install -r stride-v1.0.0.apk
 adb shell am start -n dev.stride.hud/.MainActivity
 ```
 
-Upgrading from v0.9.0 or later installs over the top and keeps your settings.
+This installs over any release from v0.9.0 and keeps your settings. New here?
+Start with the
+[install guide](https://github.com/keranm/strideApp/blob/main/docs/INSTALL.md).
 
-If you still have an older `usbprobe` installed, remove it before installing this
-one: `adb uninstall dev.stride.usbprobe`.
+## Thank you
+
+To everyone who tested STRIDE, sent a report or wrote code for it:
+@foolishsailor, @alez0101, @alecplumb, @mikelboi87, @jaydeebee, @AdamJWood,
+@briancnolan, @SpencerBaker, @ivanbusquets, @akaroth, @geoeng, @gregaiello,
+@thufer2002, @jackxuhong, @hotmonster and @Hamishsw.
+[Who did what](https://github.com/keranm/strideApp#thanks).
