@@ -23,6 +23,7 @@ has been Gen 6, `VKX1_…` Gen 7.
 |---|---|---|---|---|
 | NordicTrack C 1750 | Gen 6 (Android 9) | Treadmill (`0x04`) | Daily use since 2026 | [nordictrack-c1750-gen6.md](nordictrack-c1750-gen6.md) |
 | NordicTrack T 8.5 S (`NTL11219A`) | Gen 6 (Android 9) | Treadmill (`0x04`) | Daily use (reported in #21) | — |
+| NordicTrack T 7.5 S | Gen 6 (Android 9) | Treadmill (`0x04`, 0..12 %) | Walked on (#29) | [nordictrack-t75s-gen6.md](nordictrack-t75s-gen6.md) |
 | NordicTrack Elite 1000 | Gen 6 (Android 9) | Treadmill (`0x04`) | Working once `glassos_service` disabled (#10) | — |
 | NordicTrack X22i (`NTL29019.0`) | Gen 6 (Android 7.1.2 / 9) | Incline trainer (`0x05`, −6..40 %) | Walked on (#12, #19) | — |
 | NordicTrack Elite 900 (`NTL89121`) | Android 7.0 | Treadmill (`0x04`, 0..12 %) | Walked on (#4, #13) | — |
