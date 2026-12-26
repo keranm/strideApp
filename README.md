@@ -9,9 +9,8 @@ STRIDE replaces the software on the treadmill's screen allowing you to get on, p
 - **Six new interfaces**, from an instrument panel to torn paper to a painted trail
   that lights up as you go. [See them all](docs/GALLERY.md).
 - **Manual and guided workouts.** Guided workouts adjust the incline for you.
-- **A cool-down** a customisable cool-down sequence bringing your pace down over 2, 3 or 5 minutes and gracefully stops
-  the belt.
-- **A coach on the console** need that little bit of extra encouragement, the coach will call the next hill, mark your splits, monitors your heart rate and can compare you with your last workout.
+- **A customisable cool-down** that brings your pace down over 2, 3 or 5 minutes and gracefully stops the belt.
+- **A coach on the console** for when you need a little extra encouragement. It calls the next hill, marks your splits, monitors your heart rate and compares you with your last workout.
 - **Heart rate** from a Bluetooth chest strap, with your time in each zone.
 - **Zwift and other fitness apps** over Bluetooth.
 - **Home Assistant**, if you use it - opens up more features like a voice for your coach.
@@ -34,7 +33,7 @@ It's a hobby project, and most of it is written with AI tools such as Claude Cod
 
 ## Will it work on my treadmill?
 
-If it's a NordicTrack or ProForm with an Android screen, probably. Thanks to our growing community STRIDE has been tested on on these:
+If it's a NordicTrack or ProForm with an Android screen, probably. Thanks to our growing community STRIDE has been tested on these:
 
 | Android Version | Hardware |
 |---|---|
@@ -62,7 +61,7 @@ A factory reset puts iFit back.
 
 Enter your MQTT broker in **Settings → Home Assistant** and a Treadmill device appears, with speed, incline, distance, time, heart rate and calories. Each person gets a device of their own after their first workout. There's nothing to install from HACS.
 
-The scripts in [`homeassistant/`](homeassistant) are extras: a spoken coach, reminders, a health dashboard, and weekly and monthly totals.[Part 2 of the install guide](docs/INSTALL.md#part-2-home-assistant-optional) sets them up.
+The scripts in [`homeassistant/`](homeassistant) are extras: a spoken coach, reminders, a health dashboard, and weekly and monthly totals. [Part 2 of the install guide](docs/INSTALL.md#part-2-home-assistant-optional) sets them up.
 
 ## iPhone
 An iPhone app, **Stride Companion**, will be released via the App Store soon. In preparation for this the console already has its half of the connection. This is off for now. This iOS app allows you to set the phone up using the camera to see you in frame while on the treadmill. It then monitors and analyses your workout form, sending this information over Wifi or Bluetooth to the treadmill coach, allowing it to provide you near real-time form coaching. The App also gives the coach additional Apple Health data (eg: weight) for more rounded coaching advice, and finally it allows you to convert any Apple Fitness work out (outdoor run/walk) into a Route for use on the treadmill.
