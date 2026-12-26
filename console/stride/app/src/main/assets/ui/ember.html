@@ -382,7 +382,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 .sum .grid .vv .u{font-size:22px;color:var(--dim);margin-left:3px}
 .sum .note{position:absolute;left:0;top:566px;width:1280px;text-align:center;
            font-size:19px;color:var(--dim)}
-.sum .done{position:absolute;left:490px;top:640px;width:300px;height:104px;
+.sum .done{position:absolute;left:490px;top:658px;width:300px;height:104px;
            border:1px solid var(--accent);border-radius:52px;background:#1a1510}
 .sum .done.down{background:#241c14}
 .sum .done .lab{position:absolute;left:0;top:38px;width:100%;text-align:center;
@@ -419,6 +419,9 @@ button{font-family:inherit;color:inherit;background:none;border:none;
           font-size:17px;letter-spacing:.3em;text-transform:uppercase;color:#1a1613}
 /* COOL DOWN in a button drawn for STOP. */
 .stop.long .lab{display:inline-block;white-space:nowrap;transform:scale(.8)}
+.sum .effort{position:absolute;left:240px;top:532px;width:800px;text-align:center}
+.effort b{font-weight:400}
+.effd{color:var(--dim)}
 </style>
 </head>
 <body>
@@ -589,6 +592,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;
     <div class="cell"><div class="kk">AVG SPEED</div><div class="vv" id="sumAvg">0.0</div></div>
     <div class="cell"><div class="kk">CLIMBED</div><div class="vv"><span id="sumClimb">0</span><span class="u">m</span></div></div>
   </div>
+  <div class="effort" id="sumEffort"></div>
   <div class="note" id="sumNote"></div>
   <button class="done" id="btnDone"><span class="lab">DONE</span></button>
 </div>
@@ -1140,8 +1144,9 @@ function renderSummary(s){
   $('sumCals').textContent  = nf(s.session.calories);
   $('sumAvg').textContent   = STRIDE.spd(s.session.avgSpeed);
   $('sumClimb').textContent = Math.round(s.session.climb);
-  $('sumNote').textContent  = s.session.climb > 60
-    ? 'That is a real hill’s worth of climbing.' : '';
+  const noHr = STRIDE.effort($('sumEffort'), s.session.avgPulse, s.session.maxPulse, s.session.zones);
+  $('sumNote').textContent  = !noHr ? '' : s.session.climb > 60
+    ? 'That is a real hill’s worth of climbing.' : noHr;
 }
 
 /* ---- clock ---------------------------------------------------------------- */

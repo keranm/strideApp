@@ -428,6 +428,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
           font-size:17px;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:#181327}
 /* COOL DOWN in a button drawn for STOP. */
 .stop.long .lab{display:inline-block;white-space:nowrap;transform:scale(.8)}
+.sum .foot .effort{margin-left:40px;flex:1;height:112px;padding-top:10px}
+.effd{color:var(--dim)}
 </style>
 </head>
 <body>
@@ -602,6 +604,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
          The five UIs differ in what they are made of, not in what they call the
          way out. -->
     <button class="slab pick" id="btnDone"><span class="lab">DONE</span></button>
+    <div class="effort" id="sumEffort"></div>
     <div class="note" id="sumNote"></div>
   </div>
 </div>
@@ -1115,7 +1118,8 @@ function renderSummary(s){
   $('sumDist').textContent  = STRIDE.km(s.session.distance);
   $('sumCals').textContent  = nf(s.session.calories);
   $('sumClimb').textContent = Math.round(s.session.climb) + ' m';
-  $('sumNote').textContent  = s.session.climb > 60 ? 'A proper hill’s worth of climbing.' : '';
+  const noHr = STRIDE.effort($('sumEffort'), s.session.avgPulse, s.session.maxPulse, s.session.zones);
+  $('sumNote').textContent  = !noHr ? '' : s.session.climb > 60 ? 'A proper hill’s worth of climbing.' : noHr;
 }
 
 /* ---- clock ---------------------------------------------------------------- */

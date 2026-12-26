@@ -303,7 +303,12 @@ button.pulse{animation:pulse .9s ease-out 2}
 .card .k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint)}
 .card .v{margin-top:12px;font-size:40px;font-weight:300;font-variant-numeric:tabular-nums}
 .card .v small{font-size:15px;color:var(--ink-dim);margin-left:3px}
-.summary .done{margin-top:52px}
+.summary .done{margin-top:36px}
+.effort{width:800px;margin:32px auto 0;text-align:center}
+.effort b{font-weight:400}
+.effd{color:var(--ink-dim)}
+#sumNote{margin-top:28px;font-size:19px}
+#sumNote:empty{display:none}
 .summary .done button{width:280px;max-width:none;height:88px;font-size:19px}
 
 /* ---- coach ribbon -------------------------------------------------------
@@ -664,6 +669,8 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="card"><div class="k">Max speed</div><div class="v"><span id="sumMax">0.0</span><small data-u="speed">km/h</small></div></div>
       <div class="card"><div class="k">Avg incline</div><div class="v"><span id="sumInc">0.0</span><small>%</small></div></div>
     </div>
+    <div class="effort" id="sumEffort"></div>
+    <div class="effd" id="sumNote"></div>
     <div class="done"><button class="primary" id="btnDone">DONE</button></div>
   </div>
 </div>
@@ -1568,6 +1575,7 @@ function renderSummary(s){
   $('sumAvg').textContent  = STRIDE.spd(nz(s.avgSpeed));
   $('sumMax').textContent  = STRIDE.spd(nz(s.maxSpeed));
   $('sumInc').textContent  = nz(s.avgIncline).toFixed(1);
+  $('sumNote').textContent = STRIDE.effort($('sumEffort'), nz(s.avgPulse), nz(s.maxPulse), s.zoneSecs);
 }
 
 /* --- clock --------------------------------------------------------------- */

@@ -364,6 +364,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
           font-size:17px;letter-spacing:.3em;text-transform:uppercase;color:#201d19}
 /* COOL DOWN in a button drawn for STOP. */
 .stop.long .lab{display:inline-block;white-space:nowrap;transform:scale(.8)}
+.sum .foot .effort{margin-left:40px;flex:1;height:92px}
+.effd{color:var(--dim)}
 </style>
 </head>
 <body>
@@ -513,6 +515,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
   </div>
   <div class="foot">
     <button class="card pick" id="btnDone"><span class="lab">DONE</span></button>
+    <div class="effort" id="sumEffort"></div>
     <div class="note" id="sumNote"></div>
   </div>
 </div>
@@ -1088,7 +1091,8 @@ function renderSummary(s){
   $('sumCals').textContent  = nf(s.session.calories);
   $('sumAvg').textContent   = STRIDE.spd(s.session.avgSpeed);
   $('sumClimb').textContent = Math.round(s.session.climb);
-  $('sumNote').textContent  = s.session.climb > 60 ? 'A real hill’s worth of climbing.' : '';
+  const noHr = STRIDE.effort($('sumEffort'), s.session.avgPulse, s.session.maxPulse, s.session.zones);
+  $('sumNote').textContent  = !noHr ? '' : s.session.climb > 60 ? 'A real hill’s worth of climbing.' : noHr;
 }
 
 /* ---- clock ---------------------------------------------------------------- */

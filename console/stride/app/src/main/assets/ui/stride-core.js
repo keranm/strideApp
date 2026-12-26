@@ -653,6 +653,44 @@ function zoneRows(zones) {
 }
 
 /**
+ * The effort strip on the summary: average and peak heart rate, then one bar
+ * split by time in each zone with the times underneath.
+ *
+ * Drawn here so that every theme shows it for every kind of workout. Cluster
+ * and Vista draw their own panel. The theme places [el] and colours `.effd`.
+ *
+ * Returns what to say when there is no heart rate to draw, or ''.
+ */
+function effort(el, avg, peak, zones) {
+  var html = '', rows = zoneRows(zones), i;
+  if (avg > 0) {
+    html = '<div style="font-size:19px;line-height:24px"><b>' + Math.round(avg) +
+      '</b> <span class="effd">bpm avg</span> &nbsp; <b>' + Math.round(peak) +
+      '</b> <span class="effd">peak</span></div>';
+    if (rows.length) {
+      html += '<div style="display:flex;height:14px;margin:8px 0;border-radius:7px;overflow:hidden">';
+      for (i = 0; i < rows.length; i++) {
+        html += '<div style="width:' + (rows[i].share * 100).toFixed(2) + '%;background:' + rows[i].colour + '"></div>';
+      }
+      html += '</div><div style="display:flex;justify-content:space-between">';
+      for (i = 0; i < rows.length; i++) {
+        var secs = Math.round(rows[i].secs);
+        html += '<div style="font-size:17px;line-height:22px;white-space:nowrap;text-align:left">' +
+          '<span style="display:inline-block;width:11px;height:11px;border-radius:6px;margin-right:7px;background:' +
+          rows[i].colour + '"></span><span class="effd">' + rows[i].name + '</span><br><b style="margin-left:18px">' +
+          Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2) + '</b></div>';
+      }
+      html += '</div>';
+    } else {
+      html += '<div class="effd" style="font-size:17px;margin-top:8px">Add your age in Settings to see time in each zone.</div>';
+    }
+  }
+  if (el.effortHtml !== html) { el.effortHtml = html; el.innerHTML = html; }
+  el.style.display = html ? 'block' : 'none';
+  return html ? '' : 'No heart rate recorded for this workout.';
+}
+
+/**
  * A CSS animation-duration that makes something beat at the shown rate.
  *
  * The point of the animation is that it agrees with the number beside it, so it
@@ -1694,6 +1732,9 @@ function demo(opts) {
       phaseTotal: phase === 'warmup' ? 180 : phase === 'cooldown' ? 180 : 0, boardMode: 2,
       avgSpeed: 5.2, maxSpeed: 6.1, avgIncline: 3.4, maxIncline: 9.5,
       who: 'Sam',
+      /* ?hr=1 wore a strap; ?hr=noage did too, with no age on file. */
+      avgPulse: q.hr ? 132 : 0, maxPulse: q.hr ? 164 : 0,
+      zoneSecs: q.hr === '1' ? [40, 65, 130, 182, 84, 11] : [],
       plan: guided ? 'Rolling hills' : '',
       segment: guided ? idx : 0, segments: guided ? steps.length : 0,
       segmentLabel: guided ? step.label : '',
@@ -1887,6 +1928,7 @@ global.STRIDE = {
 
   ZONES: ZONES,
   zoneRows: zoneRows,
+  effort: effort,
   beatStyle: beatStyle,
 
   stub: stub,
