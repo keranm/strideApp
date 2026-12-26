@@ -1,22 +1,21 @@
-# STRIDE
+# STRIDE v1.0
 
-**Run your NordicTrack or ProForm treadmill without an iFit subscription.**
+**Use your NordicTrack or ProForm treadmill without the bundled iFit subscription.**
 
-STRIDE replaces the software on the treadmill's own screen. You get on, press
-start and work out: no login, no subscription, no internet connection.
+STRIDE replaces the software on the treadmill's screen allowing you to get on, press start and work out: no login, no subscription, no internet connection.
 
 ![Original, one of the six interfaces, on a manual workout](docs/screenshots/manual-original.webp)
 
-- **Six interfaces**, from an instrument panel to torn paper to a painted trail
+- **Six new interfaces**, from an instrument panel to torn paper to a painted trail
   that lights up as you go. [See them all](docs/GALLERY.md).
-- **Manual and guided workouts.** Guided workouts move the incline for you.
-- **A cool-down** that brings your pace down over 2, 3 or 5 minutes, then stops
+- **Manual and guided workouts.** Guided workouts adjust the incline for you.
+- **A cool-down** a customisable cool-down sequence bringing your pace down over 2, 3 or 5 minutes and gracefully stops
   the belt.
-- **A coach on the console** that calls the next hill, marks your splits and
-  compares you with last time.
+- **A coach on the console** need that little bit of extra encouragement, the coach will call the next hill, mark your splits, monitors your heart rate and can compare you with your last workout.
 - **Heart rate** from a Bluetooth chest strap, with your time in each zone.
 - **Zwift and other fitness apps** over Bluetooth.
-- **Home Assistant**, if you use it.
+- **Home Assistant**, if you use it - opens up more features like a voice for your coach.
+- **Coming Soon**, iOS Companion app with Visual Coach to help you better understand your running form and offer real-time form tips and advice.
 
 **[Install it](docs/INSTALL.md)** · **[Use it](docs/USING.md)** ·
 **[Download the latest release](https://github.com/keranm/strideApp/releases/latest)**
@@ -28,32 +27,22 @@ start and work out: no login, no subscription, no internet connection.
 
 ## Why I built it
 
-I got tired of iFit on my NordicTrack. All I wanted was to get on and walk or
-run without being nagged to subscribe. The console turned out to be an Android
-tablet talking to a separate motor board over USB, so I replaced the software on
-the tablet and left the motor board alone. There's a
+I got tired of iFit on my NordicTrack. All I wanted was to get on and walk or run without being nagged to subscribe. The console turned out to be an Android tablet talking to a separate motor board over USB, so I replaced the software on the tablet and left the motor board alone. There's a
 [full write-up on my blog](https://theidea.works/blog/jailbreak-nordictrack-treadmill/).
 
-It's a hobby project, and most of it is written with AI tools such as Claude
-Code. If that's not for you, that's fine. If you want to fork it and put your
-own fingerprints all over it, please do.
+It's a hobby project, and most of it is written with AI tools such as Claude Code. If that's not for you, that's fine. If you want to fork it and put your own fingerprints all over it, please do.
 
 ## Will it work on my treadmill?
 
-If it's a NordicTrack or ProForm with an Android screen, probably. STRIDE has
-run on these:
+If it's a NordicTrack or ProForm with an Android screen, probably. Thanks to our growing community STRIDE has been tested on on these:
 
-| | |
+| Android Version | Hardware |
 |---|---|
-| **Android 9** (Gen 6) | NordicTrack C 1750, T 8.5 S, T 7.5 S, Elite 1000, X22i |
-| **Android 7** | NordicTrack Elite 900, X22i, C 1750 (Gen 5); ProForm City T7, 600i, PFTL79720 |
-| **Android 13** (Gen 7) | NordicTrack X22i |
+| **Android 9** (Gen 6) | <ul><li>NordicTrack C 1750</li><li>NordicTrack T 8.5 S</li><li>NordicTrack T 7.5 S</li><li>NordicTrack Elite 1000</li><li>NordicTrack X22i</li></ul> |
+| **Android 7** | <ul><li>NordicTrack Elite 900</li><li>NordicTrack X22i</li><li>NordicTrack C 1750 (Gen 5)</li><li>ProForm City T7</li><li>ProForm 600i</li><li>ProForm PFTL79720</li></ul> |
+| **Android 13** (Gen 7) | <ul><li>NordicTrack X22i</li></ul> |
 
-[treadmills/](treadmills/README.md) has the details for each one. If yours isn't
-there, [`usbprobe`](docs/INSTALL.md#16-identify-your-motor-board) tells you which
-motor board you have without moving anything. Please
-[send me what it says](https://github.com/keranm/strideApp/issues/new/choose),
-whether STRIDE works or not.
+[treadmills/](treadmills/README.md) has the details for each one. If yours isn't there, [`usbprobe`](docs/INSTALL.md#16-identify-your-motor-board) tells you which motor board you have without moving anything. Please [send me what it says](https://github.com/keranm/strideApp/issues/new/choose), whether STRIDE works or not.
 
 ## Installing
 
@@ -65,29 +54,18 @@ Allow about an hour. [docs/INSTALL.md](docs/INSTALL.md) covers every step:
 4. Run [`tools/unchain.sh`](tools/unchain.sh) from your computer.
 5. Install the STRIDE APK.
 
-You can also point an AI coding tool at this repo, give it your treadmill's IP
-address and ask it to follow the guide. That's how I've done most of my own
-setups.
+You can also point an AI coding tool at this repo, give it your treadmill's IP address and ask it to follow the guide. That's how I've done most of my own setups.
 
 A factory reset puts iFit back.
 
 ## Home Assistant
 
-Enter your MQTT broker in **Settings → Home Assistant** and a Treadmill device
-appears, with speed, incline, distance, time, heart rate and calories. Each
-person gets a device of their own after their first workout. There's nothing to
-install from HACS.
+Enter your MQTT broker in **Settings → Home Assistant** and a Treadmill device appears, with speed, incline, distance, time, heart rate and calories. Each person gets a device of their own after their first workout. There's nothing to install from HACS.
 
-The scripts in [`homeassistant/`](homeassistant) are extras: a spoken coach,
-reminders, a health dashboard, and weekly and monthly totals.
-[Part 2 of the install guide](docs/INSTALL.md#part-2-home-assistant-optional)
-sets them up.
+The scripts in [`homeassistant/`](homeassistant) are extras: a spoken coach, reminders, a health dashboard, and weekly and monthly totals.[Part 2 of the install guide](docs/INSTALL.md#part-2-home-assistant-optional) sets them up.
 
 ## iPhone
-
-An iPhone app, **Stride Companion**, is on its way to the App Store. The console
-already has its half of the connection. It's off until you turn it on in
-**Settings → Who works out**, and it can't move the belt.
+An iPhone app, **Stride Companion**, will be released via the App Store soon. In preparation for this the console already has its half of the connection. This is off for now. This iOS app allows you to set the phone up using the camera to see you in frame while on the treadmill. It then monitors and analyses your workout form, sending this information over Wifi or Bluetooth to the treadmill coach, allowing it to provide you near real-time form coaching. The App also gives the coach additional Apple Health data (eg: weight) for more rounded coaching advice, and finally it allows you to convert any Apple Fitness work out (outdoor run/walk) into a Route for use on the treadmill.
 
 ## What's in this repo
 
@@ -99,8 +77,7 @@ already has its half of the connection. It's off until you turn it on in
 | [`protocol/`](protocol) | How the [FitPro 1](protocol/FITPRO_PROTOCOL.md) and [FitPro 2](protocol/FITPRO2_PROTOCOL.md) motor boards talk. |
 | [`treadmills/`](treadmills/README.md) | Every machine it's been tried on. |
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers building it, and working on the
-interfaces in a desktop browser with no treadmill attached.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers building it, and working on the interfaces in a desktop browser with no treadmill attached.
 
 ---
 
@@ -110,60 +87,36 @@ STRIDE started on one treadmill. These people got it running on the rest.
 
 **Code and fixes**
 
-- @[foolishsailor](https://github.com/foolishsailor): Gen 7 support. The FitPro 2
-  protocol, the stall watchdog and the first treadmill pages.
-- @[alez0101](https://github.com/alez0101): Android 7 support, smaller screens,
-  and the ProForm City T7.
-- @[alecplumb](https://github.com/alecplumb): the fix for belts that wouldn't
-  start after sitting idle, the first tests, and the Elite 900.
-- @[mikelboi87](https://github.com/mikelboi87): the fix for boards that ignored
-  a stop, the console's own Stop button, and the ProForm PFTL79720.
-- @[jaydeebee](https://github.com/jaydeebee): incline trainers, and what a
-  paused board will accept.
-- @[AdamJWood](https://github.com/AdamJWood): screen sleep, waking up, the USB
-  permission question, and the T 8.5 S.
-- @[briancnolan](https://github.com/briancnolan): miles on every screen, and the
-  Elite 1000.
-- @[SpencerBaker](https://github.com/SpencerBaker): safety catches, safer
-  handling of names, and the ProForm 600i.
-- @[ivanbusquets](https://github.com/ivanbusquets): older web engines, and the
-  2021 C 1750.
-- @[akaroth](https://github.com/akaroth): the T 7.5 S and its page, and asking
-  for a gentler stop.
+- @[foolishsailor](https://github.com/foolishsailor): Gen 7 support. The FitPro 2 protocol, the stall watchdog and the first treadmill pages.
+- @[alez0101](https://github.com/alez0101): Android 7 support, smaller screens, and the ProForm City T7.
+- @[alecplumb](https://github.com/alecplumb): the fix for belts that wouldn't start after sitting idle, the first tests, and the Elite 900.
+- @[mikelboi87](https://github.com/mikelboi87): the fix for boards that ignored a stop, the console's own Stop button, and the ProForm PFTL79720.
+- @[jaydeebee](https://github.com/jaydeebee): incline trainers, and what a paused board will accept.
+- @[AdamJWood](https://github.com/AdamJWood): screen sleep, waking up, the USB permission question, and the T 8.5 S.
+- @[briancnolan](https://github.com/briancnolan): miles on every screen, and the Elite 1000.
+- @[SpencerBaker](https://github.com/SpencerBaker): safety catches, safer handling of names, and the ProForm 600i.
+- @[ivanbusquets](https://github.com/ivanbusquets): older web engines, and the 2021 C 1750.
+- @[akaroth](https://github.com/akaroth): the T 7.5 S and its page, and asking for a gentler stop.
 
 **Testing, reports and answers**
 
-- @[geoeng](https://github.com/geoeng): the Gen 5 C 1750, the console button
-  codes, and finding out what the belt does when the app goes away.
-- @[gregaiello](https://github.com/gregaiello): the Gen 6 X22i, and gauges that
-  fit its range.
-- @[thufer2002](https://github.com/thufer2002): patient testing on a Gen 7
-  C 2450.
+- @[geoeng](https://github.com/geoeng): the Gen 5 C 1750, the console button codes, and finding out what the belt does when the app goes away.
+- @[gregaiello](https://github.com/gregaiello): the Gen 6 X22i, and gauges that fit its range.
+- @[thufer2002](https://github.com/thufer2002): patient testing on a Gen 7 C 2450.
 - @[jackxuhong](https://github.com/jackxuhong): the first Elite 900 report.
-- @[hotmonster](https://github.com/hotmonster): help tracking down USB write
-  failures.
+- @[hotmonster](https://github.com/hotmonster): help tracking down USB write failures.
 - @[Hamishsw](https://github.com/Hamishsw): looking into the X24.
 
 **Other projects**
 
-- [nordictrack-ftms-bridge](https://github.com/ciarancoffey/nordictrack-ftms-bridge)
-  by @[ciarancoffey](https://github.com/ciarancoffey) showed that an iFit console
-  can be a Bluetooth fitness machine. I wrote STRIDE's version from the Bluetooth
-  spec.
-- I looked at how the forks by @[Scott-Ain](https://github.com/Scott-Ain/strideApp)
-  and @[1h8fulkat](https://github.com/1h8fulkat/strideApp) handle a cool-down
-  before building mine.
-- The first steps of the install guide come from a community NordicTrack Gen 6
-  modding guide. If you know who wrote it,
-  [tell me](https://github.com/keranm/strideApp/issues) and I'll add them here.
+- [nordictrack-ftms-bridge](https://github.com/ciarancoffey/nordictrack-ftms-bridge) by @[ciarancoffey](https://github.com/ciarancoffey) showed that an iFit console can be a Bluetooth fitness machine. I wrote STRIDE's version from the Bluetooth spec.
+- I looked at how the forks by @[Scott-Ain](https://github.com/Scott-Ain/strideApp) and @[1h8fulkat](https://github.com/1h8fulkat/strideApp) handle a cool-down before building mine.
+- The first steps of the install guide come from a community NordicTrack Gen 6 modding guide. If you know who wrote it, [tell me](https://github.com/keranm/strideApp/issues) and I'll add them here.
 
 ---
 
 ## Licence
 
-[Apache-2.0](LICENSE), with no warranty. Published by
-[The Idea Works](https://theidea.works).
+[Apache-2.0](LICENSE), with no warranty. Published by [The Idea Works](https://theidea.works).
 
-STRIDE isn't affiliated with or endorsed by iFIT, NordicTrack, ProForm, Apple or
-Home Assistant, and contains none of their code. Trademarks belong to their
-owners.
+STRIDE isn't affiliated with or endorsed by iFIT, NordicTrack, ProForm, Apple or Home Assistant, and contains none of their code. Trademarks belong to their owners.
