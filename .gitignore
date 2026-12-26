@@ -34,12 +34,10 @@ archive/
 .DS_Store
 
 # --- Stride Companion (iOS) -------------------------------------------------
-# The signing team for this machine, and the project XcodeGen generates from
-# project.yml on every build.
-ios/*/Signing.local.xcconfig
-ios/*/*.xcodeproj/
-ios/*/build/
-xcuserdata/
+# Not part of this repo: the iPhone app will be released on the App Store.
+# The folders stay on the machine that builds it, along with its research.
+ios/
+docs/research/
 # Apple certificates, App Store Connect keys, provisioning, and app archives.
 *.cer
 *.p8
