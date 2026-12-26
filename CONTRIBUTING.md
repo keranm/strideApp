@@ -24,7 +24,7 @@ cd strideApp/console/stride
 
 ## Work on the interfaces without a treadmill
 
-The six interfaces are HTML files in [`console/stride/app/src/main/assets/ui/`](console/stride/app/src/main/assets/ui/). Open one in a desktop browser and it runs with made-up numbers:
+The seven interfaces are HTML files in [`console/stride/app/src/main/assets/ui/`](console/stride/app/src/main/assets/ui/). Open one in a desktop browser and it runs with made-up numbers:
 
 ```sh
 open console/stride/app/src/main/assets/ui/vista.html
@@ -34,7 +34,7 @@ open console/stride/app/src/main/assets/ui/vista.html
 - Add `&hr=1` to a summary to see heart rate zones.
 - `original.html` needs `STRIDE.demo()` typed into the browser's console first.
 
-`stride-core.js` holds what the interfaces share, and `stride-settings.js` is the settings screen for all six. If you change something in one interface, check the other five.
+`stride-core.js` holds what the interfaces share, and `stride-settings.js` is the settings screen for all seven. If you change something in one interface, check the other six.
 
 They have to run on Chromium 51, the web engine on Android 7 consoles. Avoid `??`, `?.` and flexbox `gap`.
 

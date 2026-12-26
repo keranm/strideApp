@@ -194,6 +194,10 @@
     '.sx-ro b{color:#eaf0ff;font-weight:300}'
   ].join('');
 
+  /* An interface may lay its own colours over that look by setting
+     STRIDE_SETTINGS_SKIN to a string of `.sx-` rules. Clay does. */
+  function css() { return CSS + (global.STRIDE_SETTINGS_SKIN || ''); }
+
   /* ---- tiny DOM helpers -------------------------------------------------- */
   function el(tag, cls, html) {
     var e = document.createElement(tag);
@@ -946,7 +950,7 @@
   // --- interface ---
   function paneUi(pane) {
     var sc = head(pane, 'Interface',
-      'Six ways to work out. The treadmill behaves identically in all of them — these ' +
+      'Seven ways to work out. The treadmill behaves identically in all of them — these ' +
       'change what the screen is made of, not just its colours.');
     var wrap = el('div', 'sx-uis');
     sc.appendChild(wrap);
@@ -1162,7 +1166,7 @@
      and reset leaked button styles (e.g. original.html's pill rules). */
   function scopedCss() {
     var P = '#stride-settings ';
-    var out = CSS.replace(/(^|\})([^{}@]+)\{/g, function (m, close, sel) {
+    var out = css().replace(/(^|\})([^{}@]+)\{/g, function (m, close, sel) {
       if (/^\s*(from|to|[\d.%,\s]+)\s*$/.test(sel)) return m;
       return close + sel.split(',').map(function (x) {
         x = x.trim();
@@ -1191,7 +1195,7 @@
     if (host.attachShadow) mount = host.attachShadow({ mode: 'open' });
 
     var style = document.createElement('style');
-    style.textContent = mount === host ? scopedCss() : CSS;
+    style.textContent = mount === host ? scopedCss() : css();
     mount.appendChild(style);
 
     shadowHost = host;

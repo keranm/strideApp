@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>/* Fit the fixed 1280x800 canvas to smaller panels, e.g. a 1024x600 console. Never scales up. */
+(function(){function fit(){var w=innerWidth,h=innerHeight;if(!w||!h)return;var z=Math.min(w/1280,h/800,1),r=document.documentElement;r.style.zoom=z;r.style.transform="translateX("+Math.max(0,(w/z-1280)/2)+"px)";}fit();addEventListener("resize",fit);})();</script>
+<title>STRIDE · Clay</title>
+<style>
+/* ---------------------------------------------------------------------------
+   STRIDE · CLAY
+
+   The Idea Works' modelling clay, as a console. The ground is the workout, and
+   the ground you have covered turns coral.
+
+   THREE PLACES. Setting up happens in front of clay/hills.webp, which is also
+   the loading screen's own landscape, so one becomes the other without a cut.
+   A manual workout is laps of clay/track.webp. A plan or a route has its hills
+   modelled here, from its own steps, by model(): no two look the same.
+
+   HOW THE HILLS ARE MADE. Each layer is a flat clay colour, multiplied by one
+   grey photograph of clay (clay/clay.webp), lit along its top edge and shadowed
+   on to the layer behind. It is drawn once per plan. The coral path is a second
+   canvas, and a box in front of it decides how much shows.
+
+   HOW THE LANE FILLS. clay/track-lit.webp is the lane in coral, with the soft
+   edges already in it. A clip decides how much shows. LANE is the same lane's
+   two edges every 3.3 m, measured on the ground rather than on the glass.
+
+   FIGURES are cut from one sheet of clay numerals. GLYPH is where each one is.
+
+   Moves with transform and opacity only, and stops while the console sleeps.
+
+   Vertical budget, fixed:
+
+         0 – 250   sky, and every reading
+       250 – 670   the place
+       676 – 776   keys
+
+   Chromium 51: explicit edges, no flex gap, no grid, nothing remote.
+--------------------------------------------------------------------------- */
+@font-face{font-family:"Space Grotesk";font-weight:500;src:url(clay/sg-500.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;src:url(clay/sg-700.woff2) format("woff2")}
+:root{--paper:#efebe0; --card:#f7f3e9; --ink:#1d2f3a; --dim:#51636b; --line:#d5cdbb; --coral:#c9443f; --ocean:#1f5777; --light:#fff8ec}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1280px;height:800px;overflow:hidden;background:var(--paper);color:var(--ink);
+  font-family:"Space Grotesk",Roboto,"Helvetica Neue",Arial,sans-serif;font-weight:700;
+  -webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:rgba(0,0,0,0)}
+*:focus{outline:none}
+button{font-family:inherit;font-weight:700;color:inherit;background:none;border:none;outline:none;touch-action:manipulation;
+  -webkit-tap-highlight-color:rgba(0,0,0,0)}
+.screen{position:absolute;top:0;right:0;bottom:0;left:0;display:none}
+.screen.on{display:block}
+.gone{display:none !important}
+.pos{position:absolute}
+
+/* ===================== the place ========================================= */
+.scene{position:absolute;top:0;left:0;width:1280px;height:800px;overflow:hidden}
+.scene > img,.scene > canvas,.scene > svg{position:absolute;top:0;left:0;width:1280px;height:800px}
+.at-setup,.at-hills,.at-track{display:none}
+.setup .at-setup,.hills .at-hills,.track .at-track{display:block}
+.cloud{position:absolute;left:0;will-change:transform;animation:drift linear infinite}
+.cloud img{display:block;width:100%}
+/* Only where nothing is being read: the sky while setting up, the horizon on a plan. */
+.track .cloud,.hills #cl2{display:none}
+.hills #cl1{top:258px;width:112px}
+@keyframes drift{from{transform:translate3d(-260px,0,0)}to{transform:translate3d(1300px,0,0)}}
+#cl1{top:456px;width:104px;animation-duration:260s;animation-delay:-60s}
+#cl2{top:3px;width:128px;animation-duration:390s;animation-delay:-300s}
+#litBox{position:absolute;top:0;left:0;width:0;height:800px;overflow:hidden}
+#litBox canvas{position:absolute;top:0;left:0}
+.walker{position:absolute;top:0;left:0;width:0;height:0;will-change:transform}
+.walker .sh{position:absolute;border-radius:50%;background:radial-gradient(closest-side,rgba(29,47,58,.5),rgba(29,47,58,0))}
+#shoe .sh{left:-46px;top:-11px;width:96px;height:22px}
+#shoe .hop{position:absolute;left:-46px;top:-51px;width:92px;height:51px;transform-origin:62% 100%;animation:hop .86s ease-in-out infinite}
+#shoe img{display:block;width:92px}
+@keyframes hop{0%,100%{transform:translate3d(0,0,0) rotate(0)}40%{transform:translate3d(0,-7px,0) rotate(-7deg)}75%{transform:translate3d(0,0,0) rotate(2deg)}}
+#ball .sh{left:-34px;top:4px;width:76px;height:26px}
+#ball .b{position:absolute;left:-29px;top:-40px;width:58px;height:58px;background:url(clay/ball.webp) 0 0/1392px 58px no-repeat}
+.still .cloud,.still .hop,.idle .hop{animation-play-state:paused}
+#sign{position:absolute;top:0;left:0;width:190px;height:177px;margin:-163px 0 0 -88px;background:url(clay/sign.webp) 0 0/190px 177px no-repeat;
+  text-align:center;will-change:transform}
+#sign div{position:absolute;left:13px;top:29px;width:148px;height:62px;display:flex;flex-direction:column;justify-content:center}
+#sign b{display:block;font-size:17px;line-height:20px;max-height:40px;overflow:hidden}
+#sign span{display:block;font-size:19px;line-height:22px;color:var(--coral)}
+
+.done .walker{display:none}
+
+/* the infield: which lap this is */
+#infield{position:absolute;left:300px;top:420px;width:680px;height:124px;display:flex;align-items:center;justify-content:center;color:var(--light)}
+#infield .l{font-size:34px;margin-right:18px}
+#infield .m{font-size:24px;margin-left:24px;text-align:left;line-height:1.15}
+
+/* clay figures */
+.clay{white-space:nowrap;font-size:0}
+.clay i{display:inline-block;background-repeat:no-repeat;vertical-align:top}
+
+/* ===================== keys ============================================== */
+/* Slabs of clay with their own soft shadow in the picture. They squash. */
+.key,.slab{position:relative;display:block;text-align:center;color:var(--ink);background:url(clay/slab-cream.webp) 0 0/100% 100% no-repeat}
+.key.down,.slab.down{transform:translateY(4px) scale(.965,.94)}
+.go{background-image:url(clay/slab-sea.webp)}
+.blush{background-image:url(clay/slab-blush.webp)}
+.slab.pick{background-image:url(clay/slab-ocean.webp);color:var(--light)}
+.red{background-image:url(clay/slab-coral.webp);color:var(--light);text-shadow:0 1px 3px rgba(110,20,16,.55)}
+.key.mute{opacity:.5}
+.dockkey{position:absolute;top:676px;height:108px;font-size:24px;letter-spacing:.04em}
+
+/* ===================== setup ============================================= */
+.greet{position:absolute;top:58px;left:0;width:1280px;text-align:center;font-size:66px;letter-spacing:-.02em}
+.ask{position:absolute;left:0;width:1280px;text-align:center;font-size:30px;color:var(--dim)}
+.row4{position:absolute;left:60px;top:212px;width:1160px;display:flex;justify-content:center}
+.row4 .slab{flex:1;max-width:276px;height:190px;margin-right:10px;font-size:38px;overflow:hidden}
+.row4 .slab:last-child{margin-right:0}
+.clip{position:absolute;left:0;top:428px;width:1280px;text-align:center;font-size:21px;font-weight:500;color:var(--ink)}
+.row2{position:absolute;left:90px;top:150px;width:1100px;display:flex;justify-content:center}
+.row2 .slab{flex:1;max-width:366px;height:384px;margin-right:8px;padding:0 42px}
+.row2 .slab:last-child{margin-right:0}
+.row2 .art{display:flex;align-items:center;justify-content:center;height:184px;margin-top:4px}
+.row2 .art img{width:236px}
+.row2 .nm{display:block;font-size:38px;letter-spacing:-.01em}
+.row2 .bl{display:block;margin-top:6px;font-size:19px;font-weight:500;line-height:1.3}
+
+.mins{position:absolute;left:170px;top:98px;width:940px;display:flex}
+.mins .slab{flex:1;height:98px;margin-right:4px;font-size:30px}
+.mins .slab:last-child{margin-right:0}
+.shapes{position:absolute;left:24px;top:252px;width:1232px;display:flex;justify-content:center}
+.shapes .slab{flex:1;max-width:400px;height:276px;margin-right:4px;overflow:hidden}
+.shapes .slab:last-child{margin-right:0}
+.shapes .nm{position:absolute;left:32px;right:28px;top:30px;text-align:left;font-size:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shapes .bl{position:absolute;left:32px;right:28px;top:63px;text-align:left;font-size:17px;font-weight:500;line-height:1.3}
+.shapes canvas{position:absolute;left:7.5%;bottom:11%;width:85%;height:112px;border-radius:20px}
+/* A route has its own length, so the durations go and the cards take the room. */
+.routes .mins,.routes #shapeAsk{display:none}
+.routes .shapes{top:140px}
+.routes .shapes .slab{height:380px}
+.routes .shapes .nm{right:112px;top:46px}
+.routes .shapes .bl{top:112px;font-size:20px}
+.routes .shapes canvas{height:156px}
+.shapes .loop{position:absolute;right:28px;top:32px;width:72px;height:72px;border-radius:26px;background:rgba(29,47,58,.12)}
+.shapes .loop svg{position:absolute;left:21px;top:21px;width:30px;height:30px;fill:#6b7a80}
+.shapes .pick .loop svg{fill:#d5e2e8}
+.shapes .pick .loop{background:rgba(255,255,255,.16)}
+.shapes .loop.on{background:#e4605c}
+.shapes .loop.on svg{fill:#fff8ec}
+
+/* ===================== live ============================================== */
+.top{position:absolute;top:18px;font-size:24px;line-height:36px}
+#heart{display:inline-block;width:38px;height:34px;margin-right:10px;vertical-align:top;background:url(clay/heart.webp) 0 0/38px 34px no-repeat;
+  animation:beat 1s ease-out infinite paused}
+@keyframes beat{0%{transform:scale(1)}18%{transform:scale(1.2)}45%,100%{transform:scale(1)}}
+.badge{position:absolute;top:14px;left:520px;width:240px;height:40px;line-height:40px;border-radius:20px;
+  background:#1f5777;color:var(--light);text-align:center;font-size:18px;letter-spacing:.06em}
+.badge.calm{background:#b63f3b}
+.gauge{position:absolute;top:64px;width:310px}
+.gauge .k{font-size:20px;letter-spacing:.05em;color:var(--dim)}
+.gauge .v{display:flex;align-items:flex-end;height:104px;margin-top:2px}
+.gauge .v small{font-size:26px;margin:0 0 6px 8px}
+.gauge .t{margin-top:6px;font-size:19px;font-weight:500;color:var(--dim)}
+.try{position:absolute;left:950px;top:192px;width:270px;height:84px;font-size:23px}
+.try.off{display:none}
+.mid{position:absolute;left:330px;top:62px;width:620px;text-align:center}
+.mid .big{font-size:46px;line-height:54px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mid .sub{margin-top:4px;font-size:21px;line-height:26px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stats{position:absolute;display:flex}
+.stat{flex:1;text-align:center;border-left:2px solid var(--line)}
+.stat:first-child{border-left:none}
+.stat .k{font-size:14px;letter-spacing:.05em;color:var(--dim)}
+.stat .v{font-size:31px;line-height:38px;white-space:nowrap}
+.stat .v small{font-size:17px;margin-left:3px}
+#liveStats{left:318px;top:180px;width:644px}
+.controls .key{position:absolute;top:674px;height:114px;font-size:18px;letter-spacing:.03em}
+.controls .key i{display:block;font-style:normal;font-size:46px;line-height:40px}
+.controls .red{font-size:34px}
+.controls .red.long{font-size:29px;letter-spacing:0}
+.lamp{display:inline-block;width:19px;height:19px;margin:11px 4px 0;border-radius:50%;background:#c3baa6;box-shadow:inset 0 2px 3px rgba(29,47,58,.35)}
+.lamp.on{background:#e4605c;box-shadow:inset 0 2px 2px rgba(255,255,255,.45),0 1px 2px rgba(29,47,58,.4)}
+.lamp.auto{background:#1f78b4;box-shadow:inset 0 2px 2px rgba(255,255,255,.45),0 1px 2px rgba(29,47,58,.4)}
+
+/* ---- coach: over the horizon, clear of every reading --------------------- */
+.coach{position:absolute;left:290px;top:252px;width:700px;min-height:100px;padding:14px 24px 16px;border-radius:26px;
+  background:var(--card);opacity:0;pointer-events:none;transition:opacity .3s ease;z-index:5;box-shadow:0 10px 22px rgba(29,47,58,.3)}
+.coach.show{opacity:1;pointer-events:auto}
+.coach.down{background:#ebe4d3}
+.coach .w{font-size:14px;letter-spacing:.12em;color:var(--coral)}
+.coach .x{position:absolute;right:24px;top:14px;font-size:14px;letter-spacing:.06em;color:var(--dim)}
+.coach .t{margin-top:4px;font-size:22px;line-height:1.3;max-height:86px;overflow:hidden}
+
+/* ---- paused --------------------------------------------------------------- */
+.paused{position:absolute;top:0;right:0;bottom:0;left:0;display:none;z-index:40;background:rgba(239,235,224,.9)}
+.paused.on{display:block}
+.paused .h{position:absolute;left:0;top:160px;width:1280px;text-align:center;font-size:76px;letter-spacing:-.02em}
+.paused .s{position:absolute;left:0;top:268px;width:1280px;text-align:center;font-size:26px;font-weight:500}
+.paused .key{position:absolute;top:350px;height:184px;width:410px;font-size:32px;letter-spacing:.03em}
+
+/* ---- board trouble: under the safety overlay, over everything else ------- */
+.boardnote{position:absolute;left:0;top:0;width:1280px;height:44px;display:none;z-index:55;background:#f2c46d;
+  border-bottom:2px solid #a96a0c;color:#3c2503;font-size:19px;letter-spacing:.05em;line-height:42px;text-align:center}
+.boardnote.on{display:block}
+.boardnote.quiet{background:#b63f3b;border-bottom-color:#7f1d1a;color:#fff8ec}
+
+/* ---- safety key ----------------------------------------------------------- */
+.safety{position:absolute;top:0;right:0;bottom:0;left:0;display:none;background:#b3322e;color:var(--light);z-index:60}
+.safety.on{display:block}
+.safety .frame{position:absolute;left:0;top:0;width:1280px;height:800px;border:20px solid #f0908a;animation:flash 1s infinite}
+@keyframes flash{0%,100%{opacity:1}50%{opacity:.3}}
+.safety .k{position:absolute;left:0;top:170px;width:1280px;text-align:center;font-size:24px;letter-spacing:.16em}
+.safety .h{position:absolute;left:0;top:216px;width:1280px;text-align:center;font-size:92px;letter-spacing:-.02em}
+.safety .s{position:absolute;left:0;top:350px;width:1280px;text-align:center;font-size:28px;font-weight:500}
+.safety .hold{position:absolute;left:370px;top:460px;width:540px;height:180px}
+.safety .hold .track{position:absolute;left:60px;right:60px;bottom:38px;height:14px;border-radius:7px;background:rgba(29,47,58,.16);overflow:hidden}
+.safety .hold .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#e4605c}
+.safety .hold .lab{position:relative;top:-8px;font-size:28px;letter-spacing:.04em}
+
+/* ---- summary --------------------------------------------------------------- */
+.sum .k0{position:absolute;left:0;top:20px;width:1280px;text-align:center;font-size:21px;color:var(--dim)}
+.sum .h0{position:absolute;left:0;top:42px;width:1280px;text-align:center;font-size:58px;letter-spacing:-.02em}
+.sum .sumcoach{position:absolute;left:200px;top:114px;width:880px;height:56px;overflow:hidden;text-align:center;font-size:20px;font-weight:500;line-height:1.35}
+#sumStats{left:60px;top:178px;width:1160px}
+#sumStats .v{font-size:36px;line-height:44px}
+.sum .card{position:absolute;top:268px;width:430px;min-height:120px;max-height:392px;overflow:hidden;padding:20px 26px 22px;border-radius:30px;background:var(--card);
+  box-shadow:0 10px 20px rgba(29,47,58,.26),inset 0 3px 0 #fffdf7,inset 0 -4px 0 #e2dac8}
+.sum .card .kk{font-size:16px;letter-spacing:.05em;color:var(--dim)}
+.sum .hr{margin-top:4px;font-size:34px}
+.sum .hr small{font-size:17px;font-weight:500;margin:0 16px 0 6px}
+.zrow{display:flex;align-items:center;height:38px;font-size:18px}
+.zrow .zn{width:108px}
+.zrow .zt{flex:1;height:18px;border-radius:9px;background:#e2dac8;overflow:hidden}
+.zrow .zf{height:18px;border-radius:9px}
+.zrow .zv{width:74px;text-align:right}
+.none{margin-top:12px;font-size:19px;font-weight:500;line-height:1.4}
+.sum .card canvas{display:block;width:378px;height:104px;margin-top:12px;border-radius:18px}
+.star{margin-top:10px;font-size:18px;line-height:1.3;padding-left:28px;text-indent:-28px}
+.star b{color:var(--coral);margin-right:9px}
+#medal{position:absolute;left:556px;top:262px;width:168px}
+
+/* ---- sleep: a lit panel all night is not a picture ------------------------- */
+.sleep{position:absolute;top:0;right:0;bottom:0;left:0;display:none;background:#04080b;z-index:80}
+.sleep.on{display:block}
+.sleep img{position:absolute;left:590px;top:170px;width:100px;opacity:.16}
+.sleep .t{position:absolute;left:0;top:310px;width:1280px;text-align:center;font-size:112px;color:#1c3240}
+.sleep .w{position:absolute;left:0;top:462px;width:1280px;text-align:center;font-size:19px;color:#1a2b36}
+</style>
+</head>
+<body class="setup">
+
+<div class="scene" id="scene">
+  <img class="at-setup" src="clay/hills.webp" alt="">
+  <img class="at-hills" src="clay/back.webp" alt="">
+  <img class="at-track" src="clay/track.webp" alt="">
+  <div class="cloud" id="cl1"><img src="clay/cloud-1.webp" alt=""></div>
+  <div class="cloud" id="cl2"><img src="clay/cloud-2.webp" alt=""></div>
+  <canvas class="at-hills" id="land" width="1280" height="800"></canvas>
+  <div class="at-hills" id="journey">
+    <div id="litBox"><canvas id="litPath" width="1280" height="800"></canvas></div>
+    <div id="sign"><div><b id="signName"></b><span id="signGrade"></span></div></div>
+    <div class="walker" id="shoe"><div class="sh"></div><div class="hop"><img src="clay/shoe.webp" alt=""></div></div>
+  </div>
+  <svg class="at-track" viewBox="0 0 1280 800">
+    <defs><clipPath id="cLane"><path id="lane"/></clipPath></defs>
+    <image id="laneFull" href="clay/track-lit.webp" xlink:href="clay/track-lit.webp" width="1280" height="800" opacity="0"/>
+    <image href="clay/track-lit.webp" xlink:href="clay/track-lit.webp" width="1280" height="800" clip-path="url(#cLane)"/>
+    <path id="startLine" stroke="#1f5777" stroke-width="7" stroke-linecap="round"/>
+  </svg>
+  <div class="at-track">
+    <div id="infield"><span class="l">Lap</span><span class="clay" id="lapNo"></span><span class="m" id="lapLeft"></span></div>
+    <div class="walker" id="ball"><div class="sh"></div><div class="b" id="ballB"></div></div>
+  </div>
+</div>
+
+<!-- ===================== SETUP ========================================= -->
+<div class="screen" id="scSetup">
+  <div class="step" id="stProfile">
+    <div class="greet" id="greeting">Good morning</div>
+    <div class="ask" style="top:146px">Who&rsquo;s up?</div>
+    <div class="row4" id="people"></div>
+    <div class="clip">Clip the safety key on first. The belt eases up to <span data-u="warmup">2 km/h</span> as soon as you begin.</div>
+    <button class="key dockkey" id="btnSettings" style="right:24px;width:250px">SETTINGS</button>
+  </div>
+
+  <div class="step gone" id="stControl">
+    <div class="greet" id="controlAsk" style="font-size:50px">On your own, or guided?</div>
+    <div class="row2">
+      <button class="slab" id="pickCasual"><span class="art"><img src="clay/pick-track.webp" alt=""></span>
+        <span class="nm">Casual</span><span class="bl">You choose everything. Laps add up as you go.</span></button>
+      <button class="slab gone" id="pickRoutes"><span class="art"><img src="clay/pick-map.webp" alt=""></span>
+        <span class="nm">My routes</span><span class="bl">Ground you have already covered, hills and all.</span></button>
+      <button class="slab" id="pickGuided"><span class="art"><img src="clay/pick-hills.webp" alt=""></span>
+        <span class="nm">Guided</span><span class="bl">Pick a length and a shape. The hills are handled for you.</span></button>
+    </div>
+  </div>
+
+  <div class="step gone" id="stPlan">
+    <div class="greet" id="planAsk" style="top:34px;font-size:46px">How long?</div>
+    <div class="mins" id="mins"></div>
+    <div class="ask" id="shapeAsk" style="top:206px">Pick a shape</div>
+    <div class="shapes" id="shapes"></div>
+  </div>
+
+  <button class="key dockkey gone" id="btnBack" style="left:24px;width:220px">BACK</button>
+  <button class="key go dockkey gone" id="btnBegin" style="right:24px;width:340px;font-size:32px">BEGIN</button>
+</div>
+
+<!-- ===================== LIVE ========================================== -->
+<div class="screen" id="scLive">
+  <div class="top" style="left:32px" id="tagLeft">&mdash;</div>
+  <div class="badge" id="badge">WORKING OUT</div>
+  <div class="top" style="right:32px" id="hrTop"><span id="heart"></span><span id="hrTopN"></span> bpm</div>
+
+  <div class="gauge" style="left:32px"><div class="k">INCLINE</div>
+    <div class="v"><span class="clay" id="incline"></span><small>%</small></div><div class="t" id="inclineNote">yours</div></div>
+  <div class="gauge" style="left:964px"><div class="k">SPEED</div>
+    <div class="v"><span class="clay" id="speed"></span><small data-u="speed">km/h</small></div></div>
+  <button class="key go try off" id="suggest"></button>
+
+  <div class="mid" id="seg"><div class="big" id="segName">&mdash;</div><div class="sub" id="segMeta">&mdash;</div></div>
+  <div class="mid" id="hero"><div class="clay" id="heroClock"></div><div class="sub" id="heroNote"></div></div>
+  <div class="stats" id="liveStats">
+    <div class="stat"><div class="k" id="firstK">TIME</div><div class="v" id="first">0:00</div></div>
+    <div class="stat"><div class="k">DISTANCE</div><div class="v"><span id="dist">0.00</span><small data-u="dist">km</small></div></div>
+    <div class="stat"><div class="k">CLIMBED</div><div class="v"><span id="climb">0</span><small>m</small></div></div>
+    <div class="stat"><div class="k">CALORIES</div><div class="v"><span id="cals">0</span></div></div>
+    <div class="stat"><div class="k">HEART RATE</div><div class="v"><span id="hr"></span></div></div>
+  </div>
+
+  <div class="coach" id="coach"><div class="w">COACH</div><div class="x">TAP TO CLOSE</div><div class="t" id="coachText"></div></div>
+
+  <div class="controls">
+    <button class="key" id="btnLead" style="left:12px;width:196px"><span id="leadLab">PAUSE</span></button>
+    <button class="key" id="btnSpeedDown" style="left:208px;width:150px"><i>&minus;</i>SPEED</button>
+    <button class="key" id="btnSpeedUp" style="left:358px;width:150px"><i>+</i>SPEED</button>
+    <button class="key" id="btnInclineDown" style="left:508px;width:150px"><i>&minus;</i>INCLINE</button>
+    <button class="key" id="btnInclineUp" style="left:658px;width:150px"><i>+</i>INCLINE</button>
+    <button class="key" id="btnFan" style="left:808px;width:200px">FAN<br><span class="lamp"></span><span class="lamp"></span><span class="lamp"></span><span class="lamp"></span></button>
+    <button class="key red" id="btnStop" style="left:1008px;width:260px"><span id="redLab">STOP</span></button>
+  </div>
+
+  <div class="paused" id="paused">
+    <div class="h">Workout paused</div>
+    <div class="s" id="pausedWhere">The belt has stopped.</div>
+    <button class="key go" id="btnResume" style="left:220px">RESUME</button>
+    <button class="key red" id="btnEnd" style="left:650px">END WORKOUT</button>
+  </div>
+</div>
+
+<!-- ===================== SUMMARY ======================================= -->
+<div class="screen sum" id="scSummary">
+  <div class="k0" id="sumKind">&mdash;</div>
+  <div class="h0" id="sumHead">Nice work</div>
+  <div class="sumcoach" id="sumCoach"></div>
+  <div class="stats" id="sumStats">
+    <div class="stat"><div class="k">TIME</div><div class="v" id="sumTime"></div></div>
+    <div class="stat"><div class="k">DISTANCE</div><div class="v"><span id="sumDist"></span><small data-u="dist">km</small></div></div>
+    <div class="stat"><div class="k">CLIMBED</div><div class="v"><span id="sumClimb"></span><small>m</small></div></div>
+    <div class="stat"><div class="k">CALORIES</div><div class="v"><span id="sumCals"></span></div></div>
+    <div class="stat"><div class="k">AVG SPEED</div><div class="v"><span id="sumAvg"></span><small data-u="speed">km/h</small></div></div>
+    <div class="stat"><div class="k">MAX INCLINE</div><div class="v"><span id="sumInc"></span><small>%</small></div></div>
+  </div>
+  <div class="card" style="left:60px"><div class="kk">HEART RATE</div>
+    <div class="hr" id="sumHr"></div><div id="sumZones"></div><div class="none" id="sumZonesNone"></div></div>
+  <img id="medal" src="clay/medal.webp" alt="">
+  <div class="card" style="right:60px"><div class="kk" id="sumGroundK">GROUND COVERED</div>
+    <canvas id="sumLand" width="378" height="104"></canvas>
+    <div id="sumBadges"></div></div>
+  <button class="key go dockkey" id="btnDone" style="left:440px;width:400px;font-size:32px">DONE</button>
+</div>
+
+<div class="boardnote" id="boardNote"></div>
+
+<div class="safety" id="safety">
+  <div class="frame"></div>
+  <div class="k">THE BELT HAS STOPPED</div>
+  <div class="h">Safety key removed</div>
+  <div class="s">Put the key back in, then hold the button for two seconds.</div>
+  <button class="key hold" id="btnKeyBack"><span class="track"><span class="fill" id="keyFill"></span></span><span class="lab">HOLD TO CARRY ON</span></button>
+</div>
+
+<div class="sleep" id="sleep"><img src="clay/moon.webp" alt=""><div class="t" id="sleepClock">&mdash;</div><div class="w">Tap to wake</div></div>
+
+<script src="stride-core.js"></script>
+<script>
+/* The settings screen is shared and brings its own look. This is that look in
+   clay: colours, type and corners, nothing it does. See STRIDE_SETTINGS_SKIN. */
+window.STRIDE_SETTINGS_SKIN = [
+  '.sx-root{background:#efebe0;color:#1d2f3a;font-family:"Space Grotesk",Roboto,"Helvetica Neue",Arial,sans-serif}',
+  '.sx-root::before{background:none}',
+  '.sx-rail{border-right:none;background:#a5cfbf}',
+  '.sx-title,.sx-h{font-weight:700;letter-spacing:-.02em}',
+  '.sx-nav{color:#1d2f3a;font-weight:500;border-left-color:transparent}',
+  '.sx-nav.sx-on{color:#fff8ec;background:#1f5777;border-left-color:#e4605c;font-weight:700}',
+  '.sx-nav.sx-down{background:rgba(31,87,119,.25)}',
+  '.sx-close{border:none;background:url(clay/slab-cream.webp) 0 0/100% 100% no-repeat;color:#1d2f3a;height:98px;font-weight:700;letter-spacing:.04em}',
+  '.sx-sub,.sx-d,.sx-pd,.sx-ub,.sx-gh,.sx-state,.sx-ro,.sx-bpm small,.sx-step .sx-v small,.sx-kb-peek .sx-kb-lbl{color:#51636b;font-weight:500}',
+  '.sx-gh{letter-spacing:.06em;font-weight:700}',
+  '.sx-n,.sx-pn,.sx-un{font-weight:700}',
+  '.sx-un{letter-spacing:.04em}',
+  '.sx-row{border-bottom-color:#d5cdbb}',
+  '.sx-scroll::-webkit-scrollbar-thumb{background:#b9b09c}',
+  '.sx-sw{background:#d5cdbb;border-color:#c3baa6}',
+  '.sx-sw i{background:#fffdf7;box-shadow:0 2px 4px rgba(29,47,58,.4)}',
+  '.sx-sw.sx-on{background:#5fa596;border-color:#4c8f81}',
+  '.sx-sw.sx-on i{background:#fffdf7}',
+  '.sx-seg{border-color:#d5cdbb;background:#f7f3e9}',
+  '.sx-seg button{color:#1d2f3a;font-weight:500;border-right-color:#d5cdbb}',
+  '.sx-seg button.sx-on{background:#1f5777;color:#fff8ec;font-weight:700}',
+  '.sx-step button,.sx-pill,.sx-person,.sx-dev,.sx-uicard,.sx-kb-row button{background:#f7f3e9;border-color:#d5cdbb;color:#1d2f3a;font-weight:700}',
+  '.sx-pill{letter-spacing:.03em}',
+  '.sx-step .sx-v,.sx-bpm{color:#1d2f3a;font-weight:700}',
+  '.sx-step button.sx-down,.sx-pill.sx-down,.sx-kb-row button.sx-down{background:#eba79b}',
+  '.sx-fld{background:#fffdf7;border-color:#c3baa6;color:#1d2f3a;font-weight:500}',
+  '.sx-fld:focus{border-color:#1f5777}',
+  '.sx-pill.sx-go,.sx-kb-row button.sx-go{background:#a5cfbf;border-color:#5fa596}',
+  '.sx-pill.sx-warn{border-color:#c9443f;color:#a5322d}',
+  '.sx-dot{background:#a59c88}',
+  '.sx-dot.sx-ok{background:#2f8f6b;box-shadow:none}',
+  '.sx-dot.sx-bad{background:#c9443f;box-shadow:none}',
+  '.sx-dot.sx-busy{background:#d98a11}',
+  '.sx-person.sx-on,.sx-dev.sx-on,.sx-uicard.sx-on{background:#a5cfbf;border-color:#1f5777}',
+  '.sx-person.sx-on .sx-pd,.sx-dev.sx-on .sx-d,.sx-uicard.sx-on .sx-ub{color:#1d2f3a}',
+  '.sx-av{background:#eba79b;border-color:transparent;color:#1d2f3a;font-weight:700}',
+  '.sx-person.sx-add,.sx-person.sx-add .sx-av{color:#51636b}',
+  '.sx-empty{border-color:#c3baa6;color:#51636b}',
+  '.sx-kb{background:#dccfbd;border-top-color:#c3b6a2}',
+  '.sx-kb-peek{background:#fffdf7;border-color:#1f5777}',
+  '.sx-kb-peek .sx-kb-val{color:#1d2f3a;font-weight:500}',
+  '.sx-kb-peek .sx-kb-car{color:#e4605c}',
+  '.sx-note{background:rgba(228,96,92,.12);border-left-color:#e4605c;color:#1d2f3a;font-weight:500}',
+  '.sx-ro b{color:#1d2f3a;font-weight:700}'
+].join('');
+</script>
+<script src="stride-settings.js"></script>
+<script>
+const standalone = STRIDE.stub();
+const $ = STRIDE.$, tap = STRIDE.tap, mmss = STRIDE.mmss, nf = STRIDE.nf;
+let suggestKph = 0;
+
+/* ---- clay figures --------------------------------------------------------
+   Each numeral's left edge and width on the sheet, which is 1182 x 144. */
+const GLYPH = {0:[0,108], 1:[112,65], 2:[181,95], 3:[280,98], 4:[382,108], 5:[494,97], 6:[595,102], 7:[701,97], 8:[802,99], 9:[905,101], ':':[1010,40], '-':[1054,80], '.':[1138,40]};
+function clay(el, text, h, colour) {
+  text = String(text).replace('−', '-');
+  if (el.clayText === text) return;
+  el.clayText = text;
+  const k = h / 144;
+  el.innerHTML = text.split('').map(c => { const g = GLYPH[c]; return !g ? '' :
+    '<i style="width:' + (g[1] * k).toFixed(1) + 'px;height:' + h + 'px;margin-right:' + ((c === '.' || c === ':' ? 5 : 2) * k).toFixed(1) + 'px;background-image:url(clay/digits-' + colour +
+    '.webp);background-size:' + (1182 * k).toFixed(1) + 'px ' + h + 'px;background-position:-' + (g[0] * k).toFixed(1) + 'px 0"></i>'; }).join('');
+}
+
+/* ---- modelling the hills -------------------------------------------------- */
+const ART = {};
+let artLeft = 0;
+['clay', 'tree-sea', 'tree-blush', 'tree-ocean', 'flag', 'slab-ocean', 'slab-sea', 'slab-coral', 'digits-ocean', 'digits-cream', 'digits-coral', 'track-lit', 'ball'].forEach(n => {
+  artLeft++;
+  ART[n] = new Image();
+  ART[n].onload = ART[n].onerror = () => { if (!--artLeft) artReady(); };
+  ART[n].src = 'clay/' + n + '.webp';
+});
+const SEA = '#74b3a5', PALE = '#aed3c4', OCEAN = '#2d6489', CREAM = '#ece0cd', CORAL = '#e4625d';
+
+/* One piece of clay: `shape` traces it, `edge` traces the lit side. */
+function lump(c, shape, edge, colour, shift, shade) {
+  c.save();
+  c.beginPath(); shape(c);
+  c.shadowColor = 'rgba(22,40,52,' + shade + ')'; c.shadowBlur = 13; c.shadowOffsetY = 3;
+  c.fillStyle = colour; c.fill();
+  c.shadowColor = 'transparent';
+  c.clip();
+  if (ART.clay.width) {
+    c.globalCompositeOperation = 'multiply';
+    c.drawImage(ART.clay, -shift, -shift * .37, 1640, 980);
+    c.globalCompositeOperation = 'source-over';
+  }
+  /* Lit from above: many faint strokes, so the light has no edge of its own. */
+  c.strokeStyle = 'rgba(255,252,240,.045)';
+  for (let w = 2; w <= 17; w += 1.5) { c.beginPath(); edge(c); c.lineWidth = w; c.stroke(); }
+  c.restore();
+}
+const trace = (c, f, x0, x1, first) => { for (let x = x0; x0 < x1 ? x <= x1 : x >= x1; x += x0 < x1 ? 4 : -4) { if (first) { c.moveTo(x, f(x)); first = false; } else c.lineTo(x, f(x)); } };
+const mound = (c, f, colour, shift, w, h) => lump(c, c => { trace(c, f, -8, w + 8, true); c.lineTo(w + 8, h + 8); c.lineTo(-8, h + 8); c.closePath(); }, c => trace(c, f, -8, w + 8, true), colour, shift, .38);
+const strip = (c, top, bottom, colour, shift, shade, x0, x1) => lump(c, c => { trace(c, top, x0, x1, true); trace(c, bottom, x1, x0); c.closePath(); }, c => trace(c, top, x0, x1, true), colour, shift, shade);
+
+/* The big one. X0 and X1 are the start and the finish on the glass. */
+const X0 = 74, X1 = 1186;
+let ridge = null;                     // f 0..1 -> y of the hilltop
+const wob = x => Math.sin(x / 47) * 1.6 + Math.sin(x / 19 + 1) * .9;
+const along = x => ridge((x - X0) / (X1 - X0));
+const crest = x => (along(x - 24) + 2 * along(x - 12) + 3 * along(x) + 2 * along(x + 12) + along(x + 24)) / 9 + wob(x);
+const pathTop = x => crest(x) + 20 + Math.sin(x / 90) * 2, pathLow = x => pathTop(x) + 29 + Math.sin(x / 61 + 2) * 2.5;
+function landscape() {
+  const c = $('land').getContext('2d'), l = $('litPath').getContext('2d');
+  c.clearRect(0, 0, 1280, 800); l.clearRect(0, 0, 1280, 800);
+  if (!planHill) return;
+  mound(c, crest, SEA, 40, 1280, 800);
+  /* A tree in the middle of each long enough stretch, two in the longest. */
+  const kinds = ['tree-ocean', 'tree-blush', 'tree-sea', 'tree-blush', 'tree-ocean', 'tree-sea'], tall = [92, 70, 84, 64, 78, 90, 68], at = [];
+  [0].concat(planPins).forEach((p, i, all) => { const n = all[i+1] - p;
+    if (n > .11) at.push(p + n * .34, p + n * .66); else if (n > .055) at.push(p + n * .5); });
+  at.forEach((f, i) => {
+    const t = ART[kinds[i % 6]], h = tall[i % 7], x = X0 + (X1 - X0) * f;
+    if (!t.width) return;
+    const w = h * t.width / t.height, y = crest(x) + 11;
+    c.save(); c.translate(x + 15, y - 2); c.scale(1, .2); c.beginPath(); c.arc(0, 0, 26, 0, 7); c.fillStyle = 'rgba(22,40,52,.22)'; c.fill(); c.restore();
+    c.drawImage(t, x - w / 2, y - h, w, h);
+  });
+  if (ART.flag.width) c.drawImage(ART.flag, X1 - 12, crest(X1) - 88, 83, 104);
+  strip(c, pathTop, pathLow, CREAM, 210, .5, -8, 1288);
+  strip(l, pathTop, pathLow, CORAL, 210, 0, -8, 1288);
+  /* A pebble where each stretch ends. */
+  planPins.forEach(p => {
+    if (p > .995) return;
+    const x = X0 + (X1 - X0) * p, y = (pathTop(x) + pathLow(x)) / 2;
+    [c, l].forEach(k => {
+      k.save(); k.shadowColor = 'rgba(22,40,52,.5)'; k.shadowBlur = 5; k.shadowOffsetY = 3;
+      const g = k.createRadialGradient(x - 3, y - 4, 1, x, y, 9); g.addColorStop(0, '#5b93b8'); g.addColorStop(1, '#235475');
+      k.fillStyle = g; k.beginPath(); k.arc(x, y, 8, 0, 7); k.fill(); k.restore();
+    });
+  });
+  /* Two nearer hills, kept clear of the path however low it runs. */
+  const clear = (x, y) => { let s = 0; for (let d = -48; d <= 48; d += 12) s += Math.max(pathLow(x + d) + 30, y(x + d)); return s / 9; };
+  mound(c, x => clear(x, x => 668 - 104 * Math.exp(-Math.pow((x - 1000) / 300, 2))) + wob(x + 300), OCEAN, 120, 1280, 800);
+  mound(c, x => clear(x, x => 688 - 60 * Math.exp(-Math.pow((x - 250) / 280, 2)) - 26 * Math.exp(-Math.pow((x - 1240) / 160, 2))) + wob(x + 90), PALE, 330, 1280, 800);
+}
+/* The same clay at the size of a card. */
+function miniature(cv, e, colour, lit) {
+  const w = cv.width, h = cv.height, c = cv.getContext('2d'), y = hill(e, h, h * .14, h * .3).y, f = x => y(x / w);
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = '#e3ece6'; c.fillRect(0, 0, w, h);
+  mound(c, x => h * .62 - h * .16 * Math.sin(x / w * 5 + 1), '#eab3a8', 500, w, h);
+  mound(c, f, colour, 60, w, h);
+  strip(c, x => f(x) + 6, x => f(x) + 15, lit, 210, .4, -8, w + 8);
+}
+
+function artReady() { redo.forEach(f => f()); }
+const redo = [];
+
+/* ---- which place ---------------------------------------------------------- */
+let place = 'setup';
+function go(where) {
+  if (where === place) return;
+  document.body.classList.remove(place);
+  document.body.classList.add(place = where);
+  lastF = -1;
+}
+
+/* ---- along the hills ------------------------------------------------------ */
+let lastF = -1;
+function drawPath(f) {
+  if (!ridge || Math.abs(f - lastF) < .0003) return;
+  lastF = f;
+  const x = X0 + (X1 - X0) * f, y = (pathTop(x) + pathLow(x)) / 2 + 3;
+  const a = Math.atan2(crest(x + 26) - crest(x - 26), 52) * 180 / Math.PI;
+  $('litBox').style.width = (f >= 1 ? 1280 : x).toFixed(1) + 'px';
+  $('shoe').style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + a.toFixed(1) + 'deg)';
+}
+let signAt = '';
+function plant(f, name, grade) {
+  const key = f + name + grade;
+  if (key === signAt) return;
+  signAt = key;
+  const x = Math.max(104, Math.min(1176, X0 + (X1 - X0) * f));
+  $('sign').style.transform = 'translate(' + x.toFixed(0) + 'px,' + (crest(x) + 12).toFixed(0) + 'px)';
+  $('signName').textContent = name; $('signGrade').textContent = grade;
+}
+
+/* ---- round the track ------------------------------------------------------
+   [inner x, inner y, outer x, outer y] of the lane, anticlockwise from the
+   start line, solved from the plate's own pixels and evened out in perspective. */
+const LANE = [[639.5,563.3,639.5,607.5],[655.8,563.0,664.5,606.2],[672.3,563.1,689.4,605.5],[688.7,563.5,714.4,606.0],[705.1,564.0,739.4,607.0],[721.5,564.1,764.4,607.1],[738.2,563.9,789.1,606.2],[754.6,563.6,814.1,605.8],[771.1,563.1,839.1,605.2],[787.7,562.8,863.8,604.4],[804.4,562.4,888.4,603.5],[821.7,562.0,912.2,601.8],[839.6,561.6,935.3,599.7],[858.2,561.1,957.4,597.0],[877.6,560.4,978.5,593.7],[897.3,559.3,998.5,589.7],[917.1,557.4,1017.3,584.7],[936.8,554.8,1034.8,578.9],[956.0,551.6,1051.5,572.7],[973.8,547.4,1067.1,565.7],[990.7,542.3,1081.0,557.9],[1006.1,536.4,1093.5,549.5],[1019.2,529.7,1104.3,540.5],[1030.2,522.4,1113.3,531.0],[1039.3,514.5,1120.1,521.1],[1045.8,506.2,1124.5,511.0],[1049.5,497.7,1126.2,500.7],[1050.9,489.1,1126.0,490.4],[1049.9,480.6,1124.1,480.4],[1047.0,472.3,1120.1,470.5],[1042.4,464.2,1114.7,461.0],[1035.6,456.5,1107.9,451.9],[1027.6,449.3,1099.4,443.3],[1018.4,442.5,1089.4,435.1],[1008.1,436.2,1078.1,427.5],[996.8,430.4,1065.7,420.4],[984.8,425.0,1052.6,413.8],[971.9,420.1,1039.0,407.7],[957.8,416.0,1024.7,402.2],[943.6,412.3,1009.7,397.2],[929.3,408.9,994.1,392.6],[914.5,406.1,978.1,388.6],[899.1,404.0,961.6,385.3],[883.8,402.3,944.6,382.5],[868.4,400.9,927.6,379.9],[852.4,400.1,910.7,377.8],[836.8,399.7,893.3,376.2],[821.8,399.3,875.1,375.2],[807.2,398.8,856.6,374.3],[792.6,398.5,838.1,373.7],[778.0,398.4,819.4,373.5],[763.5,398.6,800.8,373.6],[748.8,399.1,782.3,373.7],[734.1,399.7,763.8,373.9],[719.6,400.1,745.1,374.2],[705.4,399.9,726.1,374.2],[691.1,399.5,707.2,373.8],[676.7,399.2,688.3,373.4],[662.4,399.0,669.5,373.3],[648.0,399.1,650.6,373.3],[633.6,399.3,631.8,373.4],[619.3,399.6,612.9,373.8],[604.9,399.5,594.1,373.9],[590.5,399.5,575.3,373.9],[576.2,399.7,556.4,374.0],[562.0,399.9,537.3,373.8],[548.0,400.4,518.1,373.8],[533.6,400.2,499.3,373.8],[519.2,400.1,480.5,373.8],[504.8,400.1,461.6,373.9],[490.1,399.9,443.0,374.1],[475.2,399.8,424.7,374.5],[460.4,400.0,406.3,375.2],[445.1,399.9,388.4,376.0],[429.1,399.7,371.1,377.1],[412.8,399.9,354.2,378.7],[396.7,400.6,337.4,380.7],[380.9,401.9,320.8,383.4],[364.6,403.4,304.8,386.3],[348.8,405.6,289.0,389.9],[333.7,408.5,273.6,394.1],[318.7,411.9,258.6,398.8],[303.7,415.5,244.2,403.8],[290.0,420.0,230.2,409.4],[277.6,425.2,217.1,415.7],[266.3,431.1,205.1,422.8],[256.3,437.5,193.9,430.3],[247.5,444.3,183.4,438.2],[239.6,451.5,173.9,446.6],[232.8,459.1,165.5,455.3],[228.2,467.1,158.8,464.6],[225.2,475.3,153.5,474.2],[224.0,483.8,149.9,484.1],[224.9,492.3,148.1,494.3],[228.0,500.9,147.7,504.6],[233.3,509.3,149.5,515.0],[240.6,517.5,153.4,525.3],[249.7,525.3,159.2,535.4],[261.5,532.5,167.6,545.1],[275.1,539.1,178.1,554.3],[290.6,544.8,190.5,562.9],[308.1,549.5,204.9,570.5],[325.9,553.5,221.3,577.4],[344.9,556.5,238.6,583.5],[364.9,558.5,256.9,588.7],[384.9,560.0,276.0,593.4],[404.3,561.1,296.5,597.4],[423.2,561.7,318.2,600.5],[441.0,562.5,341.2,603.0],[457.8,563.3,365.5,604.7],[474.6,563.9,390.0,606.0],[491.5,564.3,414.4,607.2],[508.3,564.2,439.0,607.7],[525.1,563.9,463.8,607.8],[541.2,563.7,489.1,607.2],[557.3,563.8,514.5,606.4],[573.5,564.0,539.7,606.2],[590.1,564.3,564.5,607.0],[606.8,564.0,589.3,607.9],[623.2,563.8,614.4,608.2],[639.5,563.3,639.5,607.5]];
+function laneAt(f) {
+  const q = Math.max(0, Math.min(1, f)) * (LANE.length - 1), i = Math.min(LANE.length - 2, Math.floor(q)), k = q - i;
+  return { i: i, p: LANE[i].map((v, j) => v + (LANE[i+1][j] - v) * k) };
+}
+/* Generous at the sides, exact at the leading edge: the picture has the edges. */
+function lanePath(f) {
+  const a = laneAt(f), wide = p => { const dx = (p[2] - p[0]) * .2, dy = (p[3] - p[1]) * .2; return [p[0] - dx, p[1] - dy, p[2] + dx, p[3] + dy]; };
+  const pts = LANE.slice(0, a.i + 1).concat([a.p]).map(wide);
+  return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1))
+    .concat(pts.reverse().map(p => p[2].toFixed(1) + ' ' + p[3].toFixed(1))).join('L') + 'Z';
+}
+$('startLine').setAttribute('d', 'M' + LANE[0][0] + ' ' + (LANE[0][1] + 3) + 'L' + LANE[0][2] + ' ' + (LANE[0][3] - 3));
+let rolled = 0, ballX = null;
+function drawLane(f) {
+  if (Math.abs(f - lastF) < .0003) return;
+  /* Over the line: the finished lap glows and fades as the next one starts. */
+  if (lastF > .9 && f < .1) $('laneFull').animate([{opacity: 1}, {opacity: 0}], {duration: 2800, easing: 'ease-in'});
+  lastF = f;
+  $('lane').setAttribute('d', f > 0 ? lanePath(f) : '');
+  const p = laneAt(f).p, x = (p[0] + p[2]) / 2, y = (p[1] + p[3]) / 2, z = .66 + .34 * Math.max(0, Math.min(1, (y - 385) / 200));
+  /* It rolls as far as it travels: 24 frames to one turn. */
+  if (ballX !== null) rolled += (x - ballX) / (Math.PI * 58 * z) * 24;
+  ballX = x;
+  $('ballB').style.backgroundPosition = -58 * (((Math.round(rolled) % 24) + 24) % 24) + 'px 0';
+  $('ball').style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + z.toFixed(2) + ')';
+}
+
+/* One per segment for a template. A route arrives as 25 m steps, so its points
+   are where the ground changes its mind: up, level, down. */
+function pinFracs(steps, total) {
+  let cuts = [];
+  if (steps.length <= 12) cuts = steps.map(s => s.end / total);
+  else {
+    const kind = v => v >= 1 ? 1 : v <= -1 ? -1 : 0;
+    for (let i = 1; i < steps.length; i++)
+      if (kind(steps[i].incline) !== kind(steps[i-1].incline)) cuts.push(steps[i].start / total);
+    cuts.push(1);
+    while (cuts.length > 11) {
+      let w = 0, best = 9;
+      for (let i = 0; i < cuts.length - 1; i++) { const d = cuts[i+1] - cuts[i]; if (d < best) { best = d; w = i; } }
+      cuts.splice(w, 1);
+    }
+  }
+  return cuts;
+}
+
+/* ---- ground ----------------------------------------------------------------
+   Height, not gradient: a climb goes up, a descent comes down, a flat is flat.
+   A route's steps are metres. A template's are seconds, so there the grade is
+   integrated over time, with the deck's own ramp, and a steady pace assumed for
+   the shape alone. The metres printed under it come off the odometer. */
+function ground(steps, timed) {
+  const N = 240, total = steps.length ? steps[steps.length-1].end || 1 : 1, dx = total / N, e = [0];
+  let g = timed || !steps.length ? 0 : steps[0].incline, k = 0;
+  for (let i = 1; i <= N; i++) {
+    const x = (i - .5) * dx;
+    while (k < steps.length - 1 && x > steps[k].end) k++;
+    const want = steps.length ? steps[k].incline : 0, most = timed ? dx / 3 : 99;
+    g += Math.max(-most, Math.min(most, want - g));
+    e.push(e[i-1] + g / 100 * dx);
+  }
+  return e.map((_, i) => { let s = 0, n = 0;
+    for (let d = -6; d <= 6; d++) { const w = 7 - Math.abs(d); s += w * e[Math.max(0, Math.min(N, i + d))]; n += w; }
+    return s / n; });
+}
+/* Height across the ground, as a y on the glass. Under 3 m of rise is drawn as
+   what it is, nearly flat, rather than stretched into a mountain. */
+function hill(e, H, pad, base) {
+  const hi = Math.max.apply(null, e), lo = Math.min.apply(null, e), span = Math.max(hi - lo, 3);
+  return { y: f => { const q = Math.max(0, Math.min(1, f)) * (e.length - 1), i = Math.floor(q), v = e[i] + ((e[i+1] == null ? e[i] : e[i+1]) - e[i]) * (q - i);
+    return H - base - (v - lo) / span * (H - base - pad); } };
+}
+
+/* Metres up and metres down, separately, off the odometer the way
+   STRIDE.adapt does its climb. */
+let upM = 0, downM = 0, lastD = 0;
+function odometer(s) {
+  const d = s.session.distance;
+  if (d < lastD - 1 || s.phase === 'welcome') { upM = downM = 0; }
+  else if (d > lastD) { const r = (d - lastD) * s.belt.incline / 100; if (r > 0) upM += r; else downM -= r; }
+  lastD = d;
+}
+
+/* A template is a rhythm, not a place: ridden end to end it is one long ramp, and
+   its easy stretches vanish into it. Most of the average climb is taken out, so
+   hard stretches rise and easy ones fall. A route is a real place, left alone. */
+function relief(e, timed) {
+  return timed ? e.map((v, i) => v - (e[e.length-1] - e[0]) * .72 * i / (e.length - 1)) : e;
+}
+let planName = '', planTotal = 0, planHill = null, planByMetres = false, planPins = [], planGround = null;
+window.plan = function(p) {
+  const steps = STRIDE.setPlan(p);
+  planName = (p && p.name) || '';
+  const prof = STRIDE.profile(steps);
+  planTotal = prof.total; planByMetres = !!prof.byDistance;
+  if (!steps.length) { planHill = null; planPins = []; return; }
+  planPins = pinFracs(steps, planTotal);
+  planGround = relief(ground(steps, !planByMetres), !planByMetres);
+  planHill = hill(planGround, 800, 392, 205);
+  ridge = planHill.y;
+  lastF = -1; signAt = '';
+  landscape();
+  miniature($('sumLand'), planGround, SEA, CORAL);
+};
+redo.push(() => { if (planHill) { landscape(); miniature($('sumLand'), planGround, SEA, CORAL); } });
+
+/* ---- setup --------------------------------------------------------------- */
+const STEPS = {profile:'stProfile', control:'stControl', plan:'stPlan'};
+const flow = STRIDE.flow((step, f) => {
+  Object.keys(STEPS).forEach(k => $(STEPS[k]).classList.toggle('gone', k !== step));
+  $('btnBack').classList.toggle('gone', step === 'profile');
+  // BEGIN only exists on the plan step; every other step commits by
+  // tapping the thing you chose.
+  $('btnBegin').classList.toggle('gone', step !== 'plan');
+  // The routes card only exists when there are routes, and they can arrive
+  // over MQTT while this screen is open — so it is decided on arrival at the
+  // step, not once at load.
+  if (step === 'control') refreshControl();
+});
+
+/* Read from Settings, never written here. A name offered on this picker
+   that Settings does not have is a walker who silently gets no coaching
+   and no history — coaching and recording are per person now. Rebuilt
+   whenever settings close, because somebody may have just been added. */
+function buildPeople(){
+  $('people').innerHTML = '';
+  STRIDE.profiles().forEach(name => {
+    const b = document.createElement('button');
+    b.className = 'slab';
+    b.innerHTML = '<span class="nm">' + STRIDE.esc(name) + '</span>';
+    if (name.length > 8) b.style.fontSize = '27px';
+    tap(b, () => flow.setProfile(name));
+    $('people').appendChild(b);
+  });
+}
+buildPeople();
+document.addEventListener('stride-settings-closed', buildPeople);
+
+STRIDE.DURATIONS.forEach(m => {
+  const b = document.createElement('button');
+  b.className = 'slab' + (m === flow.minutes ? ' pick' : '');
+  b.innerHTML = '<span class="nm">' + STRIDE.durationLabel(m) + '</span>';
+  tap(b, () => {
+    flow.setMinutes(m);
+    [].forEach.call($('mins').children, c => c.classList.toggle('pick', c === b));
+  });
+  $('mins').appendChild(b);
+});
+
+/* A route card wears its own elevation. A template card wears its gradient: as
+   elevation all four are one long climb, and the point of a picker is telling
+   them apart. `routeId` is what earns the loop mark. */
+function card(name, blurb, e, chosen, onPick, routeId) {
+  const b = document.createElement('button');
+  b.className = 'slab' + (chosen ? ' pick' : '');
+  b.innerHTML = '<span class="nm">' + STRIDE.esc(name) + '</span><span class="bl">' + STRIDE.esc(blurb) + '</span>' +
+    (routeId ? STRIDE.loopMark(flow.looped(routeId)) : '') + '<canvas width="330" height="' + (routeId ? 156 : 112) + '"></canvas>';
+  miniature(b.querySelector('canvas'), e, SEA, CORAL);
+  tap(b, (ev) => {
+    // One handler for both halves of the card. See stride-core tappedLoop().
+    if (routeId && STRIDE.tappedLoop(ev)) { flow.toggleLoop(routeId); renderPlan(); return; }
+    onPick();
+    renderPlan();
+  });
+  $('shapes').appendChild(b);
+}
+
+function shapeOf(pts) {
+  const n = pts.length - 1, raw = [];
+  for (let i = 0; i <= 90; i++) { const q = i / 90 * n, k = Math.min(n - 1, Math.floor(q)); raw.push(pts[k] + (pts[k+1] - pts[k]) * (q - k)); }
+  return raw.map((_, i) => { let s = 0, c = 0; for (let d = -3; d <= 3; d++) if (raw[i+d] != null) { s += raw[i+d]; c++; } return s / c; });
+}
+
+function renderPlan() {
+  $('shapes').innerHTML = '';
+  const routes = flow.pickingRoute();
+  $('stPlan').classList.toggle('routes', routes);
+  $('planAsk').textContent = routes ? 'Which route?' : 'How long?';
+  if (routes) {
+    flow.routes().slice(0, 4).forEach(r => {
+      const on = flow.looped(r.id), km = (r.distance_m || 0) / 1000 * (on ? 2 : 1);
+      const up = on ? STRIDE.loopedClimb(r) : (r.climb_m || 0);
+      let steps = (r.segments || []).map(s => ({start: s[0], end: s[1], incline: s[2]}));
+      if (on && steps.length) {
+        const far = steps[steps.length-1].end;
+        steps = steps.concat(steps.slice().reverse().map(s => ({start: 2*far - s.end, end: 2*far - s.start, incline: -s.incline})));
+      }
+      card(r.name || 'Route', STRIDE.kmText(km) + ' · ' + Math.round(up) + ' m of climb' + (on ? ' · out and back' : ''),
+           ground(steps, false), r.id === flow.route, () => flow.setRoute(r.id), r.id);
+    });
+    return;
+  }
+  STRIDE.SHAPES.forEach(s => card(s.name, s.blurb,
+    shapeOf(s.points),
+    s.id === flow.shape, () => flow.setShape(s.id)));
+}
+
+/* The third card appears only when there is something behind it. Offering
+   "My routes" to somebody with none is a dead end with an explanation
+   attached, and settings is where that explanation belongs. */
+function refreshControl() {
+  $('pickRoutes').classList.toggle('gone', flow.routes().length === 0);
+  $('controlAsk').textContent =
+    flow.routes().length ? 'On your own, guided, or one of yours?' : 'On your own, or guided?';
+}
+
+renderPlan();
+redo.push(renderPlan);
+
+tap($('pickCasual'), () => flow.setControl('casual'));
+tap($('pickGuided'), () => { flow.setControl('guided'); renderPlan(); });
+tap($('pickRoutes'), () => { flow.setControl('routes'); renderPlan(); });
+tap($('btnBack'),    () => flow.back());
+/* Tapping the suggestion takes it. It was read-only, so accepting the
+   coach's number meant holding + until you got there. */
+tap($('suggest'), () => { if (suggestKph > 0) Stride.setSpeed(suggestKph); });
+/* Tapping a plan used to arm the belt immediately, so choosing a shape and
+   then a duration was impossible — the walk had already started. Selection
+   and starting are separate now. */
+tap($('btnBegin'), () => flow.commit());
+
+/* ---- settings ------------------------------------------------------------ */
+/* The settings screen is shared by every interface — see
+   stride-settings.js. This document keeps the button and nothing else;
+   eight sections of real configuration maintained in five places is how
+   the copy nobody opens stops matching the store. */
+tap($('btnSettings'), () => STRIDE_SETTINGS.open());
+
+/* ---- controls ------------------------------------------------------------ */
+let shownScreen = null, shownPhase = null;
+
+tap($('btnLead'), () => STRIDE.pressLead(shownPhase));
+tap($('btnStop'), () => {
+  // Acts on the belt first, asks second. Never the other way round.
+  if (STRIDE.pressRed(shownPhase)) $('paused').classList.add('on');
+});
+tap($('btnResume'), () => { $('paused').classList.remove('on'); Stride.resume(); });
+tap($('btnEnd'),    () => { if (STRIDE.pressEnd()) $('paused').classList.remove('on'); });
+tap($('btnDone'),   () => Stride.home());
+tap($('btnFan'),    () => Stride.fan());
+
+STRIDE.stepper($('btnSpeedUp'),     d => Stride.speed(STRIDE.speedStep(d)),    0.1, 0.5);
+STRIDE.stepper($('btnSpeedDown'),   d => Stride.speed(-STRIDE.speedStep(d)),   0.1, 0.5);
+STRIDE.stepper($('btnInclineUp'),   d => Stride.incline(d),  0.5, 0.5);
+STRIDE.stepper($('btnInclineDown'), d => Stride.incline(-d), 0.5, 0.5);
+STRIDE.hold($('btnKeyBack'), 2000, () => Stride.ackDmk(),
+            p => { $('keyFill').style.width = (p * 100) + '%'; });
+
+/* ---- coach --------------------------------------------------------------- */
+let coachTimer = null;
+tap($('coach'), () => {
+  $('coach').classList.remove('show');
+  clearTimeout(coachTimer);
+  Stride.hushCoach();
+});
+window.coach = function(c){
+  const line = (c && c.line) || '';
+  if (!line) return;
+  /* Only over the walk. The ribbon is docked in the live screen's own band and
+     has no place to be anywhere else — a line that Home Assistant answers a
+     few seconds late, after the belt has stopped, used to land on top of the
+     summary. showScreen already clears it on the way out; this stops one
+     arriving afterwards. The closing line has its own place on the summary and
+     comes down a different road — see sumCoach. */
+  if (shownScreen !== 'scLive') return;
+  $('coachText').textContent = line;
+  $('coach').classList.add('show');
+  clearTimeout(coachTimer);
+  coachTimer = setTimeout(() => $('coach').classList.remove('show'),
+                          Math.min(18000, Math.max(9000, 5000 + line.length * 90)));
+};
+
+/* ---- sleep --------------------------------------------------------------- */
+const SLEEP_AFTER_MS = 5 * 60 * 1000;
+/* performance.now(), not Date.now(): this is a duration, and the console's
+   clock is not a reliable way to measure one. The board boots with its RTC at
+   2009 and NTP corrects it a minute or two later — a seventeen-year jump, mid
+   session, that made "time since the last touch" dwarf any threshold and put
+   the screen to sleep on the spot. STRIDE now starts at boot, so it is awake
+   for that jump every single time. Monotonic here for the same reason the
+   Kotlin uses elapsedRealtime() everywhere. */
+let lastTouch = performance.now(), asleep = false;
+$('sleep').addEventListener('touchstart', e => { e.preventDefault(); wake(); }, {passive:false});
+$('sleep').addEventListener('mousedown',  e => { e.preventDefault(); wake(); });
+function wake(){
+  lastTouch = performance.now();
+  if (!asleep) return;
+  /* The tap wakes the panel; the machine behind it is a second question, and
+     only asked when there is one to ask. See STRIDE.wakeStep. */
+  STRIDE.wakeStep($('sleep'), function(){
+    asleep = false;
+    STRIDE.suppress(500);
+    $('sleep').classList.remove('on');
+  });
+}
+document.addEventListener('touchstart', () => { lastTouch = performance.now(); }, {capture:true, passive:true});
+document.addEventListener('mousedown',  () => { lastTouch = performance.now(); }, {capture:true});
+setInterval(() => {
+  const restful = shownScreen === 'scSetup' || shownScreen === 'scSummary' || shownScreen === null;
+  if (!asleep && restful && performance.now() - lastTouch > STRIDE.sleepMs()){
+    // Settings sits above the sleep screen. Sleeping underneath it left a
+    // dimmed panel that taps on Settings could never wake, so close it first.
+    if (window.STRIDE_SETTINGS && STRIDE_SETTINGS.isOpen()) STRIDE_SETTINGS.close();
+    asleep = true;
+    $('sleep').classList.add('on');
+    Stride.dim(true);
+  }
+}, 5000);
+
+/* ---- screens ------------------------------------------------------------- */
+function showScreen(id){
+  if (id === shownScreen) return;
+  ['scSetup','scLive','scSummary'].forEach(s => $(s).classList.toggle('on', s === id));
+  if (id === 'scSetup'){ flow.reset(); STRIDE.resetDerived(); }
+  if (id !== 'scSetup') STRIDE_SETTINGS.close();
+  if (id !== 'scLive'){ $('paused').classList.remove('on'); $('coach').classList.remove('show'); }
+  lastTouch = performance.now();
+  shownScreen = id;
+}
+
+/* The heart beats at the rate it is reading. Written only when that changes:
+   reassigning animation-duration restarts it. */
+let shownBpm = -1;
+function renderHeart(bpm) {
+  bpm = bpm || 0;
+  if (bpm === shownBpm) return;
+  shownBpm = bpm;
+  $('hrTop').style.display = bpm ? '' : 'none';
+  $('hrTopN').textContent = bpm || '';
+  $('hr').textContent = bpm || '—';
+  const beat = STRIDE.beatStyle(bpm);
+  $('heart').style.animationDuration = beat;
+  $('heart').style.animationPlayState = beat ? 'running' : 'paused';
+}
+
+window.render = function(raw) {
+  const s = STRIDE.adapt(raw);
+  const screen = STRIDE.screenFor(s);
+  odometer(s);
+
+  $('safety').classList.toggle('on', s.safetyKey === 'out');
+  const bn = $('boardNote');
+  bn.classList.toggle('on', s.board !== 'ok');
+  bn.classList.toggle('quiet', s.board === 'quiet');
+  if (s.board !== 'ok') bn.textContent = s.board === 'locked'
+    ? 'BOARD LOCKED · AUTHENTICATING' : 'BOARD NOT ANSWERING · SHOWING LAST KNOWN READINGS';
+
+  /* The name, not the steps: Kotlin clears a plan without pushing an empty one,
+     so after a guided workout this page still holds the old ground. */
+  const planned = !!s.plan.name && s.plan.steps.length > 0 && !!planHill;
+  go(screen === 'welcome' ? 'setup' : planned ? 'hills' : 'track');
+  document.body.classList.toggle('done', screen === 'summary');
+  if (screen === 'welcome') { showScreen('scSetup'); shownPhase = s.phase; return; }
+
+  const guided = s.control === 'guided';
+  if (screen === 'summary') { showScreen('scSummary'); renderSummary(s, planned); shownPhase = s.phase; return; }
+
+  showScreen('scLive');
+  shownPhase = s.phase;
+  const timed = s.phase === 'warmup' || s.phase === 'cooldown';
+
+  $('tagLeft').textContent = clockNow() + (s.profile ? '  ·  ' + s.profile : '');
+  $('badge').textContent =
+      s.phase === 'warmup'   ? 'WARMING UP'
+    : s.phase === 'cooldown' ? 'COOLING DOWN'
+    : s.phase === 'paused'   ? 'PAUSED'
+    : s.ramping === 'resuming' ? 'RESUMING'
+    : 'WORKING OUT';
+  $('badge').classList.toggle('calm', s.phase !== 'active');
+
+  clay($('speed'), STRIDE.spd(s.belt.speed), 100, 'ocean');
+  clay($('incline'), s.belt.incline.toFixed(1), 100, 'ocean');
+  $('inclineNote').textContent = !guided ? 'target ' + s.targets.incline.toFixed(1) + ' · yours'
+    : 'target ' + s.targets.incline.toFixed(1) + (s.targets.inclineAuto ? ' · auto' : ' · yours for now');
+  const suggesting = guided && !timed && s.targets.suggest > 0;
+  suggestKph = suggesting ? s.targets.suggest : 0;
+  $('suggest').classList.toggle('off', !suggesting);
+  if (suggesting) $('suggest').textContent = 'try ' + STRIDE.spd(s.targets.suggest) + ' ' + STRIDE.spdUnit();
+
+  $('dist').textContent  = STRIDE.km(s.session.distance);
+  $('cals').textContent  = nf(s.session.calories);
+  $('climb').textContent = Math.round(upM);
+  renderHeart(s.session.pulse);
+
+  const lamps = $('btnFan').querySelectorAll('.lamp');
+  /* Three speeds, then a blue one for AUTO, lit by itself: the board picks the speed. */
+  for (let i = 0; i < 3; i++) lamps[i].classList.toggle('on', s.fan < 4 && i < s.fan);
+  lamps[3].classList.toggle('auto', s.fan === 4);
+  $('leadLab').textContent = STRIDE.leadLabel(s.phase);
+  const red = STRIDE.redLabel(s.phase);
+  $('redLab').textContent = red;
+  $('btnStop').classList.toggle('long', red.length > 6);
+  const moving = s.phase === 'active' || timed;
+  $('btnSpeedUp').classList.toggle('mute', !moving);
+  $('btnSpeedDown').classList.toggle('mute', !moving);
+  document.body.classList.toggle('idle', !moving);
+
+  /* The clay clock is the time left while easing in or out, and the time so far
+     on a manual workout. On a plan the stretch you are in has the room. */
+  const clock = timed || !planned;
+  $('hero').style.display = clock ? '' : 'none';
+  $('seg').style.display = clock ? 'none' : '';
+  if (clock) {
+    clay($('heroClock'), mmss(timed ? s.phaseLeft : s.session.elapsed), 80, timed ? 'coral' : 'ocean');
+    $('heroNote').textContent = s.phase === 'cooldown' ? 'Easing off, then the belt stops'
+      : s.phase === 'warmup' ? (s.plan.name ? planName + ' starts when this reaches zero' : 'Then it is all yours') : '';
+  }
+  const laps = !planned && !timed;
+  $('firstK').textContent = laps ? 'LAPS' : 'TIME';
+  $('first').textContent = laps ? s.session.laps : mmss(s.session.elapsed);
+
+  $('sign').style.display = timed ? 'none' : '';
+  if (planned) {
+    drawPath(s.phase === 'warmup' ? 0 : s.phase === 'cooldown' ? 1 : Math.min(1, s.plan.elapsed / (planTotal || 1)));
+    if (!timed) {
+      $('segName').textContent = s.segment.name || planName;
+      $('segMeta').textContent = (s.plan.loops ? 'lap ' + s.plan.lap + ' · ' : '') + planName + ' · ' +
+        s.segment.index + ' of ' + s.segment.count + ' · ' + s.segment.leftLabel + ' left';
+      const last = s.segment.index >= s.segment.count, now = s.plan.steps[s.segment.index - 1];
+      plant(last || !now ? 1 : now.end / planTotal,
+        last ? (s.plan.loops ? 'Round again' : 'Finish') : s.segment.nextName || (s.plan.steps[s.segment.index] || {}).label || 'Next',
+        last && !s.plan.loops ? '' : nextGrade(s) + '%');
+    }
+  } else {
+    drawLane(s.phase === 'warmup' ? 0 : s.session.lapFraction);
+    $('infield').style.display = s.phase === 'warmup' ? 'none' : '';
+    clay($('lapNo'), s.session.laps + 1, 88, 'cream');
+    $('lapLeft').innerHTML = Math.round(400 - s.session.lapFraction * 400) + ' m<br>to the line';
+  }
+
+  $('paused').classList.toggle('on', s.phase === 'paused');
+  if (s.phase === 'paused') $('pausedWhere').textContent =
+    (STRIDE.pausedEnd($('btnEnd'), s.ramping, 'END WORKOUT') ? 'The belt is slowing  ·  ' : '') +
+    (guided && s.segment.name ? s.segment.name + ' · ' : '') + STRIDE.km(s.session.distance) + ' ' + STRIDE.distUnit() + ' in · ' + mmss(s.session.elapsed);
+};
+
+function nextGrade(s) {
+  const st = s.plan.steps[s.segment.index];
+  return st ? st.incline : s.segment.nextIncline;
+}
+
+/* Built when the summary arrives and again only if what it says changes: the
+   coach's line and the achievements can land a moment after the belt stops. */
+let sumKey = '';
+function renderSummary(s, planned) {
+  const key = JSON.stringify([s.session, s.summaryLine, s.plan.name]);
+  $('sign').style.display = $('infield').style.display = 'none';
+  if (planned) drawPath(1); else drawLane(1);
+  if (key === sumKey) return;
+  sumKey = key;
+  $('sumKind').textContent = (s.plan.name || 'Workout') + ' complete';
+  $('sumHead').textContent = 'Nice work' + (s.profile ? ', ' + s.profile : '');
+  $('sumCoach').textContent = s.summaryLine || '';
+  $('sumTime').textContent = mmss(s.session.elapsed);
+  $('sumDist').textContent = STRIDE.km(s.session.distance);
+  $('sumClimb').textContent = Math.round(upM);
+  $('sumCals').textContent = nf(s.session.calories);
+  $('sumAvg').textContent = STRIDE.spd(s.session.avgSpeed);
+  $('sumInc').textContent = s.session.maxIncline.toFixed(1);
+
+  const avg = s.session.avgPulse, peak = s.session.maxPulse, rows = STRIDE.zoneRows(s.session.zones);
+  $('sumHr').innerHTML = avg > 0 ? avg + '<small>average</small>' + peak + '<small>peak</small>' : '';
+  $('sumZones').innerHTML = rows.map(r => '<div class="zrow"><div class="zn">' + STRIDE.esc(r.name) + '</div><div class="zt"><div class="zf" style="width:' +
+    (r.share * 100).toFixed(1) + '%;background:' + r.colour + '"></div></div><div class="zv">' + Math.round(r.secs / 60) + ' min</div></div>').join('');
+  $('sumZonesNone').textContent = rows.length ? '' : avg > 0
+    ? 'Add your age in Settings to see time in each zone.' : 'No heart rate recorded for this workout.';
+
+  const best = s.session.achievements.slice(0, 4);
+  $('sumLand').style.display = planned ? '' : 'none';
+  $('sumGroundK').textContent = planned ? 'GROUND COVERED' : 'LAPS';
+  $('sumBadges').innerHTML = (planned ? '' : '<div class="hr">' + s.session.laps + '<small>of 400 m</small></div>') +
+    best.map(t => '<div class="star"><b>★</b>' + STRIDE.esc(t) + '</div>').join('');
+}
+
+/* ---- clock ---------------------------------------------------------------- */
+function clockNow() {
+  return new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+}
+setInterval(() => {
+  $('sleepClock').textContent = clockNow();
+  const h = new Date().getHours();
+  $('greeting').textContent = 'Good ' + (h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening');
+  document.body.classList.toggle('still', asleep || shownPhase === 'paused');
+}, 1000);
+
+showScreen('scSetup');
+if (standalone) STRIDE.demo();
+</script>
+</body>
+</html>

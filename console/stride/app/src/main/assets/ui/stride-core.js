@@ -1030,7 +1030,19 @@ var UI_META = [
       '<rect y="72" width="160" height="28" fill="#1c1a3d"/>' +
       '<g fill="#f1e0ca"><rect x="8" y="80" width="26" height="13" rx="4"/><rect x="38" y="80" width="20" height="13" rx="4"/>' +
       '<rect x="62" y="80" width="20" height="13" rx="4"/><rect x="86" y="80" width="26" height="13" rx="4"/></g>' +
-      '<rect x="118" y="80" width="34" height="13" rx="4" fill="#dd3b45"/>' }
+      '<rect x="118" y="80" width="34" height="13" rx="4" fill="#dd3b45"/>' },
+
+  { id: 'clay', name: 'Clay', blurb: 'Your workout, modelled in clay. The hills are your own, and a ball rolls every lap.',
+    sketch:
+      '<rect width="160" height="100" fill="#efebe0"/><circle cx="108" cy="46" r="11" fill="#e4605c"/>' +
+      '<path d="M0 50 C24 38 44 40 70 52 S124 40 160 48 V100 H0Z" fill="#eba79b"/>' +
+      '<path d="M0 64 C30 46 52 48 84 60 S136 50 160 46 V100 H0Z" fill="#74b3a5"/>' +
+      '<path d="M-2 71 C30 53 52 55 84 67 S136 57 162 53" fill="none" stroke="#ece0cd" stroke-width="7"/>' +
+      '<path d="M-2 71 C30 53 52 55 84 67" fill="none" stroke="#e4605c" stroke-width="7"/>' +
+      '<path d="M60 100 C84 74 128 72 160 84 V100Z" fill="#2d6489"/>' +
+      '<g fill="#1f5777"><rect x="12" y="12" width="28" height="14" rx="7"/><rect x="120" y="12" width="28" height="14" rx="7"/></g>' +
+      '<g fill="#f7f3e9"><rect x="8" y="80" width="32" height="14" rx="5"/><rect x="44" y="80" width="32" height="14" rx="5"/>' +
+      '<rect x="80" y="80" width="32" height="14" rx="5"/></g><rect x="116" y="80" width="36" height="14" rx="5" fill="#e4605c"/>' }
 ];
 
 /** Ask the bridge what is actually in this build; fall back to all of them. */
@@ -1408,7 +1420,7 @@ function stub() {
   var pretendUi = 'original';
   s.currentUi = function () { return pretendUi; };
   s.availableUis = function () {
-    return '["original","ember","cluster","daylight","pacer","vista"]';
+    return '["original","ember","cluster","daylight","pacer","vista","clay"]';
   };
   s.setUi = function (name) { pretendUi = name; console.log('Stride.setUi', name); };
 

@@ -1,8 +1,16 @@
-# The six interfaces
+# The seven interfaces
 
 Pick one in **Settings → Interface**. The treadmill behaves the same in all of them. The numbers and names here are made up.
 
 On the left, a manual workout, which counts laps of a 400 m track. On the right, a guided one, which shows the hills ahead.
+
+## Clay
+
+Everything is modelled in clay. A manual workout rolls a ball round a track. A guided one builds its own hills from your workout, with a signpost for what's next.
+
+| Manual | Guided |
+|---|---|
+| ![Clay, manual](screenshots/manual-clay.webp) | ![Clay, guided](screenshots/guided-clay.webp) |
 
 ## Vista
 

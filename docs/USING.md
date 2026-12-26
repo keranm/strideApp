@@ -67,7 +67,7 @@ Choose how much it talks (Sparing, Normal or Chatty) and how it sounds (Supporti
 
 ### Interface
 
-Six to choose from. The treadmill behaves the same in all of them. [See each one](GALLERY.md).
+Seven to choose from. The treadmill behaves the same in all of them. [See each one](GALLERY.md).
 
 ### Display
 

@@ -4,9 +4,9 @@
 
 STRIDE replaces the software on the treadmill's screen allowing you to get on, press start and work out: no login, no subscription, no internet connection.
 
-![Original, one of the six interfaces, on a manual workout](docs/screenshots/manual-original.webp)
+![Original, one of the seven interfaces, on a manual workout](docs/screenshots/manual-original.webp)
 
-- **Six new interfaces**, from an instrument panel to torn paper to a painted trail
+- **Seven new interfaces**, from an instrument panel to torn paper to a painted trail
   that lights up as you go. [See them all](docs/GALLERY.md).
 - **Manual and guided workouts.** Guided workouts adjust the incline for you.
 - **A customisable cool-down** that brings your pace down over 2, 3 or 5 minutes and gracefully stops the belt.
