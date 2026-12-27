@@ -17,6 +17,8 @@ enum class BoardLink(val key: String) {
     ASKING("asking"),
     /** No permission, and nothing outstanding that could grant it. */
     PERMISSION("permission"),
+    /** Android granted permission, but opening the device or claiming its interface failed. */
+    OPEN_FAILED("openfailed"),
     /** Permission is there; the board's start-up has not finished. */
     STARTING("starting"),
     /** The board was opened and never answered its start-up. */
@@ -27,10 +29,11 @@ enum class BoardLink(val key: String) {
 
     companion object {
         fun of(present: Boolean, permitted: Boolean, asking: Boolean,
-               up: Boolean, failed: Boolean): BoardLink = when {
+               up: Boolean, failed: Boolean, openFailed: Boolean = false): BoardLink = when {
             !present -> MISSING
             !permitted -> if (asking) ASKING else PERMISSION
             up -> READY
+            openFailed -> OPEN_FAILED
             failed -> SILENT
             else -> STARTING
         }

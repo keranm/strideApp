@@ -1668,6 +1668,8 @@ var BOARD_LINES = {
                'When Android asks, tick \u201cAlways\u201d and tap OK.'],
   missing:    ['STRIDE can\u2019t find the treadmill.',
                'Switch it off at the wall, wait a moment, and switch it back on.'],
+  openfailed: ['STRIDE could not open the treadmill\u2019s USB connection.',
+               'Close any other app using the treadmill, then try again.'],
   starting:   ['Connecting to the treadmill\u2026', 'This takes a few seconds.'],
   silent:     ['The treadmill did not answer.',
                'Switch it off at the wall, wait a moment, and switch it back on.']
@@ -1701,8 +1703,8 @@ function boardShow(state) {
     b.textContent = label;
     boardPanel.querySelector('.bb').appendChild(tap(b, fn));
   }
-  if (state === 'permission' || state === 'asking') {
-    button('ASK AGAIN', function () {
+  if (state === 'permission' || state === 'asking' || state === 'openfailed') {
+    button(state === 'openfailed' ? 'RETRY' : 'ASK AGAIN', function () {
       boardClosed = false;
       suppress(400);
       boardHide();
