@@ -273,7 +273,11 @@ class Settings(context: Context) {
 
     // --- units ----------------------------------------------------------------
 
-    fun units(): String = prefs.getString(UNITS, "km") ?: "km"
+    // Carbon T10 local default: miles and mph.
+    fun units(): String {
+        val fallback = if (BuildConfig.CARBON_T10) "mi" else "km"
+        return prefs.getString(UNITS, fallback) ?: fallback
+    }
     fun metric(): Boolean = units() == "km"
 
     // --- home assistant -------------------------------------------------------

@@ -18,13 +18,27 @@ val localProps = Properties().apply {
 fun secret(key: String, fallback: String = "") =
     "\"${localProps.getProperty(key, fallback)}\""
 
+// The Carbon T10 profile is a separate, explicitly selected kiosk build.
+val carbonT10 = providers.gradleProperty("carbonT10").orNull == "true"
+
 android {
+    if (carbonT10) {
+        for (variant in listOf("debug", "release")) {
+            sourceSets.getByName(variant) {
+                manifest.srcFile("src/carbonT10/AndroidManifest.xml")
+                java.srcDir("src/carbonT10/java")
+                res.srcDir("src/carbonT10/res")
+            }
+        }
+    }
+
     namespace = "dev.stride.hud"
     compileSdk = 34
 
     buildFeatures { buildConfig = true }
 
     defaultConfig {
+        buildConfigField("boolean", "CARBON_T10", carbonT10.toString())
         applicationId = "dev.stride.hud"
         minSdk = 24
         targetSdk = 28

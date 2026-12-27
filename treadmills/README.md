@@ -28,6 +28,7 @@ has been Gen 6, `VKX1_…` Gen 7.
 | NordicTrack Elite 1000 | Gen 6 (Android 9) | Treadmill (`0x04`) | Working once `glassos_service` disabled (#10) | — |
 | NordicTrack X22i (`NTL29019.0`) | Gen 6 (Android 7.1.2 / 9) | Incline trainer (`0x05`, −6..40 %) | Walked on (#12, #19) | — |
 | NordicTrack Elite 900 (`NTL89121`) | Android 7.0 | Treadmill (`0x04`, 0..12 %) | Walked on (#4, #13) | — |
+| ProForm Carbon T10 (`PFTL99920.0`) | Gen 5 (Android 7.0) | Treadmill (0..12 %) | Empty-belt start and stops (#32) | [Carbon T10](proform-carbon-t10-gen5.md) |
 | ProForm City T7 (`PFTL79620.0`) | Android 7.0 | Treadmill (`0x04`, 0..10 %) | Daily use (#6) | — |
 | ProForm SMART Performance 600i (`PFTL79518`) | Android 7.0 | Treadmill (`0x04`, 0..10 %) | Working (#15) | — |
 | ProForm `PFTL79720` (MP10-ARGON) | Android 7.0 | Treadmill (`0x04`, 0..12 %) | Walked on (#16) | — |
