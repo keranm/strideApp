@@ -395,6 +395,11 @@ button.pulse{animation:pulse .9s ease-out 2}
    ordinary flow, unlike the other four interfaces, so a second line pushes the
    rest down instead of landing on it — the padding is all it needs. */
 .plan.route .pn{padding:0 50px;font-size:18px;letter-spacing:.06em;line-height:1.25}
+/* Five to eight routes: two rows of four, in the room the durations leave. See routeBar(). */
+.many .plans{margin:18px auto 0;width:1100px;flex-wrap:wrap;justify-content:flex-start}
+.many .plan{height:200px;margin-bottom:18px;text-align:left}
+.many .plan.route .pn{padding:0 50px 0 4px;font-size:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;height:40px}
+.many .plan .pb{padding-left:4px}
 .back{
   position:absolute;left:38px;bottom:40px;width:150px;height:60px;max-width:none;
   font-size:15px;

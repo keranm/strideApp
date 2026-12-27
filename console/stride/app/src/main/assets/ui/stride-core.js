@@ -905,7 +905,7 @@ function flow(onStep) {
     /** Is this route the chosen one, and looped? */
     looped: function (id) { return f.loop && f.route === id; },
 
-    /** The four routes on show. Forgets a chosen one that has since been removed. */
+    /** The routes on show, up to eight. Forgets a chosen one that has since been removed. */
     routePage: function () {
       var all = f.routes();
       if (f.route && !all.some(function (r) { return r.id === f.route; })) f.clearRoute();
@@ -947,10 +947,10 @@ function flow(onStep) {
 
 /* ---- the route picker's two extra buttons ----------------------------------
    Every interface has BACK at the bottom left and BEGIN at the bottom right of
-   the picker, and room for four routes. This puts "add or remove" between them,
-   and "more" when there are over four, as copies of that interface's own BACK
+   the picker, and room for four big routes or two rows of four (`.many`). This puts "add or remove" between them,
+   and "more" when there are over eight, as copies of that interface's own BACK
    button so they look like they belong. */
-var PER_PAGE = 4, bar = null, pageNo = 0;
+var PER_PAGE = 8, BIG = 4, bar = null, pageNo = 0;
 
 function canFetch() {
   try { return typeof global.Stride.fetchRoute === 'function'; } catch (e) { return false; }
@@ -991,6 +991,8 @@ function routeBar(on, render, clear) {
   var was = bar.on, n = on ? routeCount() : 0, two = n > PER_PAGE;
   bar.on = on;
   if (on && !was) pageNo = 0;
+  var step = (document.getElementById('shapes') || document.getElementById('plans')).parentNode;
+  step.classList.toggle('many', n > BIG);
   var gap = 16, top = getComputedStyle(back).top, left = 0, wide = 0;
   if (on) {
     left = back.offsetLeft + back.offsetWidth + gap;

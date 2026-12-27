@@ -158,6 +158,12 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .shapes .loop.on svg{fill:#fff}
 /* A route's name is somebody's typing on a phone, so it can take two lines. */
 .routes .shapes .bl{top:246px}
+/* Five to eight routes: two rows of four, in the room the durations leave. See routeBar(). */
+.many .shapes{top:122px;width:1188px;flex-wrap:wrap}
+.many .shapes .card,.many .shapes .card:last-child{flex:0 0 269px;height:252px;margin:0 28px 20px 0}
+.many .shapes svg.view,.many .shapes .rim{height:104px}
+.many .shapes .nm{top:128px;font-size:21px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;}
+.many .shapes .bl{top:186px;font-size:15px}
 
 .btn{position:absolute;width:200px;height:84px}
 .btn .lab{position:absolute;left:0;top:31px;width:100%;text-align:center;
@@ -759,7 +765,7 @@ function groundCard(name, blurb, points, chosen, onPick, routeId) {
   $('shapes').appendChild(b);
 }
 
-/* Either the four shapes or up to four routes — never a mix, and never five. */
+/* Either the four shapes or up to eight routes, never a mix. */
 function renderPlan() {
   $('shapes').innerHTML = '';
   const picking = flow.pickingRoute();

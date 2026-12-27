@@ -164,6 +164,13 @@ button{font-family:inherit;color:inherit;background:none;border:none;
    selector here is later in the file than `.shapes .loop svg`, so it wins the
    tie and stretches the glyph out of its own circle. */
 .routes .shapes .card > svg{height:86px}
+/* Five to eight routes: two rows of four, in the room the durations leave. See routeBar(). */
+.many #capShape{top:48px !important}
+.many .shapes{top:84px;width:1180px;flex-wrap:wrap}
+.many .shapes .card,.many .shapes .card:last-child{flex:0 0 275px;height:260px;margin:0 20px 20px 0}
+.many .shapes .nm{top:24px;width:158px;font-size:21px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;}
+.many .shapes .bl{top:92px;width:230px}
+.many .shapes .card > svg{bottom:22px;height:76px}
 
 /* ---- the live screen ----------------------------------------------------- */
 .status{position:absolute;top:34px;font-size:15px;letter-spacing:.2em;color:var(--dim)}
@@ -785,7 +792,7 @@ function shapeCard(name, blurb, points, chosen, onPick, routeId) {
   $('shapes').appendChild(b);
 }
 
-/* Either the four shapes or up to four routes — never a mix, and never five.
+/* Either the four shapes or up to eight routes, never a mix.
    Routes are chosen on the screen before this one. */
 function renderPlan() {
   $('shapes').innerHTML = '';

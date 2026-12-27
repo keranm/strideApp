@@ -194,10 +194,6 @@
     '.sx-ro b{color:#eaf0ff;font-weight:300}'
   ].join('');
 
-  /* An interface may lay its own colours over that look by setting
-     STRIDE_SETTINGS_SKIN to a string of `.sx-` rules. Clay does. */
-  function css() { return CSS + (global.STRIDE_SETTINGS_SKIN || ''); }
-
   /* ---- tiny DOM helpers -------------------------------------------------- */
   function el(tag, cls, html) {
     var e = document.createElement(tag);
@@ -1223,7 +1219,7 @@
      and reset leaked button styles (e.g. original.html's pill rules). */
   function scopedCss() {
     var P = '#stride-settings ';
-    var out = css().replace(/(^|\})([^{}@]+)\{/g, function (m, close, sel) {
+    var out = CSS.replace(/(^|\})([^{}@]+)\{/g, function (m, close, sel) {
       if (/^\s*(from|to|[\d.%,\s]+)\s*$/.test(sel)) return m;
       return close + sel.split(',').map(function (x) {
         x = x.trim();
@@ -1252,7 +1248,7 @@
     if (host.attachShadow) mount = host.attachShadow({ mode: 'open' });
 
     var style = document.createElement('style');
-    style.textContent = mount === host ? scopedCss() : css();
+    style.textContent = mount === host ? scopedCss() : CSS;
     mount.appendChild(style);
 
     shadowHost = host;
