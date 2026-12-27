@@ -68,7 +68,7 @@ class Ftms(private val context: Context) {
         val CCCD: UUID = uuid16(0x2902)
 
         private fun uuid16(id: Int): UUID =
-            UUID.fromString(String.format("%08x-0000-1000-8000-00805f9b34fb", id))
+            UUID.fromString(String.format(java.util.Locale.US, "%08x-0000-1000-8000-00805f9b34fb", id))
 
         /**
          * Fitness Machine Feature, 4 bytes, then Target Setting Feature, 4
@@ -478,13 +478,13 @@ class Ftms(private val context: Context) {
      */
     private fun logFrame(s: Snapshot, b: ByteArray, listeners: Int) {
         val kph = ((b[3].toInt() and 0xFF) shl 8 or (b[2].toInt() and 0xFF)) / 100.0
-        val key = "${"%.2f".format(kph)}/${"%.1f".format(s.incline)}"
-        val line = "ftms >> ${"%.2f".format(kph)} km/h" +
-                "  incline ${"%.1f".format(s.incline)}%" +
+        val key = "${"%.2f".fmt(kph)}/${"%.1f".fmt(s.incline)}"
+        val line = "ftms >> ${"%.2f".fmt(kph)} km/h" +
+                "  incline ${"%.1f".fmt(s.incline)}%" +
                 "  ${s.distance.toInt()} m" +
                 "  ${s.elapsed.toInt()} s" +
                 "  hr ${s.pulse}" +
-                "  (dial ${"%.1f".format(s.speed)}, belt ${"%.1f".format(s.beltKph)}," +
+                "  (dial ${"%.1f".fmt(s.speed)}, belt ${"%.1f".fmt(s.beltKph)}," +
                 " $listeners listening)"
         val now = SystemClock.elapsedRealtime()
         if (key != lastFrameKey || now - lastLogAt > 30_000L) {

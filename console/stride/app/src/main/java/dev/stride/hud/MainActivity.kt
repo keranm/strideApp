@@ -516,7 +516,8 @@ class MainActivity : Activity() {
     @Volatile private var targetKph = 0.0
     @Volatile private var targetGrade = 0.0
     @Volatile private var fanState = 0
-    @Volatile private var pendingWrite: Map<FitPro.Field, Double>? = null
+    private val pending = Pending()
+    private var pendingWrite: Map<FitPro.Field, Double>? by pending::next
 
     /** True while the board is refusing traffic pending VerifySecurity. The
      *  HUD shows this rather than sitting silently unable to act. */
@@ -816,10 +817,10 @@ class MainActivity : Activity() {
         slipSince = 0L
         if (ran < SLIP_MIN_MS) return
         recordIncident("BELT SHORT OF PACE for ${ran / 1000}s — worst " +
-                "${"%.1f".format(slipWorst)} km/h under a " +
-                "${"%.1f".format(slipTarget)} km/h setpoint (rpm ${"%.0f".format(s.rpm)})")
+                "${"%.1f".fmt(slipWorst)} km/h under a " +
+                "${"%.1f".fmt(slipTarget)} km/h setpoint (rpm ${"%.0f".fmt(s.rpm)})")
         Log.w(TAG, "belt short of pace for ${ran / 1000}s, worst " +
-                "${"%.1f".format(slipWorst)} km/h under ${"%.1f".format(slipTarget)}")
+                "${"%.1f".fmt(slipWorst)} km/h under ${"%.1f".fmt(slipTarget)}")
     }
 
     /** True while the deck is being walked back to level after a workout. */
@@ -1179,8 +1180,8 @@ class MainActivity : Activity() {
                 FitPro.Field.GRADE to 0.0,
                 FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
             )
-            Log.i(TAG, "route: ${r.name}, ${"%.2f".format(r.distanceM / 1000)} km, " +
-                    "${"%.0f".format(r.climbM)} m climb, ${r.segments.size} segments" +
+            Log.i(TAG, "route: ${r.name}, ${"%.2f".fmt(r.distanceM / 1000)} km, " +
+                    "${"%.0f".fmt(r.climbM)} m climb, ${r.segments.size} segments" +
                     if (loop) " (looped)" else "")
             pushPlan()
             repaint()
@@ -1283,8 +1284,8 @@ class MainActivity : Activity() {
                 FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
             )
             Log.i(TAG, "intervals: ${setup.name}, " + (if (iv.open) "" else "${iv.rounds} x ${setup.workSec}/${setup.easySec} s, ") +
-                    (if (iv.drivesSpeed) "${"%.1f".format(iv.workKph)}/${"%.1f".format(iv.easyKph)} km/h, top ${"%.1f".format(top)} " else "") +
-                    if (iv.drivesGrade) "${"%.1f".format(iv.workGrade)}% hills" else "")
+                    (if (iv.drivesSpeed) "${"%.1f".fmt(iv.workKph)}/${"%.1f".fmt(iv.easyKph)} km/h, top ${"%.1f".fmt(top)} " else "") +
+                    if (iv.drivesGrade) "${"%.1f".fmt(iv.workGrade)}% hills" else "")
             pushPlan()
             repaint()
         }
@@ -1462,7 +1463,7 @@ class MainActivity : Activity() {
             // who has changed their mind a second after pressing STOP.
             if (stopping) {
                 stopping = false
-                Log.i(TAG, "resumed mid wind-down at ${"%.1f".format(targetKph)} km/h")
+                Log.i(TAG, "resumed mid wind-down at ${"%.1f".fmt(targetKph)} km/h")
             } else {
                 targetKph = 0.0
             }
@@ -1472,7 +1473,7 @@ class MainActivity : Activity() {
             rampReason = "resuming"
             pendingWrite = if (stillRunning) null
                 else mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble())
-            Log.i(TAG, "resuming — ramping back to ${"%.1f".format(rampTo)} km/h")
+            Log.i(TAG, "resuming — ramping back to ${"%.1f".fmt(rampTo)} km/h")
             repaint()
         }
 
@@ -1596,7 +1597,7 @@ class MainActivity : Activity() {
             if (session == Session.ACTIVE) adoptIntervalKph(targetKph)
             cool?.adopt(targetKph, SystemClock.elapsedRealtime())
             pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
-            Log.i(TAG, "pace: took the suggestion, ${"%.1f".format(targetKph)} km/h")
+            Log.i(TAG, "pace: took the suggestion, ${"%.1f".fmt(targetKph)} km/h")
         }
 
         /** Incline has no interlock — the board services it in any state. */
@@ -1834,7 +1835,7 @@ class MainActivity : Activity() {
             .put("version", BuildConfig.VERSION_NAME)
             .put("build", BuildConfig.VERSION_CODE)
             .put("board", fp2?.let { "FitPro 2 · ${it.model.ifEmpty { "Gen 7" }}" }
-                ?: "FitPro · device 0x%02x".format(deviceId))
+                ?: "FitPro · device 0x%02x".fmt(deviceId))
             .put("android", android.os.Build.VERSION.RELEASE)
             .toString()
 
@@ -2470,9 +2471,9 @@ class MainActivity : Activity() {
         // front of decelStep in the poll loop's order until it gives up on it —
         // seconds during which nothing would be taking speed off.
         pendingWrite = null
-        Log.i(TAG, "$why — winding down from ${"%.1f".format(targetKph)} km/h " +
-                "at ${"%.1f".format(rate)} km/h/s" +
-                if (floor > 0.0) " to ${"%.1f".format(floor)} km/h" else "")
+        Log.i(TAG, "$why — winding down from ${"%.1f".fmt(targetKph)} km/h " +
+                "at ${"%.1f".fmt(rate)} km/h/s" +
+                if (floor > 0.0) " to ${"%.1f".fmt(floor)} km/h" else "")
         return true
     }
 
@@ -2616,13 +2617,13 @@ class MainActivity : Activity() {
             runawayAtUptime = SystemClock.elapsedRealtime()
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
                 .format(java.util.Date(runawayAtWall))
-            recordIncident("BELT RUNNING UNATTENDED at ${"%.1f".format(actualKph)} km/h " +
+            recordIncident("BELT RUNNING UNATTENDED at ${"%.1f".fmt(actualKph)} km/h " +
                     "(session=${Session.name(session)}, boardMode=$lastBoardMode) " +
                     "— commanding stop")
             mqtt.publishRunaway(true, actualKph, stamp, 0L)
         }
         if (stopNags == 1 || stopNags % 25 == 0) {
-            Log.w(TAG, "belt still moving at ${"%.1f".format(actualKph)} km/h " +
+            Log.w(TAG, "belt still moving at ${"%.1f".fmt(actualKph)} km/h " +
                     "outside a workout — commanding stop again (attempt $stopNags)")
         }
         // PAUSE travels alone so boards rejecting KPH=0 cannot drop the stop.
@@ -2652,7 +2653,7 @@ class MainActivity : Activity() {
         if (Math.abs(actualGrade) < LEVEL_GRADE) { levelling = false; return null }
         levelNags++
         if (levelNags == 1 || levelNags % 25 == 0) {
-            Log.w(TAG, "deck still at ${"%.1f".format(actualGrade)}% after the walk " +
+            Log.w(TAG, "deck still at ${"%.1f".fmt(actualGrade)}% after the walk " +
                     "— commanding level again (attempt $levelNags)")
         }
         return mapOf(FitPro.Field.GRADE to 0.0)
@@ -2718,8 +2719,8 @@ class MainActivity : Activity() {
         coolHeldMs = 0L
         rampTo = 0.0
         pausedKph = 0.0
-        Log.i(TAG, "workout ended: ${"%.0f".format(sessionDistance)} m in " +
-                "${accumulatedMs / 1000} s, ${"%.0f".format(sessionCalories)} kcal" +
+        Log.i(TAG, "workout ended: ${"%.0f".fmt(sessionDistance)} m in " +
+                "${accumulatedMs / 1000} s, ${"%.0f".fmt(sessionCalories)} kcal" +
                 if (pulseSamples > 0) ", hr ${avgPulseNow()}/${maxPulse}" else "")
         // Recorded before the screen draws, so the summary can show what this
         // walk beat. Guests are summarised and forgotten — see History.record.
@@ -2831,7 +2832,7 @@ class MainActivity : Activity() {
         val top = if (kph <= 0.0) 0.0 else kph.coerceIn(minKph, maxKph)
         if (cfg.person(name) == null) guestTopKph = top
         else cfg.savePeople(cfg.people().map { if (it.name == name) it.copy(topKph = top) else it })
-        Log.i(TAG, "intervals: top speed ${"%.1f".format(top)} km/h")
+        Log.i(TAG, "intervals: top speed ${"%.1f".fmt(top)} km/h")
     }
 
     private fun tuned(base: Intervals.Setup, o: JSONObject): Intervals.Setup {
@@ -2889,7 +2890,7 @@ class MainActivity : Activity() {
                 Log.i(TAG, "intervals: easing off, ${if (p.lost) "no heart rate" else "heart rate ${p.bpm}"}")
             }
             if (iv.workKph != kph || iv.workGrade != grade)
-                Log.i(TAG, "intervals: work now ${"%.1f".format(iv.workKph)} km/h, ${"%.1f".format(iv.workGrade)}% at ${p.bpm} bpm")
+                Log.i(TAG, "intervals: work now ${"%.1f".fmt(iv.workKph)} km/h, ${"%.1f".fmt(iv.workGrade)}% at ${p.bpm} bpm")
             if (iv.workGrade != grade) { planSteps = intervalSteps(iv); pushPlan() }
         }
         planElapsed = iv.at
@@ -2913,7 +2914,7 @@ class MainActivity : Activity() {
             ivAskedKph = iv.goalKph
             rampTo = iv.goalKph
             rampReason = "interval"
-            Log.i(TAG, "intervals: belt to ${"%.1f".format(rampTo)} km/h")
+            Log.i(TAG, "intervals: belt to ${"%.1f".fmt(rampTo)} km/h")
         }
     }
 
@@ -2995,12 +2996,12 @@ class MainActivity : Activity() {
         if (session != Session.ACTIVE) return
         if (iv.drivesSpeed && rampTo <= 0.0 && targetKph >= minKph &&
             Math.abs(targetKph - wasKph) > CoolDown.BY_HAND_KPH) {
-            Log.i(TAG, "intervals: ${"%.1f".format(targetKph)} km/h by hand")
+            Log.i(TAG, "intervals: ${"%.1f".fmt(targetKph)} km/h by hand")
             adoptIntervalKph(targetKph)
         }
         if (iv.drivesGrade && Math.abs(wasGrade - iv.goalGrade) < 0.05 &&
             Math.abs(targetGrade - wasGrade) > 0.3) {
-            Log.i(TAG, "intervals: ${"%.1f".format(targetGrade)}% by hand")
+            Log.i(TAG, "intervals: ${"%.1f".fmt(targetGrade)}% by hand")
             adoptIntervalGrade(targetGrade)
         }
     }
@@ -3115,7 +3116,7 @@ class MainActivity : Activity() {
 
         if (metres >= r.distanceM) {
             if (!stopping) {
-                Log.i(TAG, "route: ${r.name} complete at ${"%.0f".format(metres)} m")
+                Log.i(TAG, "route: ${r.name} complete at ${"%.0f".fmt(metres)} m")
                 // The route is *not* cleared here, for the same reason a
                 // template is not — see planTick. Clearing it dropped the guided
                 // view, and what the console fell back to was the casual lap
@@ -3130,12 +3131,12 @@ class MainActivity : Activity() {
         if (idx != stepIndex) {
             if (stepIndex == 0 && baselineKph <= 0.0) {
                 baselineKph = if (targetKph > 0.0) targetKph else cfg.warmupKph()
-                Log.i(TAG, "route: baseline pace ${"%.1f".format(baselineKph)} km/h")
+                Log.i(TAG, "route: baseline pace ${"%.1f".fmt(baselineKph)} km/h")
             }
             stepIndex = idx
             inclineAuto = true
             Log.i(TAG, "route: segment ${idx + 1}/${r.segments.size} at " +
-                    "${"%.0f".format(metres)} m — ${"%.1f".format(r.segments[idx].incline)}%")
+                    "${"%.0f".fmt(metres)} m — ${"%.1f".fmt(r.segments[idx].incline)}%")
         }
         driveIncline(r.inclineAt(metres))
     }
@@ -3179,13 +3180,13 @@ class MainActivity : Activity() {
             // is suggested relative to it.
             if (stepIndex == 0 && baselineKph <= 0.0) {
                 baselineKph = if (targetKph > 0.0) targetKph else cfg.warmupKph()
-                Log.i(TAG, "guided: baseline pace ${"%.1f".format(baselineKph)} km/h")
+                Log.i(TAG, "guided: baseline pace ${"%.1f".fmt(baselineKph)} km/h")
             }
             stepIndex = idx
             // A new segment hands the deck back, whatever happened in the last one.
             inclineAuto = true
             Log.i(TAG, "guided: segment ${idx + 1}/${steps.size} — ${step.label}, " +
-                    "${"%.1f".format(step.incline)}%")
+                    "${"%.1f".fmt(step.incline)}%")
         }
 
         val step = steps.getOrNull(stepIndex) ?: return
@@ -3223,7 +3224,7 @@ class MainActivity : Activity() {
         }
         targetGrade = next.coerceIn(minGrade, maxGrade)
         pendingWrite = mapOf(FitPro.Field.GRADE to targetGrade)
-        Log.i(TAG, "incline -> ${"%.1f".format(targetGrade)}% (goal ${"%.1f".format(goal)}%)")
+        Log.i(TAG, "incline -> ${"%.1f".fmt(targetGrade)}% (goal ${"%.1f".fmt(goal)}%)")
     }
 
     // -------------------------------------------------------------------------
@@ -3254,7 +3255,7 @@ class MainActivity : Activity() {
         phaseTotalMs = cfg.cooldownMs()
         phaseEndsAt = now + phaseTotalMs
         session = Session.COOLDOWN
-        Log.i(TAG, "cooling down from ${"%.1f".format(targetKph)} km/h " +
+        Log.i(TAG, "cooling down from ${"%.1f".fmt(targetKph)} km/h " +
                 "over ${phaseTotalMs / 1000}s")
         return true
     }
@@ -3277,7 +3278,7 @@ class MainActivity : Activity() {
         summarySpoken = false
         session = if (warmupLeft > 0L) Session.WARMUP else Session.ACTIVE
         if (session == Session.ACTIVE) restartIntervals()
-        Log.i(TAG, "cool-down left — back to ${"%.1f".format(rampTo)} km/h")
+        Log.i(TAG, "cool-down left — back to ${"%.1f".fmt(rampTo)} km/h")
         repaint()
     }
 
@@ -3959,7 +3960,7 @@ class MainActivity : Activity() {
                         ending && w[FitPro.Field.KPH] == 0.0) {
                         w = w - FitPro.Field.KPH
                     }
-                    if (w != pw) pendingWrite = if (w.isEmpty()) null else w
+                    if (w != pw) pending.settle(pw, w.ifEmpty { null })
                 }
                 if (pendingWrite == null && idleAfterResults && bm == FitPro.Mode.RESULTS) {
                     pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble())
@@ -3980,7 +3981,8 @@ class MainActivity : Activity() {
                 }
             }
 
-            var queued = pendingWrite
+            val asked = pendingWrite
+            var queued = asked
             if (fp2 != null && queued?.get(FitPro.Field.WORKOUT_MODE)?.toInt() == FitPro.Mode.PAUSE) {
                 fp2StopAt = SystemClock.elapsedRealtime()
             }
@@ -4082,16 +4084,16 @@ class MainActivity : Activity() {
                         // Boards like X22i and ProForm MP10-ARGON refuse Pause -> Idle
                         // directly and require Pause -> Results -> Idle.
                         Log.i(TAG, "stop: board refused Idle from Pause — detouring via Results")
-                        pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESULTS.toDouble())
+                        pending.settle(asked, mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESULTS.toDouble()))
                         idleAfterResults = true
                         writeTries = 0
                     } else if (fp2 == null && why == "status:failed" && wantMode == FitPro.Mode.RUNNING && bm == FitPro.Mode.PAUSE && writeTries == 1) {
                         // Some FitPro 1 boards (ProForm MP10-ARGON) expect Resume(13) from Pause.
                         Log.i(TAG, "resume: board refused Running from Pause — trying Resume(13)")
-                        pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESUME.toDouble())
+                        pending.settle(asked, mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESUME.toDouble()))
                         writeTries = 0
                     } else if (fp2 == null && why == "status:failed" && wantMode == FitPro.Mode.RUNNING && bm == FitPro.Mode.IDLE &&
-                               startFrame == null && writeTries == 2) {
+                               startFrame == null && writeTries == 2 && pendingWrite === asked) {
                         // Some boards (ProForm MP10-ARGON) refuse Running straight from Idle
                         // and require iFit's atomic {KPH, GRADE, WARM_UP} start frame first.
                         val kph = IFIT_START_KPH.coerceIn(minKph, maxKph)
@@ -4103,7 +4105,7 @@ class MainActivity : Activity() {
                         )
                         pendingWrite = startFrame
                         writeTries = 0
-                        Log.i(TAG, "start: board refused Running from Idle — trying atomic WarmUp at ${"%.2f".format(kph)} km/h")
+                        Log.i(TAG, "start: board refused Running from Idle — trying atomic WarmUp at ${"%.2f".fmt(kph)} km/h")
                     } else if (writeTries > WRITE_TRIES) {
                         Log.w(TAG, "giving up on a write the board keeps refusing ($why): " +
                                    queued.keys.joinToString { it.name })
@@ -4115,7 +4117,7 @@ class MainActivity : Activity() {
                             // A refused mode change must not take the rest of the
                             // command down with it. The speed still wants sending.
                             if (wantMode == FitPro.Mode.RESULTS) idleAfterResults = false
-                            pendingWrite = rest
+                            pending.settle(asked, rest)
                         }
                     }
                 }
@@ -4145,10 +4147,9 @@ class MainActivity : Activity() {
             // asked for alongside it still has to be sent, on the very next
             // poll, now that the board is in a state that will accept it.
             if (queued != null && writes === queued) {
-                pendingWrite = rest
-                if (queued === startFrame) {
+                if (queued !== startFrame) pending.settle(asked, rest) else {
                     startFrame = null
-                    pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble())
+                    pending.settle(asked, mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble()))
                     Log.i(TAG, "start: board accepted WarmUp — sending Running")
                 }
             }
@@ -4179,7 +4180,9 @@ class MainActivity : Activity() {
             // So the board only gets to speak once ours has had time to land.
             // Physical presses still come through: they are not writes of ours,
             // so nothing is holding the window open.
-            if (writes == null && SystemClock.elapsedRealtime() - lastWriteMs > FOLLOW_SETTLE_MS) {
+            // Nor while a press is waiting to go: this frame left before it.
+            if (writes == null && pendingWrite == null &&
+                SystemClock.elapsedRealtime() - lastWriteMs > FOLLOW_SETTLE_MS) {
                 val wasKph = targetKph
                 val wasGrade = targetGrade
                 v[FitPro.Field.KPH]?.let { targetKph = quantiseKph(it) }
@@ -4259,7 +4262,7 @@ class MainActivity : Activity() {
         if (done) {
             rampTo = 0.0
             rampReason = ""
-            Log.i(TAG, "ramp complete at ${"%.1f".format(targetKph)} km/h")
+            Log.i(TAG, "ramp complete at ${"%.1f".fmt(targetKph)} km/h")
         }
         return mapOf(FitPro.Field.KPH to targetKph)
     }
@@ -4301,6 +4304,16 @@ class MainActivity : Activity() {
             pausedKph = 0.0
             rampTo = 0.0
             rampReason = ""
+        }
+        // The same while a pause is still slowing the belt, or already holding
+        // it: the key takes the old speed with it either way.
+        if (keyOut && session == Session.PAUSED && (stopping || pausedKph > 0.0)) {
+            stopping = false
+            targetKph = 0.0
+            pausedKph = 0.0
+            rampTo = 0.0
+            rampReason = ""
+            Log.i(TAG, "safety key out while paused — resuming will start from slow")
         }
         // Physical STOP key on the console pauses the board directly. Follow a
         // genuine transition into PAUSE (never an already-paused state while a
@@ -4347,7 +4360,7 @@ class MainActivity : Activity() {
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
                 .format(java.util.Date(runawayAtWall))
             recordIncident("belt stopped after ${ran}s unattended, " +
-                    "peak ${"%.1f".format(runawayPeakKph)} km/h, $stopNags nag(s)")
+                    "peak ${"%.1f".fmt(runawayPeakKph)} km/h, $stopNags nag(s)")
             mqtt.publishRunaway(false, runawayPeakKph, stamp, ran)
             runawayPeakKph = 0.0
             stopNags = 0
@@ -4764,7 +4777,7 @@ class MainActivity : Activity() {
                     "actualKph=${p[FitPro.Field.ACTUAL_KPH]}  raw=${FitPro.hex(reply)}")
             Thread.sleep(100)
         }
-        Log.i(TAG, "--- end speed probe (target was ${"%.1f".format(targetKph)} km/h) ---")
+        Log.i(TAG, "--- end speed probe (target was ${"%.1f".fmt(targetKph)} km/h) ---")
     }
 
     private fun pushPlan() {

@@ -2052,11 +2052,11 @@ function tappedLoop(e) {
   return false;
 }
 
-/** Route names are typed by a person on a phone, and every UI builds its cards
- *  with innerHTML. */
+/** Route names are typed by a person on a phone, a strap's name is whatever it
+ *  broadcasts, and every UI builds its cards with innerHTML. */
 function esc(t) {
-  return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
 }
 

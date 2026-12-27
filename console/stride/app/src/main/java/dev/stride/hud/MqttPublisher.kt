@@ -363,7 +363,7 @@ class MqttPublisher(
         if (!connected) return
         val payload = buildString {
             append("{\"state\":\"${if (on) "ON" else "OFF"}\",")
-            append("\"kph\":${"%.1f".format(kph)},")
+            append("\"kph\":${"%.1f".fmt(kph)},")
             append("\"started_at\":\"$startedAt\",")
             append("\"seconds\":$seconds}")
         }
@@ -419,9 +419,9 @@ class MqttPublisher(
 
         val payload = buildString {
             append("{")
-            append("\"distance\":${"%.0f".format(s.distance)},")
-            append("\"elapsed\":${"%.0f".format(s.elapsed)},")
-            append("\"calories\":${"%.0f".format(s.calories)},")
+            append("\"distance\":${"%.0f".fmt(s.distance)},")
+            append("\"elapsed\":${"%.0f".fmt(s.elapsed)},")
+            append("\"calories\":${"%.0f".fmt(s.calories)},")
             append("\"workout\":\"${s.workout}\",")
             append("\"plan\":\"${if (s.plan.isEmpty()) "casual" else s.plan}\",")
             // Carried in the payload so Home Assistant can join a walk to its

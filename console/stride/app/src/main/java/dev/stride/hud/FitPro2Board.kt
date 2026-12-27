@@ -311,7 +311,7 @@ class FitPro2Board(private val conn: FitProConnection) {
             }
             if (id == FitPro2.Id.CURRENT_KPH && Math.abs(v - lastCurrentKph) >= 0.1f) {
                 lastCurrentKph = v
-                Log.i(TAG, "fp2: CURRENT_KPH ${"%.2f".format(v)}")
+                Log.i(TAG, "fp2: CURRENT_KPH ${"%.2f".fmt(v)}")
             }
             if (id == FitPro2.Id.KEY_COOKED && v.toInt() != lastKey) {
                 lastKey = v.toInt()

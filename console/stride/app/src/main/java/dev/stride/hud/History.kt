@@ -164,7 +164,7 @@ class History(context: Context) {
             return emptyList()
         }
         if (walk.distance < MIN_DISTANCE_M || walk.elapsed < MIN_ELAPSED_S) {
-            Log.i(TAG, "walk too short to record (${"%.0f".format(walk.distance)} m)")
+            Log.i(TAG, "walk too short to record (${"%.0f".fmt(walk.distance)} m)")
             return emptyList()
         }
         val entry = if (walk.startedAt == 0L && bootCount >= 0 && startUptimeMs > 0L) {

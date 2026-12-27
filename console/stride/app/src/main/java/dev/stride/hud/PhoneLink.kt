@@ -276,7 +276,7 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
             return error(409, "no_people", "Add yourself on the treadmill first: Settings, Users.")
         val o = JSONObject(r.body.ifBlank { "{}" })
         val phoneName = o.optString("phoneName", "A phone").take(40).ifBlank { "A phone" }
-        val code = "%06d".format(random.nextInt(1_000_000))
+        val code = "%06d".fmt(random.nextInt(1_000_000))
         val p = Pending(UUID.randomUUID().toString(), code, o.optString("phoneId").take(64), phoneName,
                         System.currentTimeMillis() + PAIR_WINDOW_MS)
         pending?.let { host.closePairing() }
@@ -301,7 +301,7 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
         pending = null
         val person = p.personId?.let { pid -> host.people().firstOrNull { it.id == pid } }
             ?: return error(403, "refused", "Pairing was cancelled on the treadmill.")
-        val token = ByteArray(32).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        val token = ByteArray(32).also { random.nextBytes(it) }.joinToString("") { "%02x".fmt(it) }
         remember(sha256(token), person.id, p.phoneId, p.phoneName)
         Log.i(TAG, "${p.phoneName} paired to ${person.name}")
         return ok(JSONObject().put("status", "paired").put("token", token)
@@ -375,7 +375,7 @@ class PhoneLink(context: Context, private val host: Host, private val trace: Wal
     }
 
     private fun sha256(s: String): String =
-        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".fmt(it) }
 
     companion object {
         private const val TAG = "StridePhone"

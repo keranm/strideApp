@@ -142,6 +142,6 @@ class FitProConnection(private val context: Context) {
 
     fun describe(device: UsbDevice): String = buildString {
         append("${device.manufacturerName} / ${device.productName}\n")
-        append("vid=0x%04X pid=0x%04X".format(device.vendorId, device.productId))
+        append("vid=0x%04X pid=0x%04X".fmt(device.vendorId, device.productId))
     }
 }

@@ -673,7 +673,7 @@
             + 'them still works, it just creates a device with no matching '
             + 'person in Home Assistant.',
         el('div', 'sx-ro', p.ha_person
-          ? '<b>' + p.ha_person + '</b>' : 'console only')));
+          ? '<b>' + global.STRIDE.esc(p.ha_person) + '</b>' : 'console only')));
       detail.appendChild(row('Coaching',
         'Send this workout to Home Assistant to be turned into words. The prompt there ' +
         'carries one person\'s weight and blood pressure, which is why this is per person.',
@@ -813,8 +813,8 @@
       }
       list.forEach(function (d) {
         var r = el('div', 'sx-dev');
-        r.innerHTML = '<div class="sx-dn"><div class="sx-n">' + d.name + ' · ' +
-          d.address.slice(0, 8) + '</div><div class="sx-d">Heart rate service · ' +
+        r.innerHTML = '<div class="sx-dn"><div class="sx-n">' + global.STRIDE.esc(d.name) + ' · ' +
+          global.STRIDE.esc(d.address.slice(0, 8)) + '</div><div class="sx-d">Heart rate service · ' +
           d.rssi + ' dBm</div></div>';
         r.appendChild(press(el('button', 'sx-pill sx-go', 'PAIR'), function () {
           try { bridge().hrPair(d.address, d.name); } catch (e) {}
@@ -844,8 +844,8 @@
       var r = el('div', 'sx-dev' + (st.connected ? ' sx-on' : ''));
       var bits = [st.connected ? 'Connected' : 'Not in range'];
       if (st.battery >= 0) bits.push('battery ' + st.battery + '%');
-      r.innerHTML = '<div class="sx-dn"><div class="sx-n">' + (st.name || 'Strap') +
-        ' · ' + st.address.slice(0, 8) + '</div><div class="sx-d">' + bits.join(' · ') +
+      r.innerHTML = '<div class="sx-dn"><div class="sx-n">' + global.STRIDE.esc(st.name || 'Strap') +
+        ' · ' + global.STRIDE.esc(st.address.slice(0, 8)) + '</div><div class="sx-d">' + bits.join(' · ') +
         '</div></div><div class="sx-bpm">' + (st.bpm > 0 ? st.bpm : '—') +
         ' <small>bpm</small></div>';
       r.appendChild(press(el('button', 'sx-pill sx-warn', 'FORGET'), function () {

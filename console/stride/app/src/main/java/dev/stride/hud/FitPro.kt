@@ -451,5 +451,5 @@ object FitPro {
     }
 
     fun hex(b: ByteArray, len: Int = b.size): String =
-        (0 until minOf(len, b.size)).joinToString(" ") { "%02X".format(b[it]) }
+        (0 until minOf(len, b.size)).joinToString(" ") { "%02X".fmt(b[it]) }
 }

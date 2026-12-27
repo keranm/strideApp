@@ -1433,22 +1433,22 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
 
     private fun fmtSpeed(kph: Double): String {
         val v = if (config.imperial) kph * KPH_TO_MPH else kph
-        return "${"%.1f".format(v)} ${speedUnit()}"
+        return "${"%.1f".fmt(v)} ${speedUnit()}"
     }
 
     private fun fmtSpeedDelta(deltaKph: Double): String {
         val v = if (config.imperial) deltaKph * KPH_TO_MPH else deltaKph
-        return "${"%.1f".format(v)} ${speedUnit()}"
+        return "${"%.1f".fmt(v)} ${speedUnit()}"
     }
 
     private fun fmtDistShort(meters: Double): String {
         val u = meters / unitMeters()
-        return "${"%.1f".format(u)} ${unitShort()}"
+        return "${"%.1f".fmt(u)} ${unitShort()}"
     }
 
     private fun fmtDistExact(meters: Double): String {
         val u = meters / unitMeters()
-        return "${"%.2f".format(u)} ${unitShort()}"
+        return "${"%.2f".fmt(u)} ${unitShort()}"
     }
 
     private fun fmtWholeUnit(n: Int): String = "$n ${unitShort()}"
@@ -1456,9 +1456,9 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
     private fun fmtDistDelta(meters: Double): String {
         return if (config.imperial) {
             val mi = meters / M_PER_MILE
-            if (mi < 0.2) "${(meters * 1.09361).roundToInt()} yd" else "${"%.2f".format(mi)} mi"
+            if (mi < 0.2) "${(meters * 1.09361).roundToInt()} yd" else "${"%.2f".fmt(mi)} mi"
         } else {
-            if (meters < 1000.0) "${meters.roundToInt()} m" else "${"%.2f".format(meters / 1000.0)} km"
+            if (meters < 1000.0) "${meters.roundToInt()} m" else "${"%.2f".fmt(meters / 1000.0)} km"
         }
     }
 
@@ -1466,17 +1466,17 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         val total = secPerUnit.roundToInt().coerceAtLeast(1)
         val m = total / 60
         val sec = total % 60
-        return "%d:%02d/%s".format(m, sec, unitShort())
+        return "%d:%02d/%s".fmt(m, sec, unitShort())
     }
 
     private fun fmtClock(sec: Double): String {
         val total = sec.roundToInt().coerceAtLeast(0)
         val m = total / 60
         val s = total % 60
-        return "%d:%02d".format(m, s)
+        return "%d:%02d".fmt(m, s)
     }
 
-    private fun fmtGrade(v: Double): String = "${"%.1f".format(v).removeSuffix(".0")}%"
+    private fun fmtGrade(v: Double): String = "${"%.1f".fmt(v).removeSuffix(".0")}%"
 
     private fun fmtDuration(sec: Double): String {
         val s = sec.roundToInt().coerceAtLeast(0)
