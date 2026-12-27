@@ -71,13 +71,15 @@ button{font-family:inherit;font-weight:700;color:inherit;background:none;border:
 #litBox canvas{position:absolute;top:0;left:0}
 .walker{position:absolute;top:0;left:0;width:0;height:0;will-change:transform}
 .walker .sh{position:absolute;border-radius:50%;background:radial-gradient(closest-side,rgba(29,47,58,.5),rgba(29,47,58,0))}
-#shoe .sh{left:-46px;top:-11px;width:96px;height:22px}
-#shoe .hop{position:absolute;left:-46px;top:-51px;width:92px;height:51px;transform-origin:62% 100%;animation:hop .86s ease-in-out infinite}
-#shoe img{display:block;width:92px}
-@keyframes hop{0%,100%{transform:translate3d(0,0,0) rotate(0)}40%{transform:translate3d(0,-7px,0) rotate(-7deg)}75%{transform:translate3d(0,0,0) rotate(2deg)}}
+/* A pair, the far one a little behind and in shade. They turn about the ball of the foot. */
+#feet .sh{left:-34px;top:-9px;width:68px;height:18px}
+#feet .foot{position:absolute;left:-54px;top:-40px;width:72px;height:40px;transform-origin:75% 100%;will-change:transform}
+#feet .far{top:-46px}
+#shFar{margin-top:-6px}
+#feet img{display:block;width:72px}
 #ball .sh{left:-34px;top:4px;width:76px;height:26px}
 #ball .b{position:absolute;left:-29px;top:-40px;width:58px;height:58px;background:url(clay/ball.webp) 0 0/1392px 58px no-repeat}
-.still .cloud,.still .hop,.idle .hop{animation-play-state:paused}
+.still .cloud{animation-play-state:paused}
 #sign{position:absolute;top:0;left:0;width:190px;height:177px;margin:-163px 0 0 -88px;background:url(clay/sign.webp) 0 0/190px 177px no-repeat;
   text-align:center;will-change:transform}
 #sign div{position:absolute;left:13px;top:29px;width:148px;height:62px;display:flex;flex-direction:column;justify-content:center}
@@ -254,7 +256,7 @@ button{font-family:inherit;font-weight:700;color:inherit;background:none;border:
   <div class="at-hills" id="journey">
     <div id="litBox"><canvas id="litPath" width="1280" height="800"></canvas></div>
     <div id="sign"><div><b id="signName"></b><span id="signGrade"></span></div></div>
-    <div class="walker" id="shoe"><div class="sh"></div><div class="hop"><img src="clay/shoe.webp" alt=""></div></div>
+    <div class="walker" id="feet"><div class="sh" id="shFar"></div><div class="sh" id="shNear"></div><div class="foot far" id="ftFar"><img src="clay/shoe-far.webp" alt=""></div><div class="foot" id="ftNear"><img src="clay/shoe.webp" alt=""></div></div>
   </div>
   <svg class="at-track" viewBox="0 0 1280 800">
     <defs><clipPath id="cLane"><path id="lane"/></clipPath></defs>
@@ -551,7 +553,62 @@ function drawPath(f) {
   const x = X0 + (X1 - X0) * f, y = (pathTop(x) + pathLow(x)) / 2 + 3;
   const a = Math.atan2(crest(x + 26) - crest(x - 26), 52) * 180 / Math.PI;
   $('litBox').style.width = (f >= 1 ? 1280 : x).toFixed(1) + 'px';
-  $('shoe').style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + a.toFixed(1) + 'deg)';
+  $('feet').style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + a.toFixed(1) + 'deg)';
+}
+/* ---- the shoes -------------------------------------------------------------
+   They step at the pace of the belt: a walk with one foot always down, a run
+   with both off the ground between steps. One stride is a loop of keyframes the
+   compositor plays by itself; a change of speed only changes how fast. */
+const GAIT = {
+  walk: {down: .62, reach: 21, lift: 9,  push: 24, tuck: 30},
+  run:  {down: .36, reach: 27, lift: 19, push: 34, tuck: 62}
+};
+/* One foot at p of its stride, 0 as the heel lands. */
+function footAt(g, p) {
+  let x, up = 0, r;
+  if (p < g.down) {
+    const q = p / g.down;
+    x = g.reach * (1 - 2 * q);
+    r = q < .16 ? -14 * (1 - q / .16) : q > .6 ? g.push * Math.pow((q - .6) / .4, 1.6) : 0;
+  } else {
+    const q = (p - g.down) / (1 - g.down);
+    x = -g.reach * Math.cos(Math.PI * q);
+    up = g.lift * Math.sin(Math.PI * q);
+    r = q < .3 ? g.push + (g.tuck - g.push) * Math.sin(q / .3 * Math.PI / 2)
+               : -14 + (g.tuck + 14) * (1 + Math.cos((q - .3) / .7 * Math.PI)) / 2;
+  }
+  /* Whichever end is lowest, heel or toe, is what touches the ground. */
+  const t = Math.sin(r * Math.PI / 180), low = Math.max(0, -50 * t, 14 * t);
+  return {x: x, y: -up - low, r: r, up: up / 19};
+}
+const footCss = f => 'translate3d(' + f.x.toFixed(1) + 'px,' + f.y.toFixed(1) + 'px,0) rotate(' + f.r.toFixed(1) + 'deg)';
+const shadeCss = f => 'translate3d(' + f.x.toFixed(1) + 'px,0,0) scale(' + (1 - .4 * f.up).toFixed(2) + ')';
+const FEET = [['ftNear', footCss, 0, 5], ['shNear', shadeCss, 0, 5], ['ftFar', footCss, .5, -5], ['shFar', shadeCss, .5, -5]];
+const stood = f => f[1]({x: f[3], y: 0, r: 0, up: 0});
+FEET.forEach(f => { $(f[0]).style.transform = stood(f); });
+let gait = '', strides = [];
+/* Steps a minute, both feet: about 110 at 5 km/h, 160 breaking into a run. */
+const stepRate = (kph, run) => run ? Math.min(190, 134 + 3.2 * kph) : Math.max(56, 62 + 9.6 * kph);
+function stride(kph) {
+  /* Walk to run near 7.2 km/h, and not back until 6.8, so it never dithers. */
+  const want = kph < .3 ? '' : kph > (gait === 'run' ? 6.8 : 7.2) ? 'run' : 'walk';
+  if (want !== gait) {
+    const at = gait ? strides[0].currentTime % 1000 : 0;
+    const from = FEET.map(f => getComputedStyle($(f[0])).transform);
+    strides.forEach(a => a.cancel());
+    strides = !want ? [] : FEET.map(f => {
+      const k = [];
+      for (let i = 0; i <= 24; i++) k.push({transform: f[1](footAt(GAIT[want], (i / 24 + f[2]) % 1))});
+      const a = $(f[0]).animate(k, {duration: 1000, iterations: Infinity});
+      a.currentTime = at;
+      return a;
+    });
+    /* Coming to rest, both feet settle side by side. */
+    if (!want) FEET.forEach((f, i) => $(f[0]).animate([{transform: from[i]}, {transform: stood(f)}], {duration: 420, easing: 'ease-out'}));
+    gait = want;
+  }
+  const rate = Math.round(stepRate(kph, gait === 'run') / 120 * 50) / 50;
+  strides.forEach(a => { if (a.playbackRate !== rate) a.playbackRate = rate; });
 }
 let signAt = '';
 function plant(f, name, grade) {
@@ -917,6 +974,7 @@ window.render = function(raw) {
   /* The name, not the steps: Kotlin clears a plan without pushing an empty one,
      so after a guided workout this page still holds the old ground. */
   const planned = !!s.plan.name && s.plan.steps.length > 0 && !!planHill;
+  if (screen === 'welcome' || screen === 'summary') stride(0);
   go(screen === 'welcome' ? 'setup' : planned ? 'hills' : 'track');
   document.body.classList.toggle('done', screen === 'summary');
   if (screen === 'welcome') { showScreen('scSetup'); shownPhase = s.phase; return; }
@@ -962,7 +1020,7 @@ window.render = function(raw) {
   const moving = s.phase === 'active' || timed;
   $('btnSpeedUp').classList.toggle('mute', !moving);
   $('btnSpeedDown').classList.toggle('mute', !moving);
-  document.body.classList.toggle('idle', !moving);
+  stride(planned && !asleep ? s.belt.speed : 0);
 
   /* The clay clock is the time left while easing in or out, and the time so far
      on a manual workout. On a plan the stretch you are in has the room. */

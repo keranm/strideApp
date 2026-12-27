@@ -6,7 +6,7 @@ On the left, a manual workout, which counts laps of a 400 m track. On the right,
 
 ## Clay
 
-Everything is modelled in clay. A manual workout rolls a ball round a track. A guided one builds its own hills from your workout, with a signpost for what's next.
+Everything is modelled in clay. A manual workout rolls a ball round a track. A guided one builds its own hills from your workout, and a pair of shoes walks or runs them at your pace, with a signpost for what's next.
 
 | Manual | Guided |
 |---|---|
