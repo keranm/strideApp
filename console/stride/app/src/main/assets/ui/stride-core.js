@@ -1383,6 +1383,27 @@ function setDeepSleep(on) {
 }
 
 /** Reported board speed/grade range, with C1750 defaults until the board answers. */
+/* Their favourite workout as { name, what }, or null. `what` says exactly what
+   one tap is about to do. */
+function favourite() {
+  var f = null;
+  try { f = JSON.parse(global.Stride.favourite() || 'null'); } catch (e) {}
+  if (!f) return null;
+  var t = function (sec) { return sec % 60 ? mmss(sec) : sec / 60 + ' min'; };
+  var pc = function (g) { return +g.toFixed(1) + '%'; };
+  var what;
+  if (f.kind === 'guided') what = f.minutes > 0 ? f.minutes + ' min' : 'until you stop';
+  else if (f.kind === 'route') {
+    what = (mi() ? miles(f.distanceM) + ' mi' : (f.distanceM / 1000).toFixed(1) + ' km') + (f.loop ? ', there and back' : '');
+  } else {
+    var fast = f.program !== 'hills', steep = f.program !== 'speed';
+    what = f.rounds + ' rounds: ' + t(f.workSec) + ' at ' + (fast ? spd(f.workKph) + ' ' + spdUnit() : '') +
+      (fast && steep ? ' and ' : '') + (steep ? pc(f.workGrade) : '') + ', ' +
+      t(f.easySec) + (fast ? ' at ' + spd(f.easyKph) : '') + (steep ? ' flat' : '');
+  }
+  return { name: f.name, what: what };
+}
+
 function limits() { mi(); return boardLim; }
 
 /** Convert a SPEED +/- step (0.1 or 0.5 in the active unit) to a km/h delta. */
@@ -1453,7 +1474,7 @@ function fanLabel(n) { return n === 4 ? 'AUTO' : n ? n + ' OF 3' : 'OFF'; }
    one carrying its own copy of the stub.
    =========================================================================== */
 
-var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'skipWarmup', 'skipCooldown', 'pause',
+var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'chooseIntervals', 'startFavourite', 'skipWarmup', 'skipCooldown', 'pause',
               'setSpeed',
               'resume', 'coolDown', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
               'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard', 'askForBoard'];
@@ -1516,6 +1537,37 @@ function stub() {
                    [1600,2100,-2],[2100,2500,-3],[2500,3030,0]] }
     ]);
   };
+  /* Mirrors Intervals.PROGRAMS. `?top=0` is somebody who has not been asked. */
+  var pretendTop = /[?&]top=0/.test(global.location.search) ? 0 : 11;
+  s.setTopSpeed = function (k) { pretendTop = k; console.log('Stride.setTopSpeed', k); };
+  s.intervalPrograms = function () {
+    function p(id, name, kind, w, e, n, wk, ek, g, c) {
+      return { id: id, name: name, kind: kind, workSec: w, easySec: e, rounds: n,
+               workKph: wk, easyKph: ek, workGrade: g, custom: !!c };
+    }
+    return JSON.stringify({ top: pretendTop, minKph: 1.6, maxKph: 19, maxGrade: 12, hillMinSec: 120, programs: [
+      p('walk', 'Interval walking', 'speed', 180, 180, 5, 6, 4, 0),
+      p('ones', 'One on, one off', 'speed', 60, 60, 10, 8, 5, 0),
+      p('fours', 'Norwegian 4x4', 'speed', 240, 180, 4, 9, 5, 0),
+      p('custom', 'Custom', 'speed', 120, 120, 6, 6, 4, 0, true),
+      p('hills', 'Hill repeats', 'hills', 180, 120, 5, 0, 0, 6),
+      p('customhills', 'Custom hills', 'hills', 180, 180, 4, 0, 0, 5, true),
+      p('fasthills', 'Fast hills', 'both', 180, 180, 4, 5.5, 4, 3),
+      p('customboth', 'Custom fast hills', 'both', 120, 120, 5, 5.5, 4, 3, true)
+    ] });
+  };
+  /* ?fav=intervals|hills|both|guided|route is somebody with a favourite. */
+  var fav = (/[?&]fav=(\w+)/.exec(global.location.search) || [])[1], favOn = false;
+  s.favourite = function () {
+    var f = { intervals: { kind: 'intervals', program: 'speed', name: 'Norwegian 4x4', rounds: 4, workSec: 240, easySec: 180, workKph: 9, easyKph: 5 },
+      hills: { kind: 'intervals', program: 'hills', name: 'Hill repeats', rounds: 5, workSec: 180, easySec: 120, workGrade: 6 },
+      both: { kind: 'intervals', program: 'both', name: 'Custom fast hills', rounds: 12, workSec: 150, easySec: 135, workKph: 11.5, easyKph: 10.5, workGrade: 3.5 },
+      guided: { kind: 'guided', name: 'Rolling hills', minutes: 30 },
+      route: { kind: 'route', name: 'Friday river loop', distanceM: 10120, loop: true } }[fav];
+    return f ? JSON.stringify(f) : '';
+  };
+  s.favouriteState = function () { return favOn ? 'on' : 'off'; };
+  s.toggleFavourite = function () { favOn = !favOn; return s.favouriteState(); };
   global.Stride = s;
   return true;
 }
@@ -1756,6 +1808,8 @@ if (typeof document !== 'undefined') {
 
        ?screen=live-guided   open straight onto one screen
        ?dmk=1                safety key out
+       ?iv=speed             that screen, in an interval workout (or iv=hills, iv=both).
+                             ?at=170 is ten seconds before the first change
        ?coach=1              a coach line on arrival
 
    Number keys 1-9 and 0 jump between screens while it runs.
@@ -1791,6 +1845,18 @@ function demo(opts) {
     at = end;
   }
 
+  /* Interval walking, or hill repeats, the way Intervals.kt runs them. */
+  var iv = q.iv || '', ivWork = 180, ivEasy = iv === 'hills' ? 120 : 180,
+      ivName = { hills: 'Hill repeats', both: 'Fast hills' }[iv] || 'Interval walking';
+  if (iv) {
+    steps = [];
+    for (i = 0; i < 10; i++) {
+      at = Math.floor(i / 2) * (ivWork + ivEasy) + (i % 2 ? ivWork : 0);
+      steps.push({ start: at, end: at + (i % 2 ? ivEasy : ivWork), incline: i % 2 ? 0 : iv === 'hills' ? 6 : iv === 'both' ? 3 : 0,
+                   label: i % 2 ? 'Recover' : iv === 'hills' ? 'Climb' : 'Work' });
+    }
+  }
+
   // Mid-workout, mid-hill. ?at=1500 previews any other moment.
   var t = q.at ? +q.at : opts.elapsed == null ? 512 : opts.elapsed;
   var dist = 720, cals = 78, coolLeft = q.left ? +q.left : 130;
@@ -1808,6 +1874,8 @@ function demo(opts) {
     /* ?left=70 opens a cool-down with that long to go. */
     if (phase === 'cooldown') coolLeft = Math.max(0, coolLeft - 0.2);
     var speed = moving ? (phase === 'warmup' ? 2.0 : phase === 'cooldown' ? 2 + 7 * coolLeft / 180 : 5.4) : 0;
+    var ivOn = idx % 2 === 1 && phase !== 'warmup', ivLeft = step.end - t;
+    if (iv && phase === 'running') speed = iv !== 'hills' ? (ivOn ? 6 : 4) : 5.4;
     if (moving) { t += 0.2; dist += speed / 3.6 * 0.2; cals += 0.02; }
 
     global.render({
@@ -1823,16 +1891,21 @@ function demo(opts) {
       /* ?hr=1 wore a strap; ?hr=noage did too, with no age on file. */
       avgPulse: q.hr ? 132 : 0, maxPulse: q.hr ? 164 : 0,
       zoneSecs: q.hr === '1' ? [40, 65, 130, 182, 84, 11] : [],
-      plan: guided ? 'Rolling hills' : '',
+      interval: !iv ? '' : phase === 'warmup' ? 'ready' : ivOn ? 'work' : 'easy', intervalKind: iv,
+      round: Math.ceil(idx / 2), rounds: 5, planElapsed: t,
+      countdown: iv && phase === 'running' && idx < 10 && ivLeft <= 5 ? Math.max(1, Math.ceil(ivLeft)) : 0,
+      nextIsWork: !!iv && (phase === 'warmup' || (!ivOn && idx < 10)),
+      nextGoal: iv === 'hills' ? (ivOn ? 0 : 6) : ivOn ? 4 : 6, nextGrade: iv === 'both' && !ivOn ? 3 : 0,
+      plan: iv ? ivName : guided ? 'Rolling hills' : '',
       segment: guided ? idx : 0, segments: guided ? steps.length : 0,
       segmentLabel: guided ? step.label : '',
       segmentLeft: guided ? step.end - t : 0,
-      suggestPace: guided ? 5.6 : 0, inclineAuto: true,
+      suggestPace: guided && !iv ? 5.6 : 0, inclineAuto: true,
       mode: phase
     });
   }
 
-  if (guided && global.plan) global.plan({ name: 'Rolling hills', steps: steps });
+  if (guided && global.plan) global.plan({ name: iv ? ivName : 'Rolling hills', steps: steps });
   if (q.coach === '1' && global.coach) {
     setTimeout(function () {
       global.coach({ line: 'Nine and a half percent for the next forty seconds. ' +
@@ -2006,6 +2079,7 @@ global.STRIDE = {
   km: km,
   mi: mi,
   limits: limits,
+  favourite: favourite,
   speedStep: speedStep,
   spd: spd,
   spdUnit: spdUnit,

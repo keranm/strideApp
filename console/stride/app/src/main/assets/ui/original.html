@@ -465,6 +465,58 @@ button.pulse{animation:pulse .9s ease-out 2}
 .suggest b{color:var(--accent-warm);font-weight:600}
 .suggest.hand b{color:var(--ink-faint)}
 
+/* ---- intervals ---------------------------------------------------------- */
+#step2 .pick{width:264px;margin:0 12px}
+.pick .glyph.line{height:104px;margin:-10px auto -2px}
+.tune{margin:34px auto 0;display:flex;justify-content:center}
+.tune .t{width:210px;margin:0 8px}
+.tune .k{font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:#8fb0da}
+.tune .v{margin:8px 0 12px;font-size:40px;font-weight:300;font-variant-numeric:tabular-nums}
+.tune .v small{font-size:16px;color:var(--ink-dim);margin-left:5px}
+.tune .b{display:flex;justify-content:center}
+.tune.six .t{width:188px}
+.tune.six button{width:78px}
+.tune button{flex:none;width:88px;height:64px;margin:0 7px;font-size:28px}
+.tune.one{margin-top:56px}
+.tune.one .t{width:320px}
+.tune.one .v{font-size:84px;font-weight:200}
+.tune.one button{width:120px;height:84px}
+.ivnote{margin-top:30px;font-size:17px;color:var(--ink-dim)}
+#stepIv .plan canvas{margin-top:10px}
+#stepIv .plan.on{border-color:var(--accent);background:rgba(57,224,255,.14)}
+#pickFav{display:none;width:1128px;height:112px;margin:30px auto 0;padding:0 34px;align-items:center;text-align:left;
+  background:linear-gradient(180deg,rgba(74,58,40,.6),rgba(30,28,52,.7));border:1.5px solid #b57a3a;border-radius:18px;
+  color:var(--ink);font-family:inherit;max-width:none}
+.fav #pickFav{display:flex}
+#pickFav .star{flex:none;width:62px;font-size:44px;color:var(--accent-warm)}
+#pickFav .w{flex:1;min-width:0}
+#pickFav .n{font-size:30px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pickFav .d{margin-top:6px;font-size:22px;color:#c9dcff;white-space:nowrap}
+#pickFav .go{flex:none;margin-left:24px;font-size:20px;letter-spacing:.14em;color:var(--accent-warm)}
+.fav .picks{margin-top:24px}
+.fav .pick{height:204px}
+.summary .done{display:flex;justify-content:center}
+.summary .done button{margin:0 12px}
+#btnFav{display:none}
+#btnFav.on{border-color:var(--accent-warm);color:var(--accent-warm)}
+
+/* Read at a run, without glasses: what you are doing, how long is left and what
+   comes next, in the biggest type the hero has room for. The ground steps back.
+   The countdown takes the clock's own place, so there is one spot to look at. */
+#ivBig{position:absolute;left:0;right:0;top:0;height:404px;text-align:center;pointer-events:none;display:none;
+  text-shadow:0 0 18px rgba(5,11,31,1),0 0 6px rgba(5,11,31,1)}
+.path.iv #ivBig{display:block}
+.path.iv canvas{opacity:.38}
+.path.iv #ping,.path.iv .pathinfo,.path.iv .suggest{display:none}
+#ivBig .p{font-size:54px;font-weight:700;line-height:58px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+#ivBig .c{margin-top:2px;font-size:176px;font-weight:500;line-height:172px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#ivBig .r{margin-top:6px;font-size:32px;font-weight:500;line-height:38px;color:#c9dcff}
+#ivBig .x{margin-top:22px;font-size:42px;font-weight:600;line-height:48px;color:var(--ink)}
+#ivBig.work .p{color:var(--accent-warm)}
+#ivBig.count .c,#ivBig.count .x{color:var(--accent)}
+#ivBig.count.up .c,#ivBig.count.up .x{color:var(--accent-warm)}
+.phase.iv .pprev{font-size:34px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--ink)}
+
 /* ---- sleep -------------------------------------------------------------- */
 #sleep{background:#000;z-index:80}
 #sleep .t{font-size:112px;font-weight:100;color:#1d2a4d;font-variant-numeric:tabular-nums}
@@ -511,15 +563,56 @@ button.pulse{animation:pulse .9s ease-out 2}
     <!-- step 2 — how -->
     <div class="step" id="step2">
       <div class="hello" id="whoName">Welcome</div>
-      <div class="ask">On your own, or guided?</div>
+      <div class="ask">What are we doing today?</div>
+      <button id="pickFav"><span class="star">&#9733;</span>
+        <span class="w"><div class="n" id="favName"></div><div class="d" id="favWhat"></div></span>
+        <span class="go">BEGIN &rarr;</span></button>
       <div class="picks">
         <button class="pick" id="pickCasual"><img class="glyph" src="original/casual.webp" alt="">
-          <span class="name">Casual</span><span class="hint">you choose everything</span></button>
-        <button class="pick" id="pickRoutes" style="display:none"><img class="glyph" src="original/routes.webp" alt="">
-          <span class="name">My routes</span><span class="hint">real hills, yours or a friend's</span></button>
+          <span class="name">Quick start</span><span class="hint">you choose everything</span></button>
         <button class="pick" id="pickGuided"><img class="glyph" src="original/guided.webp" alt="">
           <span class="name">Guided</span><span class="hint">the hill is handled for you</span></button>
+        <button class="pick" id="pickIntervals"><svg class="glyph line" viewBox="0 0 186 104" fill="none">
+            <path d="M14 88V66H42V24H70V66H98V24H126V66H154V24H172V88" stroke="#39e0ff" stroke-width="14" opacity=".14" stroke-linejoin="round"/>
+            <path d="M14 88V66H42V24H70V66H98V24H126V66H154V24H172V88" stroke="#6fe6ff" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M42 24H70M98 24H126M154 24H172" stroke="#ffb05c" stroke-width="5" stroke-linecap="round"/></svg>
+          <span class="name">Intervals</span><span class="hint">hard, easy, repeat</span></button>
+        <button class="pick" id="pickRoutes" style="display:none"><img class="glyph" src="original/routes.webp" alt="">
+          <span class="name">My routes</span><span class="hint">real hills, yours or a friend's</span></button>
       </div>
+    </div>
+
+    <!-- intervals — which kind, how fast at most, which program -->
+    <div class="step" id="stepKind">
+      <div class="hello">Intervals</div>
+      <div class="ask">What should change?</div>
+      <div class="picks">
+        <button class="pick" id="pickIvSpeed"><svg class="glyph line" viewBox="0 0 186 104" fill="none">
+            <path d="M43 88A56 56 0 1 1 143 88" stroke="#1e4a86" stroke-width="9"/><path d="M43 88A56 56 0 0 1 121 14" stroke="#ffb05c" stroke-width="9"/>
+            <path d="M93 62L119 34" stroke="#eaf0ff" stroke-width="4" stroke-linecap="round"/><circle cx="93" cy="62" r="6" fill="#eaf0ff"/></svg>
+          <span class="name">Speed</span><span class="hint">the belt changes speed for you</span></button>
+        <button class="pick" id="pickIvHills"><svg class="glyph line" viewBox="0 0 186 104" fill="none">
+            <path d="M10 84H34L58 32H76L100 84H112L136 32H152L176 84" stroke="#39e0ff" stroke-width="14" opacity=".14" stroke-linejoin="round"/>
+            <path d="M10 84H34L58 32H76L100 84H112L136 32H152L176 84" stroke="#6fe6ff" stroke-width="3" stroke-linejoin="round"/></svg>
+          <span class="name">Hills</span><span class="hint">the deck climbs, you set the speed</span></button>
+        <button class="pick" id="pickIvBoth"><svg class="glyph line" viewBox="0 0 186 104" fill="none">
+            <path d="M10 88H34L58 40H76L100 88H112L136 40H152L176 88" stroke="#39e0ff" stroke-width="14" opacity=".14" stroke-linejoin="round"/>
+            <path d="M10 88H34L58 40H76L100 88H112L136 40H152L176 88" stroke="#6fe6ff" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M54 12L66 22L54 32M68 12L80 22L68 32M131 12L143 22L131 32M145 12L157 22L145 32" stroke="#ffb05c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="name">Both</span><span class="hint">faster and steeper together</span></button>
+      </div>
+    </div>
+    <div class="step" id="stepTop">
+      <div class="hello">Your top speed</div>
+      <div class="ask">What&rsquo;s the fastest you want the belt to go by itself?</div>
+      <div class="tune one" id="topTune"></div>
+      <div class="ivnote" id="topNote"></div>
+    </div>
+    <div class="step" id="stepIv">
+      <div class="ask" id="ivAsk" style="margin-top:0">Pick a program</div>
+      <div class="plans" id="ivPlans"></div>
+      <div class="tune" id="ivTune"></div>
+      <div class="ivnote" id="ivNote"></div>
     </div>
 
     <!-- step 4 — which shape, how long -->
@@ -597,6 +690,8 @@ button.pulse{animation:pulse .9s ease-out 2}
       <div class="sub" id="segSub"></div>
     </div>
     <div class="suggest" id="suggest"></div>
+    <div id="ivBig"><div class="p" id="ivPhase"></div><div class="c" id="ivClock"></div>
+      <div class="r" id="ivRound"></div><div class="x" id="ivNext"></div></div>
   </div>
 
   <!-- The rail, the four lanes and the start/finish tick all have their `d`
@@ -676,7 +771,7 @@ button.pulse{animation:pulse .9s ease-out 2}
     </div>
     <div class="effort" id="sumEffort"></div>
     <div class="effd" id="sumNote"></div>
-    <div class="done"><button class="primary" id="btnDone">DONE</button></div>
+    <div class="done"><button id="btnFav"></button><button class="primary" id="btnDone">DONE</button></div>
   </div>
 </div>
 
@@ -864,15 +959,26 @@ function myRoutes(){
    The profile step is one card today. It exists so that adding a second person
    later is a change to this list rather than a change to the flow — though the
    rest of the system is still single-user, so that is all it would be. */
-const STEPS = ['step1','step2','step3'];
+const STEPS = ['step1','step2','step3','stepKind','stepTop','stepIv'];
+const KIND = 4, TOP = 5, IV = 6;
+/* Where BACK goes from each step. */
+const BACK_TO = {2:1, 3:2, 4:2, 5:4, 6:4};
 let stepNow = 1;
+
+function showFavourite(){
+  const f = STRIDE.favourite();
+  $('step2').classList.toggle('fav', !!f);
+  if (f){ $('favName').textContent = f.name; $('favWhat').textContent = f.what; }
+}
 
 function showStep(n){
   stepNow = n;
+  if (n === 2) showFavourite();
   STEPS.forEach((id,i) => $(id).classList.toggle('on', i === n-1));
   $('btnBack').style.display = n > 1 ? 'block' : 'none';
-  // BEGIN belongs to the guided picker and nowhere else.
-  $('btnBegin').style.display = n === 3 ? 'block' : 'none';
+  // BEGIN belongs to the last step of a picker. On the top speed it is NEXT.
+  $('btnBegin').style.display = n === 3 || n === TOP || n === IV ? 'block' : 'none';
+  $('btnBegin').textContent = n === TOP ? 'NEXT →' : 'BEGIN →';
   STRIDE.routeBar(n === 3 && planMode === 'routes', () => { buildGuidedStep(); showStep(3); }, () => { chosenRoute = null; chosenLoop = false; });
   $('wFoot').style.display = n === 1 ? 'block' : 'none';
   // The interface question belongs with "who is walking", not halfway into
@@ -992,17 +1098,142 @@ function buildGuidedStep(){
   });
 }
 
+/* --- intervals -----------------------------------------------------------
+   Kotlin owns the programs, the limits and everybody's own numbers. This only
+   edits a copy and hands it back at BEGIN. */
+let ivKind = 'speed', ivAll = null, ivPick = null, topKph = 8;
+
+/* − and + round a number: `get` for the text, `step` to change it. */
+function tuner(label, get, step){
+  const t = document.createElement('div');
+  t.className = 't';
+  t.innerHTML = '<div class="k">' + label + '</div><div class="v"></div>' +
+                '<div class="b"><button>−</button><button>+</button></div>';
+  const show = () => { t.children[1].innerHTML = get(); };
+  const b = t.querySelectorAll('button');
+  stepper(b[0], n => { step(-n); show(); }, 1, 5);
+  stepper(b[1], n => { step(n); show(); }, 1, 5);
+  t.show = show;
+  show();
+  return t;
+}
+const kphHtml = v => STRIDE.spd(v) + '<small>' + STRIDE.spdUnit() + '</small>';
+/* One press is 0.1 in the unit on screen, and the result sits on that grid. */
+function stepKph(v, n, lo, hi){
+  const u = STRIDE.speedStep(1);
+  return Math.max(lo, Math.min(hi, Math.round((v / u + n * .1) * 10) / 10 * u));
+}
+function openIntervals(){
+  ivAll = JSON.parse(Stride.intervalPrograms());
+  if (ivKind !== 'hills' && !(ivAll.top > 0)){ buildTop(); showStep(TOP); return; }
+  ivPick = null;
+  buildIntervals();
+  showStep(IV);
+}
+function buildTop(){
+  topKph = Math.min(ivAll.maxKph, STRIDE.mi() ? STRIDE.speedStep(5) : 8);
+  const box = $('topTune');
+  box.innerHTML = '';
+  box.appendChild(tuner('Top speed', () => kphHtml(topKph),
+    n => { topKph = stepKph(topKph, n, ivAll.minKph, ivAll.maxKph); }));
+  $('topNote').textContent = 'The SPEED buttons can still take you faster.' +
+    (STRIDE.people().some(p => p.name === walker) ? ' You can change this later in Settings.' : '');
+}
+function mins(sec){ return sec % 60 ? mmss(sec) : sec / 60 + ' min'; }
+function ivBlurb(p){
+  return mins(p.workSec) + (p.kind === 'hills' ? ' climb, ' : ' work, ') + mins(p.easySec) +
+         (p.kind === 'hills' ? ' flat' : ' easy') + '<br>' + p.rounds + ' rounds' +
+         (p.id === 'fours' ? ' · hard work' : '');
+}
+function ivBars(cv, p){
+  const c = cv.getContext('2d'), w = cv.width, h = cv.height, one = p.workSec + p.easySec;
+  const px = w / (one * p.rounds);
+  c.clearRect(0, 0, w, h);
+  for (let i = 0; i < p.rounds; i++){
+    const x = i * one * px, a = p.workSec * px, b = p.easySec * px;
+    c.fillStyle = '#ffb05c'; c.fillRect(x, 6, Math.max(1, a - 1), h - 6);
+    c.fillStyle = 'rgba(57,224,255,.5)'; c.fillRect(x + a, h * .62, Math.max(1, b - 1), h * .38);
+  }
+}
+function buildIntervals(){
+  const list = ivAll.programs.filter(p => p.kind === ivKind);
+  if (!ivPick) ivPick = list[0];
+  const box = $('ivPlans');
+  box.innerHTML = '';
+  list.forEach(p => {
+    const b = document.createElement('button');
+    b.className = 'plan' + (p === ivPick ? ' on' : '');
+    b.innerHTML = '<div class="pn" style="font-size:19px;letter-spacing:.06em">' + p.name + '</div><div class="pb">' + ivBlurb(p) + '</div>';
+    const cv = document.createElement('canvas');
+    cv.width = 210; cv.height = 44;
+    b.appendChild(cv);
+    ivBars(cv, p);
+    tap(b, () => { ivPick = p; buildIntervals(); });
+    box.appendChild(b);
+  });
+
+  const p = ivPick, tune = $('ivTune'), hills = p.kind === 'hills', steep = p.kind !== 'speed';
+  const top = ivAll.top > 0 ? Math.min(ivAll.top, ivAll.maxKph) : ivAll.maxKph;
+  const redraw = () => {
+    const i = list.indexOf(p), card = box.children[i];
+    card.children[1].innerHTML = ivBlurb(p);
+    ivBars(card.children[2], p);
+    note();
+  };
+  const note = () => {
+    $('ivNote').innerHTML = Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up and cool-down. ' +
+      (hills ? 'The deck moves by itself. You set the speed.'
+             : '<b style="color:#ffb05c">The belt changes speed ' + (steep ? 'and the deck climbs ' : '') + 'by itself</b>, up to ' + STRIDE.spd(p.workKph) + ' ' + STRIDE.spdUnit() + '.');
+  };
+  tune.innerHTML = '';
+  if (!hills){
+    const w = tuner('Work', () => kphHtml(p.workKph), n => {
+      p.workKph = stepKph(p.workKph, n, ivAll.minKph, top);
+      if (p.easyKph > p.workKph){ p.easyKph = p.workKph; e.show(); }
+      note();
+    });
+    const e = tuner('Recover', () => kphHtml(p.easyKph), n => {
+      p.easyKph = stepKph(p.easyKph, n, ivAll.minKph, p.workKph);
+    });
+    tune.appendChild(w); tune.appendChild(e);
+  }
+  if (steep){
+    tune.appendChild(tuner('Climb', () => p.workGrade.toFixed(1) + '<small>%</small>',
+      n => { p.workGrade = Math.max(1, Math.min(ivAll.maxGrade, p.workGrade + n * .5)); }));
+  }
+  // Six across is the most there is room for, and only at a narrower width.
+  tune.classList.toggle('six', !!p.custom && steep && !hills);
+  if (p.custom){
+    const lo = steep ? ivAll.hillMinSec : 30;
+    [['Work time', 'workSec'], ['Recovery time', 'easySec']].forEach(q => {
+      tune.appendChild(tuner(hills && q[1] === 'workSec' ? 'Climb time' : q[0], () => mmss(p[q[1]]),
+        n => { p[q[1]] = Math.max(lo, Math.min(600, p[q[1]] + n * 15)); redraw(); }));
+    });
+    tune.appendChild(tuner('Rounds', () => String(p.rounds),
+      n => { p.rounds = Math.max(1, Math.min(20, p.rounds + (n > 0 ? 1 : -1))); redraw(); }));
+  }
+  note();
+}
+function pickKind(k){ ivKind = k; openIntervals(); }
+tap($('pickIntervals'), () => showStep(KIND));
+tap($('pickIvSpeed'), () => pickKind('speed'));
+tap($('pickIvHills'), () => pickKind('hills'));
+tap($('pickIvBoth'), () => pickKind('both'));
+tap($('pickFav'), () => Stride.startFavourite());
+
 buildPeople();
 tap($('pickCasual'), () => Stride.choose());
 tap($('pickGuided'), () => { planMode = 'shapes'; chosenRoute = null; chosenLoop = false;
                              buildGuidedStep(); showStep(3); });
 tap($('pickRoutes'), () => { planMode = 'routes'; buildGuidedStep(); showStep(3); });
-tap($('btnBack'), () => showStep(Math.max(1, stepNow - 1)));
+tap($('btnBack'), () => showStep(BACK_TO[stepNow] || 1));
 /* Tapping the suggestion takes it. Accepting the coach's number used to
    mean holding + until you reached it. */
 tap($('suggest'), () => { if (suggestKph > 0) Stride.setSpeed(suggestKph); });
 
 tap($('btnBegin'), () => {
+  if (stepNow === TOP){ Stride.setTopSpeed(topKph); openIntervals(); return; }
+  if (stepNow === IV){ Stride.chooseIntervals(JSON.stringify(ivPick)); return; }
   // A route carries its own length, so it never takes a duration.
   if (planMode === 'routes') { if (chosenRoute) Stride.chooseRoute(chosenRoute, chosenLoop); }
   else Stride.chooseGuided(chosenShape, chosenMinutes);
@@ -1274,7 +1505,7 @@ function terrain(s){
   if (!ground || Math.abs(ground.d - d) > 6) ground = {d: d, at: now};
   ground.v = v + (d - ground.d) * .35;             // drift back to the true distance
   if (v <= 0) ground.v = 0;
-  ground.t = s.elapsed || 0; ground.tAt = now; ground.pace = Math.max(.6, v);
+  ground.t = (s.interval ? s.planElapsed : s.elapsed) || 0; ground.tAt = now; ground.pace = Math.max(.6, v);
   if (!groundTimer) groundFrame();
 }
 function groundFrame(){
@@ -1429,6 +1660,7 @@ window.render = function(s){
   $('frameTray').style.display = mode === 'summary' || mode === 'welcome' ? 'none' : '';
   if (mode === 'summary' || mode === 'welcome'){ ground = null; $('sweep').classList.remove('go'); }
   if (mode === 'summary'){ renderSummary(s); return; }
+  favState = null;
   if (mode === 'welcome') return;
 
   $('speed').textContent   = STRIDE.spd(nz(s.speed));
@@ -1467,7 +1699,8 @@ window.render = function(s){
 
   if (mode === 'paused'){
     const where = [mmss(nz(s.elapsed)) + ' in'];
-    if (s.segments) where.push(`${s.segmentLabel || 'segment ' + s.segment} · ${s.segment} of ${s.segments}`);
+    if (s.interval) where.push(`round ${s.round} of ${s.rounds}`);
+    else if (s.segments) where.push(`${s.segmentLabel || 'segment ' + s.segment} · ${s.segment} of ${s.segments}`);
     else where.push(STRIDE.mi() ? STRIDE.miles(nz(s.distance)) + ' mi' : nf(nz(s.distance)) + ' m');
     where.push(STRIDE.pausedEnd($('btnEnd'), s.ramping, 'END WORKOUT') ? 'the belt is slowing' : 'the belt has stopped');
     $('pausedWhere').textContent = where.join(' · ');
@@ -1532,6 +1765,7 @@ window.render = function(s){
 
     // Suggested pace, and whether the hill is still the plan's to move.
     const el = $('suggest');
+    renderIntervals(s);
     suggestKph = s.suggestPace > 0 ? s.suggestPace : 0;
     if (s.suggestPace > 0){
       const delta = (s.suggestPace - (s.targetSpeed || 0));
@@ -1541,6 +1775,8 @@ window.render = function(s){
         : `${verb} <b>${STRIDE.spd(s.suggestPace)}</b> ${STRIDE.spdUnit()}`;
       el.classList.toggle('hand', !s.inclineAuto);
       if (!s.inclineAuto) el.innerHTML += ' · incline yours until the next stretch';
+    } else if (s.interval){
+      suggestKph = 0;
     } else {
       el.textContent = '';
       suggestKph = 0;
@@ -1550,6 +1786,7 @@ window.render = function(s){
     const total = nz(s.phaseTotal) || 120;
     const left = nz(s.phaseLeft);
     $('phase').dataset.kind = mode;
+    $('phase').classList.toggle('iv', !!s.interval);
     $('phaseName').textContent  = mode === 'warmup' ? 'Warm up' : 'Cool down';
     $('phaseClock').textContent = mmss(left);
     $('phaseNote').textContent  = mode === 'warmup'
@@ -1563,12 +1800,43 @@ window.render = function(s){
        and wrong about which one of them is running. */
     $('phasePrev').textContent =
       mode !== 'warmup'          ? ''
+      : s.interval               ? `${s.rounds} rounds · first up: ${ivGoal(s)}`
       : planSteps.length         ? `${planSteps.length} stretches ahead · first up: ${planSteps[0].label}`
                                  : 'then the pace is yours';
   }
 };
 
+/* "work 6.0 km/h", "climb 6%": what the next change goes to. */
+function ivGoal(s){
+  const hills = s.intervalKind === 'hills';
+  return (s.nextIsWork ? (hills ? 'climb ' : 'work ') : hills ? 'flat ' : 'recover ') +
+    (s.intervalKind === 'both' && s.nextIsWork ? +nz(s.nextGrade).toFixed(1) + '%, ' : '') +
+    (hills ? (s.nextIsWork ? +nz(s.nextGoal).toFixed(1) + '%' : '') : STRIDE.spd(s.nextGoal) + ' ' + STRIDE.spdUnit());
+}
+function renderIntervals(s){
+  $('path').classList.toggle('iv', !!s.interval);
+  if (!s.interval) return;
+  const n = nz(s.countdown), ready = s.interval === 'ready';
+  const last = !s.nextIsWork && s.interval === 'easy';
+  $('ivBig').className = (s.interval === 'work' ? 'work' : '') + (n > 0 ? ' count' : '') + (s.nextIsWork ? ' up' : '');
+  $('ivPhase').textContent = ready ? 'Get ready' : s.segmentLabel || '';
+  $('ivClock').textContent = n > 0 ? n : mmss(s.segmentLeft || 0);
+  $('ivRound').textContent = `Round ${s.round} of ${s.rounds}`;
+  $('ivNext').textContent = 'Next: ' + (last ? 'cool down' : ivGoal(s));
+}
+
+/* Asked for once as the screen comes up, not five times a second. */
+let favState = null;
+function showFavState(st){
+  favState = st;
+  $('btnFav').style.display = st ? 'block' : 'none';
+  $('btnFav').classList.toggle('on', st === 'on');
+  $('btnFav').innerHTML = st === 'on' ? '&#9733; MY FAVOURITE' : '&#9734; FAVOURITE';
+}
+tap($('btnFav'), () => showFavState(Stride.toggleFavourite()));
+
 function renderSummary(s){
+  if (favState === null) showFavState(Stride.favouriteState());
   const kind = s.workout && s.workout !== 'none' ? s.workout : 'workout';
   /* The walker's own name, or none at all for a guest — better than
    congratulating somebody by the wrong name. */
@@ -1603,6 +1871,7 @@ setInterval(() => {
 }, 1000);
 
 showScreen('welcome');
+if (standalone && location.search) STRIDE.demo();
 </script>
 </body>
 </html>

@@ -194,6 +194,20 @@ data class Snapshot(
      *  one is "the board is not answering", the other is "the board wants us to
      *  authenticate and we are doing it". */
     val boardLocked: Boolean = false,
+    /** What an interval workout is doing: "work", "easy", or "ready" while it
+     *  holds recovery speed before work. Empty on every other workout. */
+    val interval: String = "",
+    /** "speed", "hills" or "both": what the intervals are changing. */
+    val intervalKind: String = "",
+    val round: Int = 0,
+    val rounds: Int = 0,
+    /** 5 to 1 before the belt or deck changes, otherwise 0. */
+    val countdown: Int = 0,
+    val nextIsWork: Boolean = false,
+    /** What the next change goes to: km/h, or % on hills. */
+    val nextGoal: Double = 0.0,
+    /** The slope it goes to as well, when both change. */
+    val nextGrade: Double = 0.0,
 ) {
     val mode: String get() = Session.name(session)
 
@@ -298,6 +312,14 @@ data class Snapshot(
         append("\"planLoops\":$planLoops,")
         append("\"suggestPace\":${"%.1f".format(suggestPace)},")
         append("\"inclineAuto\":$inclineAuto,")
+        append("\"interval\":\"$interval\",")
+        append("\"intervalKind\":\"$intervalKind\",")
+        append("\"round\":$round,")
+        append("\"rounds\":$rounds,")
+        append("\"countdown\":$countdown,")
+        append("\"nextIsWork\":$nextIsWork,")
+        append("\"nextGoal\":${"%.2f".format(nextGoal)},")
+        append("\"nextGrade\":${"%.2f".format(nextGrade)},")
         append("\"mode\":\"$mode\"")
         append("}")
     }

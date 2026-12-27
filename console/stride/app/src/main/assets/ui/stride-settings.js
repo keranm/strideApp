@@ -345,6 +345,29 @@
     return s;
   }
 
+  /* The Intervals top speed. "Not set" means it asks the first time. */
+  function topStepper(p) {
+    var s = el('div', 'sx-step'), v = el('div', 'sx-v'), C = global.STRIDE;
+    var lim = C.limits(), lo = lim.minKph || 1.6, hi = lim.maxKph || 19, value = p.top_kph || 0;
+    var draw = function () {
+      v.innerHTML = value > 0 ? C.spd(value) + '<small>' + C.spdUnit() + '</small>' : '<small>not set</small>';
+    };
+    var bump = function (d) {
+      var u = C.speedStep(1);
+      if (!(value > 0)) value = d > 0 ? Math.min(hi, C.mi() ? 5 * u : 8) : 0;
+      else value = Math.min(hi, Math.round((value / u + d * .5) * 10) / 10 * u);
+      if (value < lo) value = 0;
+      draw();
+      try { S = JSON.parse(bridge().setPersonTop(p.name, value)); } catch (e) {}
+      p.top_kph = value;
+    };
+    s.appendChild(press(el('button', '', '&minus;'), function () { bump(-1); }));
+    s.appendChild(v);
+    s.appendChild(press(el('button', '', '+'), function () { bump(1); }));
+    draw();
+    return s;
+  }
+
   /* What a stored password looks like from here. The console does not send
      the password itself — Settings.json() sends `mqtt_pass_set` instead — so
      this is a statement that one exists, never the thing itself. */
@@ -665,6 +688,9 @@
         'those and nothing else — the estimate behind it is rough anyway, so ' +
         'the coach talks in words rather than numbers either way.',
         ageStepper(p)));
+      detail.appendChild(row('Top speed',
+        'The fastest Intervals may take the belt by itself. The SPEED buttons can still go past it.',
+        topStepper(p)));
       detail.appendChild(row('Record to Home Assistant',
         'Their distance, time and calories, published under their own name.',
         toggle(null, p.publish, function (on) {
@@ -914,6 +940,12 @@
       stepper('open_lap_min', S.open_lap_min || 20, 5, 45, 5, 'min')));
     sc.appendChild(g3);
 
+    var gi = group('Intervals');
+    gi.appendChild(row('Countdown sound',
+      'Counts down before the belt or deck changes, or beeps if the spoken coach is off. The countdown on screen always shows.',
+      toggle('countdown_sound', S.countdown_sound !== false)));
+    sc.appendChild(gi);
+
     var g4 = group('Reported by the board');
     var lim = { minGrade: 0, maxGrade: 0, minKph: 0, maxKph: 0 };
     try { lim = JSON.parse(bridge().boardLimits()); } catch (e) {}
@@ -939,11 +971,15 @@
       'Sparing marks kilometres and little else. Chatty adds pace and rhythm observations.',
       segment('coach_talk', [['sparing', 'Sparing'], ['normal', 'Normal'], ['chatty', 'Chatty']],
         S.coach_talk || 'normal')));
-    g.appendChild(row('Voice', 'Only affects wording, never what it is willing to say.',
+    g.appendChild(row('Style', 'Only affects wording, never what it is willing to say.',
       segment('coach_voice', [
         ['Supportive Friend', 'Supportive'], ['Drill Sergeant', 'Drill sergeant'],
         ['Data Nerd', 'Data nerd'], ['Zen Master', 'Zen']
       ], S.coach_voice || 'Supportive Friend')));
+    g.appendChild(row('Spoken coach',
+      'A recorded voice for the countdown, encouragement and changes. Works without Home Assistant.',
+      segment('coach_speaker', [['off', 'Off'], ['charlotte', 'Charlotte'], ['tom', 'Tom']],
+        S.coach_speaker || 'charlotte')));
     g.appendChild(row('Home Assistant voice',
       'On lets Home Assistant speak the coach\'s lines aloud (or rewrite them). Off keeps coaching 100% on the console.',
       toggle('coach_remote', S.coach_remote !== false)));

@@ -570,7 +570,8 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         if (s.session != Session.ACTIVE) return null
 
         // 3. Closing summary (pre-built at 98% of a timed plan / route)
-        if (!summarySent && s.segments > 0 && s.planTotalSec > 0.0 && !s.planLoops &&
+        // Intervals close with a real cool-down, which has its own summary.
+        if (!summarySent && s.interval.isEmpty() && s.segments > 0 && s.planTotalSec > 0.0 && !s.planLoops &&
             s.elapsed * 1000.0 >= SUMMARY_MIN_MS &&
             s.planElapsed >= s.planTotalSec * SUMMARY_AT
         ) {
@@ -626,7 +627,7 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         }
 
         // 6. Halfway landmark (with projection & ghost comparison against history)
-        if (!halfwaySent && s.segments > 0 && !s.planLoops &&
+        if (!halfwaySent && s.interval.isEmpty() && s.segments > 0 && !s.planLoops &&
             ((!s.segmentLeftIsDistance && s.planTotalSec >= 1200.0) ||
                 (s.segmentLeftIsDistance && s.planTotalSec >= 2000.0)) &&
             s.planElapsed >= s.planTotalSec * 0.50 &&
@@ -638,7 +639,7 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         }
 
         // 7. Final stretch / closing target (normal & chatty; timed plans >= 15 min)
-        if (!finalStretchSent && config.talk != TALK_SPARING &&
+        if (!finalStretchSent && s.interval.isEmpty() && config.talk != TALK_SPARING &&
             s.segments > 0 && !s.segmentLeftIsDistance &&
             !s.planLoops && s.planTotalSec >= 900.0 && !isCooldownSegment(s)
         ) {
@@ -660,7 +661,8 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
 
         // Everything below is advisory/physiological — suppressed in sparing mode,
         // during ramps, or during cool-down.
-        if (config.talk == TALK_SPARING) return null
+        // Pace advice makes no sense against speeds that change every few minutes.
+        if (config.talk == TALK_SPARING || s.interval.isNotEmpty()) return null
         val moving = s.speed > 0.5 && s.ramping.isEmpty()
         val inCooldown = isCooldownSegment(s)
         if (!moving || inCooldown) {

@@ -33,6 +33,13 @@ Paho inside it. Source for the library is available from the Eclipse
 Foundation at https://github.com/eclipse/paho.mqtt.java.
 
 
+Coach voice clips — console/stride/app/src/main/assets/voice
+--------------------------------------------------------------------------------
+Generated for STRIDE with ElevenLabs (https://elevenlabs.io) on a paid plan,
+using the voices "Charlotte - Warm & Conversational" and "Tom - Australian Bloke
+for Conversations and Books" from its voice library.
+
+
 Gradle Wrapper — gradle/wrapper/gradle-wrapper.jar
 --------------------------------------------------------------------------------
 Checked into console/stride and console/usbprobe so a clone can build without

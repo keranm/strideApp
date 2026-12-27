@@ -68,6 +68,7 @@ class Settings(context: Context) {
         const val STOP_FEEL = "stop_feel"         // "quick" | "gentle" | "very_gentle"
         val COOLDOWN_CHOICES = listOf(2, 3, 5)
         const val WARMUP_KPH = "warmup_kph"
+        const val COUNTDOWN_SOUND = "countdown_sound"
         const val INCLINE_RATE = "incline_rate"   // "gentle" | "normal" | "quick"
         const val OPEN_LAP_MIN = "open_lap_min"
 
@@ -76,6 +77,10 @@ class Settings(context: Context) {
         const val COACH_TALK = "coach_talk"       // "sparing" | "normal" | "chatty"
         const val COACH_VOICE = "coach_voice"
         const val COACH_REMOTE = "coach_remote"
+        const val COACH_SPEAKER = "coach_speaker"  // one of VOICES, or "off"
+        const val VOICE_OFF = "off"
+        /** Folders in assets/voice. The first is what a new console speaks with. */
+        val VOICES = listOf("charlotte", "tom")
         const val COACH_MILESTONES = "coach_milestones"
 
         // --- heart rate ---
@@ -146,6 +151,16 @@ class Settings(context: Context) {
          * Apple Health, and is never asked for on the console.
          */
         val weightKg: Double = 0.0,
+        /**
+         * The fastest the belt may go by itself in Intervals, km/h, or 0 for
+         * "not asked yet". The SPEED buttons can still go past it: that is a
+         * person choosing, not the console.
+         */
+        val topKph: Double = 0.0,
+        /** Their own numbers for each interval program, as JSON by program id. */
+        val intervals: String = "",
+        /** Their favourite workout, see [Favourite], or empty. */
+        val favourite: String = "",
     ) {
         fun json(): JSONObject = JSONObject()
             .put("id", id).put("name", name)
@@ -153,6 +168,9 @@ class Settings(context: Context) {
             .put("ha_person", haPerson)
             .put("age", age)
             .put("weight_kg", weightKg)
+            .put("top_kph", topKph)
+            .put("intervals", intervals)
+            .put("favourite", favourite)
 
         /**
          * Maximum heart rate, or 0 if unknown.
@@ -236,6 +254,9 @@ class Settings(context: Context) {
                     // is the same as declining to say — see Person.age.
                     age = o.optInt("age", 0),
                     weightKg = o.optDouble("weight_kg", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                    topKph = o.optDouble("top_kph", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                    intervals = o.optString("intervals"),
+                    favourite = o.optString("favourite"),
                 )
             }
         } catch (e: Exception) {
@@ -363,6 +384,8 @@ class Settings(context: Context) {
         else -> "quick"
     }
 
+    /** Beeps before an interval changes the belt or deck. */
+    fun countdownSound(): Boolean = prefs.getBoolean(COUNTDOWN_SOUND, true)
     fun warmupKph(): Double = prefs.getFloat(WARMUP_KPH, 2.0f).toDouble()
     fun openLapMin(): Int = prefs.getInt(OPEN_LAP_MIN, 20)
 
@@ -376,6 +399,9 @@ class Settings(context: Context) {
 
     fun coachOn(): Boolean = prefs.getBoolean(COACH_ON, true)
     fun coachTalk(): String = prefs.getString(COACH_TALK, "normal") ?: "normal"
+    /** The recorded voice in the app itself, which needs no Home Assistant. */
+    fun coachSpeaker(): String = (prefs.getString(COACH_SPEAKER, null) ?: VOICES[0])
+        .let { if (it == VOICE_OFF || it in VOICES) it else VOICES[0] }
     fun coachRemote(): Boolean = prefs.getBoolean(COACH_REMOTE, true)
     fun coachMilestones(): Boolean = prefs.getBoolean(COACH_MILESTONES, true)
     fun coachVoice(): String = prefs.getString(COACH_VOICE, "Supportive Friend")
@@ -453,10 +479,12 @@ class Settings(context: Context) {
         .put(WARMUP_KPH, prefs.getFloat(WARMUP_KPH, 2.0f).toDouble())
         .put(INCLINE_RATE, prefs.getString(INCLINE_RATE, "normal"))
         .put(OPEN_LAP_MIN, openLapMin())
+        .put(COUNTDOWN_SOUND, countdownSound())
         .put(COACH_ON, coachOn())
         .put(COACH_TALK, prefs.getString(COACH_TALK, "normal"))
         .put(COACH_VOICE, coachVoice())
         .put(COACH_REMOTE, coachRemote())
+        .put(COACH_SPEAKER, coachSpeaker())
         .put(COACH_MILESTONES, coachMilestones())
         .put(HR_SOURCE, hrSource())
         .put(HR_ADDR, hrAddr())
@@ -477,7 +505,7 @@ class Settings(context: Context) {
         val e = prefs.edit()
         when (key) {
             ALLOW_GUEST, HA_ENABLED, MQTT_TLS, COACH_ON, COACH_REMOTE,
-            COACH_MILESTONES, CLOCK_24, KEEP_AWAKE, PHONE_LINK ->
+            COACH_MILESTONES, CLOCK_24, KEEP_AWAKE, PHONE_LINK, COUNTDOWN_SOUND ->
                 e.putBoolean(key, value == "true" || value == "1")
 
             MQTT_PORT, WARMUP_MIN, COOLDOWN_MIN, OPEN_LAP_MIN, SLEEP_MIN ->

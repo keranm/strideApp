@@ -472,6 +472,9 @@ class MainActivity : Activity() {
      *  friends. Telemetry only, and silent on a radio that cannot advertise. */
     private val ftms by lazy { Ftms(this) }
     private val voice by lazy { CoachVoice(this) }
+    private val clipsMade = lazy { ClipPlayer(this) }
+    private val clips by clipsMade
+    private val prompter = Prompter()
     private val coach = Coach()
     private val coachLog by lazy { CoachLog(this) }
 
@@ -686,6 +689,20 @@ class MainActivity : Activity() {
      */
     @Volatile private var inclineAuto = false
     private var lastInclineMoveAt = 0L
+
+    // --- intervals -----------------------------------------------------------
+    /** The interval workout under way, or null on every other kind. */
+    @Volatile private var intervals: Intervals? = null
+    /** The speed the intervals last sent the belt to. Only a change moves it. */
+    @Volatile private var ivAskedKph = 0.0
+    /** Session time at the last tick, so the rounds only count time on the belt. */
+    private var ivAtSec = 0.0
+    private var ivIndex = -1
+    /** The rounds are over and the cool-down has had its turn. */
+    @Volatile private var ivEnded = false
+    private var ivBeep = 0
+    /** A guest's top speed. Forgotten when somebody else taps their name. */
+    @Volatile private var guestTopKph = 0.0
 
     /** The coach's closing line, asked for near the end and shown on the summary. */
     @Volatile private var summaryLine = ""
@@ -1038,8 +1055,10 @@ class MainActivity : Activity() {
             planSteps = Plan.resolve(template,
                 if (planLoops) cfg.openLapMin() else minutes, minGrade, maxGrade)
             planName = template.name
+            chosen = Favourite.guided(templateId, minutes)
             stepIndex = -1
             baselineKph = 0.0
+            intervals = null
             inclineAuto = true
             lastInclineMoveAt = 0L
 
@@ -1133,8 +1152,10 @@ class MainActivity : Activity() {
                           paceDelta = 0.0, label = r.name, note = "")
             }
             planName = r.name
+            chosen = Favourite.route(id, loop)
             stepIndex = -1
             baselineKph = 0.0
+            intervals = null
             inclineAuto = true
             lastInclineMoveAt = 0L
 
@@ -1159,10 +1180,158 @@ class MainActivity : Activity() {
             repaint()
         }
 
+        /**
+         * The interval programs, with this person's own numbers in them.
+         *
+         * `top` is 0 until they have said how fast the belt may go, and
+         * [chooseIntervals] will not start a speed program without it.
+         */
+        @JavascriptInterface fun intervalPrograms(): String {
+            val saved = cfg.person(walker)?.intervals.orEmpty()
+            val mine = try { JSONObject(saved.ifBlank { "{}" }) } catch (e: Exception) { JSONObject() }
+            val arr = JSONArray()
+            for (p in Intervals.PROGRAMS) {
+                val own = mine.optJSONObject(p.id)?.let { tuned(p, it) } ?: p
+                val cap = topKphNow().let { if (it > 0.0) it else maxKph }
+                val s = own.copy(workKph = minOf(own.workKph, cap), easyKph = minOf(own.easyKph, cap))
+                arr.put(JSONObject().put("id", s.id).put("name", s.name).put("kind", s.kind)
+                    .put("custom", s.custom).put("rounds", s.rounds)
+                    .put("workSec", s.workSec).put("easySec", s.easySec)
+                    .put("workKph", s.workKph).put("easyKph", s.easyKph)
+                    .put("workGrade", s.workGrade))
+            }
+            return JSONObject().put("top", topKphNow())
+                .put("minKph", minKph).put("maxKph", maxKph).put("maxGrade", maxGrade)
+                .put("hillMinSec", Intervals.HILL_MIN_SEC)
+                .put("programs", arr).toString()
+        }
+
+        /** How fast the belt may go by itself, for whoever is standing here. */
+        @JavascriptInterface fun setTopSpeed(kph: Double) = saveTopSpeed(walker, kph)
+
+        /** The same, from Settings, for anybody on the list. */
+        @JavascriptInterface fun setPersonTop(name: String, kph: Double): String {
+            saveTopSpeed(name, kph)
+            return cfg.json().toString()
+        }
+
+        /**
+         * Start an interval workout: the warm-up, then the rounds.
+         *
+         * Everything in [json] came off a screen, so nothing in it is trusted.
+         * [Intervals.Setup.with] throws out what is out of range and
+         * [Intervals] holds every speed to the board's limits and the person's
+         * top speed.
+         */
+        @JavascriptInterface fun chooseIntervals(json: String) {
+            if (dmk || refuseStart()) return
+            val o = try { JSONObject(json) } catch (e: Exception) { return }
+            val base = Intervals.byId(o.optString("id")) ?: run {
+                Log.w(TAG, "no such interval program: ${o.optString("id")}")
+                return
+            }
+            val setup = tuned(base, o)
+            val top = topKphNow()
+            if (setup.drivesSpeed && top <= 0.0) {
+                Log.w(TAG, "intervals refused — no top speed for this person")
+                return
+            }
+            val iv = Intervals(setup, minKph, if (top > 0.0) top.coerceIn(minKph, maxKph) else maxKph,
+                minGrade, maxGrade)
+            // What the belt will do, not what was asked for above the top speed.
+            saveIntervals(if (iv.drivesSpeed) setup.copy(workKph = iv.workKph, easyKph = iv.easyKph) else setup)
+
+            clearPlan()
+            intervals = iv
+            planName = setup.name
+            planSteps = intervalSteps(iv)
+            inclineAuto = iv.drivesGrade
+            lastInclineMoveAt = 0L
+
+            workout = WORKOUT
+            resetSession()
+            prepareCoachForSession()
+            session = Session.WARMUP
+            activeSince = SystemClock.elapsedRealtime()
+            phaseEndsAt = activeSince + cfg.warmupMs()
+            phaseTotalMs = cfg.warmupMs()
+            targetKph = 0.0
+            targetGrade = 0.0
+            rampTo = cfg.warmupKph()
+            rampReason = "warmup"
+            pendingWrite = mapOf(
+                FitPro.Field.GRADE to 0.0,
+                FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
+            )
+            Log.i(TAG, "intervals: ${setup.name}, ${iv.rounds} x ${setup.workSec}/${setup.easySec} s, " +
+                    (if (iv.drivesSpeed) "${"%.1f".format(iv.workKph)}/${"%.1f".format(iv.easyKph)} km/h, top ${"%.1f".format(top)} " else "") +
+                    if (iv.drivesGrade) "${"%.1f".format(iv.workGrade)}% hills" else "")
+            pushPlan()
+            repaint()
+        }
+
+        /**
+         * This person's favourite workout and exactly what it will do, or empty.
+         * Empty too when it cannot be started: the route has gone, or it changes
+         * the speed and there is no top speed to hold it to.
+         */
+        @JavascriptInterface fun favourite(): String {
+            val o = Favourite.read(cfg.person(walker)?.favourite.orEmpty()) ?: return ""
+            when (o.optString("kind")) {
+                Favourite.GUIDED -> o.put("name", (Plan.byId(o.optString("id")) ?: return "").name)
+                Favourite.ROUTE -> {
+                    val r = this@MainActivity.routes.byId(o.optString("id")) ?: return ""
+                    o.put("name", r.name)
+                        .put("distanceM", (if (o.optBoolean("loop")) r.outAndBack() else r).distanceM)
+                }
+                Favourite.INTERVALS -> {
+                    val s = tuned(Intervals.byId(o.optString("id")) ?: return "", o)
+                    val top = topKphNow()
+                    if (s.drivesSpeed && top <= 0.0) return ""
+                    o.put("name", s.name).put("program", s.kind)
+                    if (s.drivesSpeed) o.put("workKph", minOf(s.workKph, top))
+                        .put("easyKph", minOf(s.easyKph, top))
+                }
+                else -> return ""
+            }
+            return o.toString()
+        }
+
+        /** For the end screen: "on", "off", or empty when there is nothing to offer. */
+        @JavascriptInterface fun favouriteState(): String {
+            if (session != Session.SUMMARY) return ""
+            val now = favouriteNow()
+            val p = cfg.person(walker) ?: return ""
+            return if (now.isEmpty()) "" else if (p.favourite == now) "on" else "off"
+        }
+
+        /** Make the workout just done the favourite, or stop it being one. */
+        @JavascriptInterface fun toggleFavourite(): String {
+            val was = favouriteState()
+            if (was.isEmpty()) return ""
+            val set = if (was == "on") "" else favouriteNow()
+            cfg.savePeople(cfg.people().map { if (it.name == walker) it.copy(favourite = set) else it })
+            Log.i(TAG, if (set.isEmpty()) "favourite removed" else "favourite: $set")
+            return favouriteState()
+        }
+
+        /** One tap from the first screen. Starts as it would from its own picker. */
+        @JavascriptInterface fun startFavourite() {
+            val o = Favourite.read(favourite()) ?: return
+            val id = o.optString("id")
+            when (o.optString("kind")) {
+                Favourite.GUIDED -> chooseGuided(id, o.optInt("minutes"))
+                Favourite.ROUTE -> chooseRoute(id, o.optBoolean("loop"))
+                Favourite.INTERVALS -> chooseIntervals(o.toString())
+            }
+        }
+
         /** Straight to the workout proper, keeping whatever pace is set. */
         @JavascriptInterface fun skipWarmup() {
             if (session != Session.WARMUP) return
             session = Session.ACTIVE
+            // Skipping the warm-up does not skip the countdown.
+            intervals?.leadIn(Intervals.COUNTDOWN_SEC.toDouble())
             phaseEndsAt = 0L
             Log.i(TAG, "warm-up skipped")
             repaint()
@@ -1259,6 +1428,8 @@ class MainActivity : Activity() {
                 targetKph = 0.0
             }
             rampTo = if (pausedKph > 0.0) pausedKph else cfg.warmupKph()
+            // Intervals come back at recovery speed, whatever they were doing.
+            if (session == Session.ACTIVE) restartIntervals()
             rampReason = "resuming"
             pendingWrite = if (stillRunning) null
                 else mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble())
@@ -1352,10 +1523,10 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun speed(delta: Double) {
             if (!Session.isMoving(session) || dmk) return
+            if (intervalSpeed(delta)) return
             rampTo = 0.0; rampReason = ""   // manual control abandons the ramp
             // In miles mode step from the shown 0.1 mph value so taps never skip.
-            var next = if (cfg.metric()) targetKph + delta
-                       else (quantise(targetKph / KM_PER_MI, 0.1) + quantise(delta / KM_PER_MI, 0.1)) * KM_PER_MI
+            var next = steppedKph(targetKph, delta)
             // Below the machine's minimum there is no "slow", only stopped —
             // so stepping down out of the bottom of the range means stop, and
             // stepping up out of zero jumps straight to the minimum.
@@ -1383,6 +1554,7 @@ class MainActivity : Activity() {
             if (!Session.isMoving(session) || dmk) return
             rampTo = 0.0; rampReason = ""   // as with any manual change
             targetKph = if (kph < minKph) 0.0 else kph.coerceIn(0.0, maxKph)
+            if (session == Session.ACTIVE) adoptIntervalKph(targetKph)
             cool?.adopt(targetKph, SystemClock.elapsedRealtime())
             pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
             Log.i(TAG, "pace: took the suggestion, ${"%.1f".format(targetKph)} km/h")
@@ -1390,6 +1562,7 @@ class MainActivity : Activity() {
 
         /** Incline has no interlock — the board services it in any state. */
         @JavascriptInterface fun incline(delta: Double) {
+            if (intervalIncline(delta)) return
             // Touching the hill takes it back from the plan until the next
             // segment. Same rule as speed abandoning its ramp: the person on the
             // treadmill outranks the schedule.
@@ -1422,6 +1595,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun setWalker(name: String) {
             walker = name
+            guestTopKph = 0.0
             refreshWalkerHrMax()
             Log.i(TAG, "walker: $name")
         }
@@ -1441,6 +1615,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun hushCoach() {
             synchronized(pendingCoachLock) { pendingCoach = null }
             voice.stop()
+            if (clipsMade.isInitialized()) clips.stop()
             coach.hush()
         }
 
@@ -1811,6 +1986,8 @@ class MainActivity : Activity() {
             Settings.MQTT_PREFIX -> Thread { applyMqttSettings() }.start()
 
             Settings.BRIGHTNESS -> applyBrightness()
+
+            Settings.COACH_SPEAKER -> clips.use(cfg.coachSpeaker(), demo = true)
 
             Settings.HR_SOURCE, Settings.HR_ADDR -> applyStrap()
 
@@ -2587,6 +2764,215 @@ class MainActivity : Activity() {
         fanOffNags = 0
     }
 
+    // -------------------------------------------------------------------------
+    // Intervals — see Intervals.kt for the rules, this is only the moving
+    // -------------------------------------------------------------------------
+
+    /** How this workout was started, as a [Favourite]. Empty on Quick Start. */
+    @Volatile private var chosen = ""
+
+    /** The workout just done, with any numbers changed along the way. */
+    private fun favouriteNow(): String {
+        val iv = intervals ?: return chosen
+        return Favourite.intervals(iv.setup.copy(
+            workKph = iv.workKph, easyKph = iv.easyKph, workGrade = iv.workGrade))
+    }
+
+    private fun topKphNow(): Double = cfg.person(walker)?.topKph ?: guestTopKph
+
+    private fun saveTopSpeed(name: String, kph: Double) {
+        val top = if (kph <= 0.0) 0.0 else kph.coerceIn(minKph, maxKph)
+        if (cfg.person(name) == null) guestTopKph = top
+        else cfg.savePeople(cfg.people().map { if (it.name == name) it.copy(topKph = top) else it })
+        Log.i(TAG, "intervals: top speed ${"%.1f".format(top)} km/h")
+    }
+
+    private fun tuned(base: Intervals.Setup, o: JSONObject): Intervals.Setup {
+        fun num(k: String) = o.optDouble(k, 0.0).let { if (it.isNaN() || it.isInfinite()) 0.0 else it }
+        return base.with(num("workKph"), num("easyKph"), num("workGrade"),
+            o.optInt("workSec"), o.optInt("easySec"), o.optInt("rounds"))
+    }
+
+    /** Remember the numbers, so next time starts from them. Guests are forgotten. */
+    private fun saveIntervals(s: Intervals.Setup) {
+        val p = cfg.person(walker) ?: return
+        val all = try { JSONObject(p.intervals.ifBlank { "{}" }) } catch (e: Exception) { JSONObject() }
+        all.put(s.id, Favourite.numbers(s))
+        cfg.savePeople(cfg.people().map { if (it.id == p.id) it.copy(intervals = all.toString()) else it })
+    }
+
+    /** The rounds as plan steps, so the screens can draw and count them. */
+    private fun intervalSteps(iv: Intervals): List<Plan.Step> = (0 until iv.rounds * 2).map { i ->
+        val work = i % 2 == 0
+        Plan.Step(iv.startOf(i), iv.endOf(i),
+            incline = if (!iv.drivesGrade) 0.0 else if (work) iv.workGrade else iv.easyGrade,
+            paceDelta = 0.0, label = if (work) (if (iv.drivesSpeed) "Work" else "Climb") else "Recover", note = "")
+    }
+
+    /**
+     * Run the rounds. The belt is only told to go somewhere when the speed to
+     * hold *changes*, so nothing here can fight a speed set by hand.
+     */
+    private fun intervalTick(elapsed: Double) {
+        val iv = intervals ?: return
+        val dt = elapsed - ivAtSec
+        ivAtSec = elapsed
+        // The warm-up runs before the clock does.
+        if (session != Session.ACTIVE) return
+        iv.tick(dt)
+        planElapsed = iv.at
+        stepIndex = iv.index
+        if (iv.done) {
+            if (!ivEnded) {
+                ivEnded = true
+                Log.i(TAG, "intervals: ${iv.rounds} rounds done")
+                if (!beginCoolDown()) requestFinish()
+            }
+            return
+        }
+        if (iv.index != ivIndex) {
+            ivIndex = iv.index
+            Log.i(TAG, "intervals: round ${iv.round}/${iv.rounds} ${if (iv.index % 2 == 0) "work" else "recover"}")
+        }
+        if (iv.drivesGrade) driveIncline(iv.goalGrade)
+        if (iv.drivesSpeed && iv.goalKph != ivAskedKph) {
+            // A belt standing still is never started by the clock.
+            if (targetKph < minKph && rampTo <= 0.0) return
+            ivAskedKph = iv.goalKph
+            rampTo = iv.goalKph
+            rampReason = "interval"
+            Log.i(TAG, "intervals: belt to ${"%.1f".format(rampTo)} km/h")
+        }
+    }
+
+    /** After any stop: recovery speed, and a lead-in before the next work. */
+    private fun restartIntervals() {
+        val iv = intervals ?: return
+        ivAtSec = elapsedSec()
+        if (!iv.drivesSpeed) return
+        iv.leadIn(Intervals.LEAD_SEC)
+        ivAskedKph = iv.easyKph
+        rampTo = iv.easyKph
+    }
+
+    private fun steppedKph(from: Double, delta: Double): Double =
+        if (cfg.metric()) from + delta
+        else (quantise(from / KM_PER_MI, 0.1) + quantise(delta / KM_PER_MI, 0.1)) * KM_PER_MI
+
+    /** The speed for this phase is now [kph], and the clock has nothing to add. */
+    private fun adoptIntervalKph(kph: Double) {
+        val iv = intervals ?: return
+        iv.adoptKph(kph)
+        ivAskedKph = iv.goalKph
+    }
+
+    /**
+     * SPEED − or + while intervals are driving the belt. True if handled.
+     *
+     * Mid-change, a press the same way as the belt is already going moves where
+     * it is going to. A press against it stops the change right there. Taking
+     * the speed below the slowest is a pause: a belt at rest with the rounds
+     * still counting is not something to stand on.
+     */
+    private fun intervalSpeed(delta: Double): Boolean {
+        val iv = intervals ?: return false
+        if (!iv.drivesSpeed || (session != Session.ACTIVE && session != Session.WARMUP)) return false
+        val along = rampTo > 0.0 && (rampTo - targetKph) * delta > 0.0
+        var next = steppedKph(if (along) rampTo else targetKph, delta)
+        if (next < minKph) {
+            if (delta <= 0.0 && !along) { Bridge().pause(); return true }
+            next = minKph
+        }
+        next = next.coerceAtMost(maxKph)
+        if (session == Session.ACTIVE) adoptIntervalKph(next)
+        if (along) { rampTo = next; return true }
+        rampTo = 0.0; rampReason = ""
+        targetKph = next
+        pendingWrite = mapOf(FitPro.Field.KPH to targetKph)
+        return true
+    }
+
+    /** INCLINE − or + on hills: this phase's slope, for every round left. */
+    private fun intervalIncline(delta: Double): Boolean {
+        val iv = intervals ?: return false
+        if (!iv.drivesGrade || session != Session.ACTIVE || dmk) return false
+        val gap = iv.goalGrade - targetGrade
+        val along = Math.abs(gap) > 0.05 && gap * delta > 0.0
+        val next = ((if (along) iv.goalGrade else targetGrade) + delta).coerceIn(minGrade, maxGrade)
+        adoptIntervalGrade(next)
+        if (!along) {
+            targetGrade = next
+            pendingWrite = mapOf(FitPro.Field.GRADE to targetGrade)
+        }
+        return true
+    }
+
+    private fun adoptIntervalGrade(grade: Double) {
+        val iv = intervals ?: return
+        iv.adoptGrade(grade)
+        planSteps = intervalSteps(iv)
+        pushPlan()
+    }
+
+    /** The console's own SPEED and INCLINE keys, which only the board hears. */
+    private fun followIntervalsByHand(wasKph: Double, wasGrade: Double) {
+        val iv = intervals ?: return
+        if (session != Session.ACTIVE) return
+        if (iv.drivesSpeed && rampTo <= 0.0 && targetKph >= minKph &&
+            Math.abs(targetKph - wasKph) > CoolDown.BY_HAND_KPH) {
+            Log.i(TAG, "intervals: ${"%.1f".format(targetKph)} km/h by hand")
+            adoptIntervalKph(targetKph)
+        }
+        if (iv.drivesGrade && Math.abs(wasGrade - iv.goalGrade) < 0.05 &&
+            Math.abs(targetGrade - wasGrade) > 0.3) {
+            Log.i(TAG, "intervals: ${"%.1f".format(targetGrade)}% by hand")
+            adoptIntervalGrade(targetGrade)
+        }
+    }
+
+    /** 5 to 1 before a change, whether the warm-up or a round is counting. */
+    private fun intervalCountdown(): Int {
+        val iv = intervals ?: return 0
+        if (session == Session.ACTIVE) return iv.countdown
+        if (session != Session.WARMUP) return 0
+        return Math.ceil(phaseLeftSec()).toInt().let { if (it in 1..Intervals.COUNTDOWN_SEC) it else 0 }
+    }
+
+    private val beeperMade = lazy {
+        // A console with its audio already spoken for throws here.
+        try { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 90) }
+        catch (e: Exception) { Log.w(TAG, "no beeps: ${e.message}"); null }
+    }
+
+    private val beeper by beeperMade
+
+    private fun spokenOn() = cfg.coachOn() && cfg.coachSpeaker() != Settings.VOICE_OFF
+
+    /** Say a recorded line, unless Home Assistant is mid-sentence. */
+    private fun say(line: Prompter.Line?) {
+        if (line == null || !spokenOn()) return
+        if (voice.speaking) { if (line.urgent) voice.stop() else return }
+        if (clips.play(line.clip, line.urgent)) Log.i(TAG, "voice: ${line.clip}")
+    }
+
+    /** "3, 2, 1, go", or beeps with the spoken coach off or a clip missing. */
+    private fun intervalBeep(iv: Intervals) {
+        val now = intervalCountdown()
+        if (now == ivBeep) return
+        val was = ivBeep
+        ivBeep = now
+        if (!cfg.countdownSound() || session != Session.ACTIVE && session != Session.WARMUP) return
+        val clip = prompter.countdown(was, now, iv.working, iv.setup.kind)
+        if (clip != null && spokenOn()) {
+            voice.stop()
+            if (clips.play(clip, urgent = true)) return
+        }
+        if (now in 1..3) beeper?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120)
+        else if (was == 1 && now == 0) beeper?.startTone(
+            if (iv.working) android.media.ToneGenerator.TONE_PROP_BEEP2
+            else android.media.ToneGenerator.TONE_PROP_ACK, 400)
+    }
+
     /** The segment after [idx], wrapping on a circuit and null at the end. */
     private fun nextStep(idx: Int): Plan.Step? {
         val steps = planSteps
@@ -2597,6 +2983,13 @@ class MainActivity : Activity() {
 
     private fun clearPlan() {
         route = null
+        chosen = ""
+        intervals = null
+        ivAskedKph = 0.0
+        ivAtSec = 0.0
+        ivIndex = -1
+        ivEnded = false
+        ivBeep = 0
         planName = ""
         planSteps = emptyList()
         stepIndex = -1
@@ -2805,6 +3198,7 @@ class MainActivity : Activity() {
         summaryUrl = ""
         summarySpoken = false
         session = if (warmupLeft > 0L) Session.WARMUP else Session.ACTIVE
+        if (session == Session.ACTIVE) restartIntervals()
         Log.i(TAG, "cool-down left — back to ${"%.1f".format(rampTo)} km/h")
         repaint()
     }
@@ -2853,6 +3247,9 @@ class MainActivity : Activity() {
             Session.WARMUP -> {
                 session = Session.ACTIVE
                 phaseEndsAt = 0L
+                // The warm-up counts the first round in itself, unless Settings
+                // has it at nothing.
+                if (cfg.warmupMs() <= 0L) intervals?.leadIn(Intervals.LEAD_SEC)
                 Log.i(TAG, "warm-up complete")
             }
             Session.COOLDOWN -> requestFinish()
@@ -2945,6 +3342,8 @@ class MainActivity : Activity() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         cfg.seedFromBuildConfig()
+        // Decoded now, so the first word of the first workout is on time.
+        thread(name = "voice-load") { clips.use(cfg.coachSpeaker()) }
         walker = cfg.defaultWalker()
         refreshWalkerHrMax()
         applyBrightness()
@@ -3338,7 +3737,12 @@ class MainActivity : Activity() {
             coach.config = coach.config.copy(voiceLeadSec = desiredLead)
         }
 
-        coach.observe(snap)?.let { moment ->
+        val moment = coach.observe(snap)
+        val heard = prompter.frame(snap, wantVoice, cfg.coachTalk() == Coach.TALK_SPARING)
+        say(heard ?: if (moment == null || wantVoice) null
+            else prompter.moment(moment.kind, moment.detail, snap, !cfg.metric()))
+
+        moment?.let {
             Log.i(TAG, "coach [${moment.kind}]: \"${moment.line}\" (${moment.detail})")
             coachLog.record(snap, moment.kind, moment.line, "local")
             if (moment.kind == "summary") {
@@ -3688,8 +4092,11 @@ class MainActivity : Activity() {
             // Physical presses still come through: they are not writes of ours,
             // so nothing is holding the window open.
             if (writes == null && SystemClock.elapsedRealtime() - lastWriteMs > FOLLOW_SETTLE_MS) {
+                val wasKph = targetKph
+                val wasGrade = targetGrade
                 v[FitPro.Field.KPH]?.let { targetKph = quantiseKph(it) }
                 v[FitPro.Field.GRADE]?.let { targetGrade = it }
+                followIntervalsByHand(wasKph, wasGrade)
             }
 
             val snap = accumulate(v)
@@ -3943,9 +4350,16 @@ class MainActivity : Activity() {
             if (coolLevel) moveDeck(0.0)
         } else if (Session.isMoving(session)) {
             // A route is ground, not a timetable — see routeTick.
-            if (route != null) routeTick(sessionDistance) else planTick(elapsedNow - planHeldSec)
+            when {
+                route != null -> routeTick(sessionDistance)
+                intervals != null -> intervalTick(elapsedNow)
+                else -> planTick(elapsedNow - planHeldSec)
+            }
         }
+        intervals?.let { intervalBeep(it) }
         val step = currentStep()
+        val iv = intervals
+        val ivWarm = session == Session.WARMUP
 
         return Snapshot(
             speed = speed,
@@ -3995,6 +4409,7 @@ class MainActivity : Activity() {
             segmentLeft = when {
                 step == null -> 0.0
                 route != null -> (step.endSec - sessionDistance).coerceAtLeast(0.0)
+                iv != null -> iv.left
                 else -> (step.endSec - planElapsed).coerceAtLeast(0.0)
             },
             segmentLeftIsDistance = route != null,
@@ -4023,6 +4438,24 @@ class MainActivity : Activity() {
             } else 0.0,
             inclineAuto = inclineAuto,
             boardLocked = boardLocked,
+            interval = when {
+                iv == null -> ""
+                iv.working && !ivWarm -> "work"
+                ivWarm || iv.lead > 0.0 -> "ready"
+                else -> "easy"
+            },
+            intervalKind = iv?.setup?.kind ?: "",
+            round = iv?.round ?: 0,
+            rounds = iv?.rounds ?: 0,
+            countdown = intervalCountdown(),
+            nextIsWork = iv != null && (ivWarm || iv.nextIsWork),
+            nextGoal = if (iv == null) 0.0 else {
+                val work = ivWarm || iv.nextIsWork
+                if (iv.drivesSpeed) (if (work) iv.workKph else iv.easyKph)
+                else (if (work) iv.workGrade else iv.easyGrade)
+            },
+            nextGrade = if (iv == null || !iv.drivesGrade) 0.0
+                else if (ivWarm || iv.nextIsWork) iv.workGrade else iv.easyGrade,
         )
     }
 
@@ -4675,6 +5108,8 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(deepSleepRunnable)
         ftms.stop()
         voice.close()
+        if (clipsMade.isInitialized()) clips.close()
+        if (beeperMade.isInitialized()) beeper?.release()
         mqtt.close()
         conn.close()
         try { unregisterReceiver(permissionReceiver) } catch (_: IllegalArgumentException) {}

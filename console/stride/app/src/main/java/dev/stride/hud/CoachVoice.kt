@@ -32,7 +32,8 @@ class CoachVoice(private val context: Context) {
 
     private var player: MediaPlayer? = null
 
-    @Volatile private var speaking = false
+    @Volatile var speaking = false
+        private set
 
     /**
      * Play a synthesised line.
