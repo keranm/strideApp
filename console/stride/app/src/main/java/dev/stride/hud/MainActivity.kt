@@ -503,6 +503,7 @@ class MainActivity : Activity() {
     /** The board has finished its start-up; [boardFailed] if it never will. */
     @Volatile private var boardUp = false
     @Volatile private var boardFailed = false
+    @Volatile private var usbOpenFailed = false
     @Volatile private var deviceId: Byte = FitPro.Dev.TREADMILL
     /** Set when the board is a Gen 7 (FitPro 2). Null means FitPro 1. */
     @Volatile private var fp2: FitPro2Board? = null
@@ -964,6 +965,7 @@ class MainActivity : Activity() {
             asking = askedUsbAt > 0L,
             up = boardUp,
             failed = boardFailed,
+            openFailed = usbOpenFailed,
         )
     }
 
@@ -1688,7 +1690,7 @@ class MainActivity : Activity() {
         /** Whether there is a treadmill to start. See [BoardLink]. */
         @JavascriptInterface fun boardState(): String = boardLink().key
 
-        /** ASK AGAIN on the no-permission screen. */
+        /** Retry acquisition after a permission or USB open failure. */
         @JavascriptInterface fun askForBoard() {
             Log.i(TAG, "usb: asked to ask again")
             // With the poll loop up there is no waiter to pick the flag up; it
@@ -3116,7 +3118,13 @@ class MainActivity : Activity() {
     private fun start(device: UsbDevice) {
         if (running) return
         val err = conn.open(device)
-        if (err != null) { Log.e(TAG, "open failed: $err"); return }
+        // Permission alone does not mean we claimed the interface. A successful
+        // retry must go back through STARTING until the board actually answers.
+        usbOpenFailed = err != null
+        if (err != null) {
+            Log.e(TAG, "open failed: $err")
+            return
+        }
         running = true
         thread(name = "fitpro-poll") { pollLoop() }
         thread(name = "fitpro-watchdog") { watchdog() }

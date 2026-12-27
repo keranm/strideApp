@@ -7,8 +7,21 @@ import org.junit.Test
 
 class BoardLinkTest {
     private fun link(present: Boolean = true, permitted: Boolean = true, asking: Boolean = false,
-                     up: Boolean = true, failed: Boolean = false) =
-        BoardLink.of(present, permitted, asking, up, failed)
+                     up: Boolean = true, failed: Boolean = false, openFailed: Boolean = false) =
+        BoardLink.of(present, permitted, asking, up, failed, openFailed)
+
+    @Test fun `USB open failure stays distinct from startup and a silent board`() {
+        val failure = link(up = false, openFailed = true)
+        assertEquals(BoardLink.OPEN_FAILED, failure)
+        assertFalse(failure.canStart)
+        assertEquals(BoardLink.STARTING, link(up = false, openFailed = false))
+        assertEquals(BoardLink.READY, link())
+    }
+
+    @Test fun `current USB availability takes precedence over a previous open error`() {
+        assertEquals(BoardLink.MISSING, link(present = false, up = false, openFailed = true))
+        assertEquals(BoardLink.PERMISSION, link(permitted = false, up = false, openFailed = true))
+    }
 
     @Test fun `only a connected board can start`() {
         assertTrue(link().canStart)
