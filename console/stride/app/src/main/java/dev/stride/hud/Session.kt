@@ -198,8 +198,14 @@ data class Snapshot(
      *  holds recovery speed before work. Empty on every other workout. */
     val interval: String = "",
     /** "speed", "hills" or "both": what the intervals are changing. "open" is
-     *  speed too, but only when they press for it. */
+     *  speed too, but only when they press for it. "heart" is any of the three,
+     *  see [intervalDrive]. */
     val intervalKind: String = "",
+    val intervalDrive: String = "",
+    /** The pulse this part is aiming for. Heart rate intervals only. */
+    val goalPulse: Int = 0,
+    /** What [HeartPilot] has to say, as a key. */
+    val pulseNote: String = "",
     val round: Int = 0,
     val rounds: Int = 0,
     /** 5 to 1 before the belt or deck changes, otherwise 0. */
@@ -317,6 +323,9 @@ data class Snapshot(
         append("\"inclineAuto\":$inclineAuto,")
         append("\"interval\":\"$interval\",")
         append("\"intervalKind\":\"$intervalKind\",")
+        append("\"intervalDrive\":\"$intervalDrive\",")
+        append("\"goalPulse\":$goalPulse,")
+        append("\"pulseNote\":\"$pulseNote\",")
         append("\"round\":$round,")
         append("\"rounds\":$rounds,")
         append("\"countdown\":$countdown,")

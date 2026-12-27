@@ -1397,13 +1397,16 @@ function favourite() {
     what = (mi() ? miles(f.distanceM) + ' mi' : (f.distanceM / 1000).toFixed(1) + ' km') + (f.loop ? ', there and back' : '');
   } else if (f.program === 'open') {
     what = 'you press: work at ' + spd(f.workKph) + ', recover at ' + spd(f.easyKph) + ' ' + spdUnit();
+  } else if (f.program === 'heart') {
+    what = f.rounds + ' rounds: ' + t(f.workSec) + ' at ' + f.workBpm + ' bpm, ' + t(f.easySec) + ' at ' + f.easyBpm +
+      ', by ' + { speed: 'speed', hills: 'incline', both: 'speed and incline' }[f.drive];
   } else {
     var fast = f.program !== 'hills', steep = f.program !== 'speed';
     what = f.rounds + ' rounds: ' + t(f.workSec) + ' at ' + (fast ? spd(f.workKph) + ' ' + spdUnit() : '') +
       (fast && steep ? ' and ' : '') + (steep ? pc(f.workGrade) : '') + ', ' +
       t(f.easySec) + (fast ? ' at ' + spd(f.easyKph) : '') + (steep ? ' flat' : '');
   }
-  return { name: f.name, what: what };
+  return { name: f.name, what: what, heart: f.program === 'heart' };
 }
 
 function limits() { mi(); return boardLim; }
@@ -1547,7 +1550,7 @@ function stub() {
       return { id: id, name: name, kind: kind, workSec: w, easySec: e, rounds: n,
                workKph: wk, easyKph: ek, workGrade: g, custom: !!c };
     }
-    return JSON.stringify({ top: pretendTop, minKph: 1.6, maxKph: 19, maxGrade: 12, hillMinSec: 120, programs: [
+    return JSON.stringify({ top: pretendTop, minKph: 1.6, maxKph: 19, maxGrade: 12, hillMinSec: 120, hrMax: /[?&]age=0/.test(global.location.search) ? 0 : 180, programs: [
       p('walk', 'Interval walking', 'speed', 180, 180, 5, 6, 4, 0),
       p('ones', 'One on, one off', 'speed', 60, 60, 10, 8, 5, 0),
       p('fours', 'Norwegian 4x4', 'speed', 240, 180, 4, 9, 5, 0),
@@ -1556,16 +1559,20 @@ function stub() {
       p('customhills', 'Custom hills', 'hills', 180, 180, 4, 0, 0, 5, true),
       p('fasthills', 'Fast hills', 'both', 180, 180, 4, 5.5, 4, 3),
       p('customboth', 'Custom fast hills', 'both', 120, 120, 5, 5.5, 4, 3, true),
-      p('open', 'Open intervals', 'open', 0, 0, 0, 6, 4, 0)
+      p('open', 'Open intervals', 'open', 0, 0, 0, 6, 4, 0),
+      Object.assign(p('heart', 'Heart rate intervals', 'heart', 180, 180, 5, 6, 4, 0, true), { drive: 'speed', workBpm: 144, easyBpm: 117 })
     ] });
   };
-  /* ?fav=intervals|hills|both|open|guided|route is somebody with a favourite. */
+  /* ?pulse=0 is nobody wearing a strap. */
+  s.pulse = function () { var m = /[?&]pulse=(\d+)/.exec(global.location.search); return m ? +m[1] : 92; };
+  /* ?fav=intervals|hills|both|open|heart|guided|route is somebody with a favourite. */
   var fav = (/[?&]fav=(\w+)/.exec(global.location.search) || [])[1], favOn = false;
   s.favourite = function () {
     var f = { intervals: { kind: 'intervals', program: 'speed', name: 'Norwegian 4x4', rounds: 4, workSec: 240, easySec: 180, workKph: 9, easyKph: 5 },
       hills: { kind: 'intervals', program: 'hills', name: 'Hill repeats', rounds: 5, workSec: 180, easySec: 120, workGrade: 6 },
       both: { kind: 'intervals', program: 'both', name: 'Custom fast hills', rounds: 12, workSec: 150, easySec: 135, workKph: 11.5, easyKph: 10.5, workGrade: 3.5 },
       open: { kind: 'intervals', program: 'open', name: 'Open intervals', workKph: 9.5, easyKph: 5 },
+      heart: { kind: 'intervals', program: 'heart', name: 'Heart rate intervals', drive: 'both', rounds: 5, workSec: 180, easySec: 180, workBpm: 144, easyBpm: 117, workKph: 6, easyKph: 4 },
       guided: { kind: 'guided', name: 'Rolling hills', minutes: 30 },
       route: { kind: 'route', name: 'Friday river loop', distanceM: 10120, loop: true } }[fav];
     return f ? JSON.stringify(f) : '';
@@ -1852,9 +1859,10 @@ function demo(opts) {
     at = end;
   }
 
+  /* ?iv=heart&pulse=151&note=wait is heart rate intervals saying one thing. */
   /* Interval walking, or hill repeats, the way Intervals.kt runs them. */
   var iv = q.iv || '', ivWork = 180, ivEasy = iv === 'hills' ? 120 : 180,
-      ivName = { hills: 'Hill repeats', both: 'Fast hills' }[iv] || 'Interval walking';
+      ivName = { hills: 'Hill repeats', both: 'Fast hills', heart: 'Heart rate intervals' }[iv] || 'Interval walking';
   if (iv) {
     steps = [];
     for (i = 0; i < 10; i++) {
@@ -1909,7 +1917,7 @@ function demo(opts) {
       speed: speed, incline: guided ? step.incline : 1.5,
       targetSpeed: speed, targetIncline: guided ? step.incline : 1.5,
       distance: Math.round(dist), elapsed: Math.round(t),
-      calories: Math.round(cals), pulse: 0, fan: q.fan ? +q.fan : 2,
+      calories: Math.round(cals), pulse: q.pulse ? +q.pulse : 0, intervalDrive: q.drive || 'speed', pulseNote: q.note || '', goalPulse: ivOn ? 144 : 117, fan: q.fan ? +q.fan : 2,
       workout: 'workout', dmk: q.dmk === '1',
       ramping: q.ramping || '', phaseLeft: phase === 'warmup' ? 161 : phase === 'cooldown' ? coolLeft : 0,
       phaseTotal: phase === 'warmup' ? 180 : phase === 'cooldown' ? 180 : 0, boardMode: 2,
@@ -1927,7 +1935,7 @@ function demo(opts) {
       segment: guided ? idx : 0, segments: guided ? steps.length : 0,
       segmentLabel: guided ? step.label : '',
       segmentLeft: guided ? step.end - t : 0,
-      suggestPace: guided && !iv ? 5.6 : 0, inclineAuto: true,
+      suggestPace: q.note === 'try' ? 5.4 : guided && !iv ? 5.6 : 0, inclineAuto: true,
       mode: phase
     });
   }

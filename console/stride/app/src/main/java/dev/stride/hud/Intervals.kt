@@ -23,8 +23,8 @@ import kotlin.math.ceil
  */
 class Intervals(
     val setup: Setup,
-    private val minKph: Double,
-    private val topKph: Double,
+    val minKph: Double,
+    val topKph: Double,
     private val minGrade: Double,
     private val maxGrade: Double,
 ) {
@@ -35,6 +35,10 @@ class Intervals(
         const val BOTH = "both"
         /** No clock: they press WORK and RECOVER, for as many rounds as they like. */
         const val OPEN = "open"
+
+        /** Speed, slope or both, steered by the pulse. See [HeartPilot]. */
+        const val HEART = "heart"
+        val BPM = 80..200
 
         /** Seconds between pressing WORK and the belt speeding up. */
         const val PRESS_SEC = 3.0
@@ -71,7 +75,13 @@ class Intervals(
         /** On its own, because it has no rounds or times to list. */
         val OPEN_PROGRAM = Setup("open", "Open intervals", OPEN, 0, 0, 0, 6.0, 4.0)
 
-        fun byId(id: String): Setup? = (PROGRAMS + OPEN_PROGRAM).firstOrNull { it.id == id }
+        /** The targets are worked out from an age, or typed. 0 is neither yet. */
+        val HEART_PROGRAM = Setup("heart", "Heart rate intervals", HEART, 180, 180, 5, 6.0, 4.0, 3.0,
+            custom = true, drive = SPEED)
+
+        val ALL: List<Setup> get() = PROGRAMS + OPEN_PROGRAM + HEART_PROGRAM
+
+        fun byId(id: String): Setup? = ALL.firstOrNull { it.id == id }
     }
 
     /** One program with the numbers somebody chose for it. */
@@ -87,13 +97,20 @@ class Intervals(
         val workGrade: Double = 0.0,
         /** Times and rounds can be changed too, not just the effort. */
         val custom: Boolean = false,
+        /** On [HEART], what the pulse moves: [SPEED], [HILLS] or [BOTH]. */
+        val drive: String = "",
+        val workBpm: Int = 0,
+        val easyBpm: Int = 0,
     ) {
-        val drivesSpeed: Boolean get() = kind != HILLS
-        val drivesGrade: Boolean get() = kind == HILLS || kind == BOTH
+        private val moves: String get() = if (kind == HEART) drive else kind
+        val drivesSpeed: Boolean get() = moves != HILLS
+        val drivesGrade: Boolean get() = moves == HILLS || moves == BOTH
 
         /** Take somebody's own numbers, ignoring anything out of range. */
-        fun with(work: Double, easy: Double, grade: Double, workS: Int, easyS: Int, n: Int): Setup {
-            val shortest = if (drivesGrade) HILL_MIN_SEC else WORK_SEC.first
+        fun with(work: Double, easy: Double, grade: Double, workS: Int, easyS: Int, n: Int,
+                 how: String = "", workB: Int = 0, easyB: Int = 0): Setup {
+            // A pulse needs time to arrive, as a hill does.
+            val shortest = if (drivesGrade || kind == HEART) HILL_MIN_SEC else WORK_SEC.first
             return copy(
                 workKph = if (work > 0.0) work else workKph,
                 easyKph = if (easy > 0.0) easy else easyKph,
@@ -101,7 +118,16 @@ class Intervals(
                 workSec = if (custom && workS > 0) workS.coerceIn(shortest, WORK_SEC.last) else workSec,
                 easySec = if (custom && easyS > 0) easyS.coerceIn(shortest, EASY_SEC.last) else easySec,
                 rounds = if (custom && n > 0) n.coerceIn(ROUNDS) else rounds,
-            )
+            ).let { s ->
+                if (kind != HEART) return s
+                val hard = if (workB > 0) workB.coerceIn(BPM) else workBpm
+                val soft = if (easyB > 0) easyB.coerceIn(BPM) else easyBpm
+                val to = if (how in listOf(SPEED, HILLS, BOTH)) how else drive
+                s.copy(drive = to,
+                    // With both, slope is only ever added on top of the speed.
+                    workGrade = if (to == HILLS) s.workGrade else 0.0,
+                    workBpm = hard, easyBpm = if (hard > 0) minOf(soft, hard - HeartPilot.FAR) else soft)
+            }
         }
     }
 
@@ -122,6 +148,11 @@ class Intervals(
     var at = 0.0; private set
     /** Seconds of lead-in still to go, at recovery speed. */
     var lead = 0.0; private set
+    /** Seconds this recovery has been kept going past its time. */
+    var held = 0.0; private set
+    /** Waiting just short of the countdown for the pulse to come down. */
+    var holding = false; private set
+    private var maxHeld = 0.0
 
     /** [index] in an open workout. -1 until the first WORK. */
     private var pressed = -1
@@ -148,6 +179,7 @@ class Intervals(
         get() = when {
             done -> 0.0
             open -> lead
+            holding -> COUNTDOWN_SEC + (maxHeld - held).coerceIn(0.0, HeartPilot.HOLD_SEC)
             // Topping up a recovery: the change is at the end of both.
             lead > 0.0 && !slotIsWork -> lead + endOf(index) - at
             lead > 0.0 -> lead
@@ -163,7 +195,7 @@ class Intervals(
 
     /** 5, 4, 3, 2, 1 before a change, otherwise 0. */
     val countdown: Int
-        get() = if (done || lastSlot) 0
+        get() = if (done || lastSlot || holding) 0
                 else ceil(left).toInt().let { if (it in 1..COUNTDOWN_SEC) it else 0 }
 
     /** The speed to hold, or 0 when the speed is theirs. */
@@ -174,7 +206,11 @@ class Intervals(
     fun startOf(i: Int): Double = i / 2 * roundSec + if (i % 2 == 0) 0 else setup.workSec
     fun endOf(i: Int): Double = i / 2 * roundSec + if (i % 2 == 0) setup.workSec.toDouble() else roundSec
 
-    @Synchronized fun tick(seconds: Double) {
+    /**
+     * [ready] false keeps a recovery going, for up to [maxHold] seconds, rather
+     * than start counting down to work. It has no say once the count has begun.
+     */
+    @Synchronized fun tick(seconds: Double, ready: Boolean = true, maxHold: Double = 0.0) {
         var dt = seconds.coerceAtLeast(0.0)
         if (lead > 0.0) {
             val used = minOf(lead, dt)
@@ -187,7 +223,32 @@ class Intervals(
             }
         }
         if (open) { phaseSec += dt; at += dt; return }
+        val was = index
+        val gate = endOf(was) - COUNTDOWN_SEC
+        if (!ready && !done && !slotIsWork && !lastSlot && held < maxHold && at <= gate && at + dt >= gate) {
+            held += at + dt - gate
+            maxHeld = maxHold
+            at = gate
+            holding = true
+            return
+        }
+        holding = false
         at = (at + dt).coerceAtMost(totalSec)
+        if (index != was) held = 0.0
+    }
+
+    /** Give up what is left of this work and recover. */
+    @Synchronized fun rest() {
+        if (open || !slotIsWork) return
+        at = startOf(index + 1)
+        lead = 0.0
+        held = 0.0
+    }
+
+    /** New numbers for work or recovery, inside the same limits as any other. */
+    @Synchronized fun set(work: Boolean, kph: Double, grade: Double) {
+        if (drivesSpeed) { if (work) workKph = safeKph(kph) else easyKph = safeKph(kph) }
+        if (drivesGrade) grade.coerceIn(minGrade, maxGrade).let { if (work) workGrade = it else easyGrade = it }
     }
 
     /** WORK. False if there is nothing to do: already working, or on the way. */

@@ -32,6 +32,7 @@ object Favourite {
         .put("workKph", round(s.workKph)).put("easyKph", round(s.easyKph))
         .put("workGrade", round(s.workGrade)).put("workSec", s.workSec)
         .put("easySec", s.easySec).put("rounds", s.rounds)
+        .also { if (s.kind == Intervals.HEART) it.put("drive", s.drive).put("workBpm", s.workBpm).put("easyBpm", s.easyBpm) }
 
     fun read(text: String): JSONObject? =
         try { if (text.isBlank()) null else JSONObject(text) } catch (e: Exception) { null }

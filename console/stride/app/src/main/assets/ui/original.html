@@ -467,6 +467,9 @@ button.pulse{animation:pulse .9s ease-out 2}
 
 /* ---- intervals ---------------------------------------------------------- */
 #step2 .pick,#stepKind .pick{width:264px;margin:0 12px}
+#stepKind .pick{width:228px;margin:0 7px;padding-left:12px;padding-right:12px}
+#stepKind .name{font-size:22px;letter-spacing:.08em;white-space:nowrap}
+#stepKind .hint{display:block;min-height:36px;line-height:18px}
 .pick .glyph.line{height:104px;margin:-10px auto -2px}
 .tune{margin:34px auto 0;display:flex;justify-content:center}
 .tune .t{width:210px;margin:0 8px}
@@ -477,7 +480,16 @@ button.pulse{animation:pulse .9s ease-out 2}
 .tune.six .t{width:188px}
 .tune.six button{width:78px}
 .tune button{flex:none;width:88px;height:64px;margin:0 7px;font-size:28px}
+.tune.heart{flex-wrap:wrap;width:960px;margin-top:20px}
+.tune.heart .t{margin-bottom:14px}
+.tune.heart .v{margin:4px 0 8px}
+.tune.heart + .ivnote{margin-top:2px;line-height:22px}
 .tune.one{margin-top:56px}
+#ivDrive{display:none;margin-top:22px}
+#ivDrive .chip{width:170px}
+#ivPulse{display:none;position:fixed;left:240px;top:704px;width:800px;line-height:40px;text-align:center;pointer-events:none;font-size:30px;font-weight:500;color:#ffb05c}
+#ivPulse.ok{color:var(--good)}
+#btnBegin.wait{opacity:.4}
 .tune.one .t{width:320px}
 .tune.one .v{font-size:84px;font-weight:200}
 .tune.one button{width:120px;height:84px}
@@ -524,6 +536,11 @@ button.pulse{animation:pulse .9s ease-out 2}
 #ivWork.next{border-color:var(--accent-warm);background:rgba(255,157,60,.26);color:#ffd9ab}
 #ivEasy.next{border-color:var(--accent);background:rgba(57,224,255,.2);color:#d5f7ff}
 #ivOpen button.down{filter:brightness(1.4)}
+/* One tap takes the speed the coach suggests. */
+#ivTry{position:absolute;left:96px;top:300px;display:none;width:540px;max-width:none;height:100px;padding:0;border-radius:20px;
+  border:2px solid var(--accent-warm);background:rgba(255,157,60,.26);color:#ffd9ab;font-family:inherit;font-size:40px;font-weight:700}
+.path.try #ivTry{display:block}
+.path.try #ivNext{display:none}
 #ivBig.count .c,#ivBig.count .x{color:var(--accent)}
 #ivBig.count.up .c,#ivBig.count.up .x{color:var(--accent-warm)}
 .phase.iv .pprev{font-size:34px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--ink)}
@@ -616,6 +633,11 @@ button.pulse{animation:pulse .9s ease-out 2}
             <circle cx="93" cy="52" r="38" stroke="#ffb05c" stroke-width="4"/>
             <circle cx="93" cy="52" r="22" fill="rgba(57,224,255,.16)" stroke="#6fe6ff" stroke-width="3"/></svg>
           <span class="name">Open</span><span class="hint">you press for every change</span></button>
+        <button class="pick" id="pickIvHeart"><svg class="glyph line" viewBox="0 0 186 104" fill="none">
+            <path d="M93 92C62 68 47 52 47 35C47 21 57 12 69 12C79 12 88 18 93 27C98 18 107 12 117 12C129 12 139 21 139 35C139 52 124 68 93 92Z" stroke="#ffb05c" stroke-width="14" opacity=".14" stroke-linejoin="round"/>
+            <path d="M93 92C62 68 47 52 47 35C47 21 57 12 69 12C79 12 88 18 93 27C98 18 107 12 117 12C129 12 139 21 139 35C139 52 124 68 93 92Z" stroke="#ffb05c" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M14 50H70L80 34L94 66L104 50H172" stroke="#6fe6ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="name">Heart rate</span><span class="hint">your heart rate sets the effort</span></button>
       </div>
     </div>
     <div class="step" id="stepTop">
@@ -627,8 +649,10 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div class="step" id="stepIv">
       <div class="ask" id="ivAsk" style="margin-top:0">Pick a program</div>
       <div class="plans" id="ivPlans"></div>
+      <div class="chips" id="ivDrive"></div>
       <div class="tune" id="ivTune"></div>
       <div class="ivnote" id="ivNote"></div>
+      <div id="ivPulse"></div>
     </div>
 
     <!-- step 4 — which shape, how long -->
@@ -709,6 +733,7 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div id="ivBig"><div class="p" id="ivPhase"></div><div class="c" id="ivClock"></div>
       <div class="r" id="ivRound"></div><div class="x" id="ivNext"></div></div>
     <div id="ivOpen"><button id="ivEasy"></button><button id="ivWork"></button></div>
+    <button id="ivTry"></button>
   </div>
 
   <!-- The rail, the four lanes and the start/finish tick all have their `d`
@@ -996,6 +1021,7 @@ function showStep(n){
   // BEGIN belongs to the last step of a picker. On the top speed it is NEXT.
   $('btnBegin').style.display = n === 3 || n === TOP || n === IV ? 'block' : 'none';
   $('btnBegin').textContent = n === TOP ? 'NEXT →' : 'BEGIN →';
+  showPulse();
   STRIDE.routeBar(n === 3 && planMode === 'routes', () => { buildGuidedStep(); showStep(3); }, () => { chosenRoute = null; chosenLoop = false; });
   $('wFoot').style.display = n === 1 ? 'block' : 'none';
   // The interface question belongs with "who is walking", not halfway into
@@ -1173,13 +1199,14 @@ function ivBars(cv, p){
   }
 }
 function buildIntervals(){
-  const list = ivAll.programs.filter(p => p.kind === ivKind), open = ivKind === 'open';
+  const list = ivAll.programs.filter(p => p.kind === ivKind), open = ivKind === 'open', heart = ivKind === 'heart';
   if (!ivPick) ivPick = list[0];
-  $('ivAsk').textContent = open ? 'Set your two speeds' : 'Pick a program';
-  $('ivPlans').style.display = open ? 'none' : '';
+  $('ivAsk').textContent = open ? 'Set your two speeds' : heart ? 'What should your heart rate change?' : 'Pick a program';
+  $('ivPlans').style.display = open || heart ? 'none' : '';
+  $('ivDrive').style.display = heart ? 'flex' : 'none';
   const box = $('ivPlans');
   box.innerHTML = '';
-  if (!open) list.forEach(p => {
+  if (!open && !heart) list.forEach(p => {
     const b = document.createElement('button');
     b.className = 'plan' + (p === ivPick ? ' on' : '');
     b.innerHTML = '<div class="pn" style="font-size:19px;letter-spacing:.06em">' + p.name + '</div><div class="pb">' + ivBlurb(p) + '</div>';
@@ -1191,60 +1218,102 @@ function buildIntervals(){
     box.appendChild(b);
   });
 
-  const p = ivPick, tune = $('ivTune'), hills = p.kind === 'hills', steep = hills || p.kind === 'both';
+  const p = ivPick, tune = $('ivTune'), hills = (heart ? p.drive : p.kind) === 'hills', steep = hills || p.kind === 'both';
   const top = ivAll.top > 0 ? Math.min(ivAll.top, ivAll.maxKph) : ivAll.maxKph;
   const redraw = () => {
+    if (heart){ note(); return; }
     const i = list.indexOf(p), card = box.children[i];
     card.children[1].innerHTML = ivBlurb(p);
     ivBars(card.children[2], p);
     note();
   };
   const note = () => {
-    if (open) $('ivNote').innerHTML = 'Press WORK and RECOVER whenever you like, for as many rounds as you like.<br>' +
+    if (heart) $('ivNote').innerHTML = 'About ' + Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up and cool-down. ' +
+      '<b style="color:#ffb05c">' + (hills ? 'The deck climbs by itself.</b> You set the speed.' :
+        'The belt changes speed ' + (p.drive === 'both' ? 'and the deck climbs ' : '') + 'by itself</b>, up to ' + STRIDE.spd(top) + ' ' + STRIDE.spdUnit() + '.') +
+      (ivAll.hrMax > 0 ? '' : '<br>Add your age in Settings and STRIDE will work out your targets.');
+    else if (open) $('ivNote').innerHTML = 'Press WORK and RECOVER whenever you like, for as many rounds as you like.<br>' +
       '<b style="color:#ffb05c">The belt goes to these speeds when you press</b>, after a 3, 2, 1 for work.';
     else $('ivNote').innerHTML = Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up and cool-down. ' +
       (hills ? 'The deck moves by itself. You set the speed.'
              : '<b style="color:#ffb05c">The belt changes speed ' + (steep ? 'and the deck climbs ' : '') + 'by itself</b>, up to ' + STRIDE.spd(p.workKph) + ' ' + STRIDE.spdUnit() + '.');
   };
   tune.innerHTML = '';
+  if (heart){
+    const row = $('ivDrive');
+    row.innerHTML = '';
+    [['speed', 'Speed'], ['hills', 'Incline'], ['both', 'Both']].forEach(d => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (p.drive === d[0] ? ' on' : '');
+      b.textContent = d[1];
+      tap(b, () => { p.drive = d[0]; if (hillsNow(p) && !(p.workGrade > 0)) p.workGrade = 3; buildIntervals(); });
+      row.appendChild(b);
+    });
+    const bpm = v => v + '<small>bpm</small>';
+    const hard = tuner('Work heart rate', () => bpm(p.workBpm), n => {
+      p.workBpm = Math.max(90, Math.min(200, p.workBpm + n));
+      if (p.easyBpm > p.workBpm - 10){ p.easyBpm = p.workBpm - 10; soft.show(); }
+    });
+    const soft = tuner('Recovery heart rate', () => bpm(p.easyBpm),
+      n => { p.easyBpm = Math.max(80, Math.min(p.workBpm - 10, p.easyBpm + n)); });
+    tune.appendChild(hard); tune.appendChild(soft);
+  }
   if (!hills){
-    const w = tuner('Work', () => kphHtml(p.workKph), n => {
+    const w = tuner(heart ? 'First work speed' : 'Work', () => kphHtml(p.workKph), n => {
       p.workKph = stepKph(p.workKph, n, ivAll.minKph, top);
       if (p.easyKph > p.workKph){ p.easyKph = p.workKph; e.show(); }
       note();
     });
-    const e = tuner('Recover', () => kphHtml(p.easyKph), n => {
+    const e = tuner(heart ? 'Recovery speed' : 'Recover', () => kphHtml(p.easyKph), n => {
       p.easyKph = stepKph(p.easyKph, n, ivAll.minKph, p.workKph);
     });
     tune.appendChild(w); tune.appendChild(e);
   }
   if (steep){
-    tune.appendChild(tuner('Climb', () => p.workGrade.toFixed(1) + '<small>%</small>',
+    tune.appendChild(tuner(heart ? 'First climb' : 'Climb', () => p.workGrade.toFixed(1) + '<small>%</small>',
       n => { p.workGrade = Math.max(1, Math.min(ivAll.maxGrade, p.workGrade + n * .5)); }));
   }
   // Six across is the most there is room for, and only at a narrower width.
   tune.classList.toggle('one', open);
-  tune.classList.toggle('six', !!p.custom && steep && !hills);
+  tune.classList.toggle('heart', heart);
+  tune.classList.toggle('six', !heart && !!p.custom && steep && !hills);
   if (p.custom){
-    const lo = steep ? ivAll.hillMinSec : 30;
+    const lo = steep || heart ? ivAll.hillMinSec : 30;
     [['Work time', 'workSec'], ['Recovery time', 'easySec']].forEach(q => {
-      tune.appendChild(tuner(hills && q[1] === 'workSec' ? 'Climb time' : q[0], () => mmss(p[q[1]]),
+      tune.appendChild(tuner(hills && !heart && q[1] === 'workSec' ? 'Climb time' : q[0], () => mmss(p[q[1]]),
         n => { p[q[1]] = Math.max(lo, Math.min(600, p[q[1]] + n * 15)); redraw(); }));
     });
     tune.appendChild(tuner('Rounds', () => String(p.rounds),
       n => { p.rounds = Math.max(1, Math.min(20, p.rounds + (n > 0 ? 1 : -1))); redraw(); }));
   }
   note();
+  showPulse();
 }
+const hillsNow = p => p.drive === 'hills';
+/* Heart rate intervals wait here until there is one. */
+function showPulse(){
+  const on = stepNow === IV && ivKind === 'heart', now = on ? Stride.pulse() : 0;
+  $('ivPulse').style.display = on || ivKind === 'heart' ? 'block' : 'none';
+  $('ivPulse').className = now > 0 ? 'ok' : '';
+  $('ivPulse').textContent = now > 0 ? '♥ ' + now : 'Put your heart rate strap on to begin';
+  $('btnBegin').classList.toggle('wait', on && !(now > 0));
+}
+setInterval(() => { if (stepNow === IV && ivKind === 'heart') showPulse(); }, 1000);
 function pickKind(k){ ivKind = k; openIntervals(); }
 tap($('pickIntervals'), () => showStep(KIND));
 tap($('pickIvSpeed'), () => pickKind('speed'));
 tap($('pickIvHills'), () => pickKind('hills'));
 tap($('pickIvBoth'), () => pickKind('both'));
 tap($('pickIvOpen'), () => pickKind('open'));
+tap($('pickIvHeart'), () => pickKind('heart'));
+tap($('ivTry'), () => { if (suggestKph > 0) Stride.setSpeed(suggestKph); });
 tap($('ivWork'), () => Stride.intervalWork());
 tap($('ivEasy'), () => Stride.intervalRecover());
-tap($('pickFav'), () => Stride.startFavourite());
+tap($('pickFav'), () => {
+  const f = STRIDE.favourite();
+  if (f && f.heart && !(Stride.pulse() > 0)){ $('favWhat').textContent = 'Put your heart rate strap on, then tap again'; return; }
+  Stride.startFavourite();
+});
 
 buildPeople();
 tap($('pickCasual'), () => Stride.choose());
@@ -1258,6 +1327,7 @@ tap($('suggest'), () => { if (suggestKph > 0) Stride.setSpeed(suggestKph); });
 
 tap($('btnBegin'), () => {
   if (stepNow === TOP){ Stride.setTopSpeed(topKph); openIntervals(); return; }
+  if (stepNow === IV && ivKind === 'heart' && !(Stride.pulse() > 0)) return;
   if (stepNow === IV){ Stride.chooseIntervals(JSON.stringify(ivPick)); return; }
   // A route carries its own length, so it never takes a duration.
   if (planMode === 'routes') { if (chosenRoute) Stride.chooseRoute(chosenRoute, chosenLoop); }
@@ -1801,7 +1871,7 @@ window.render = function(s){
       el.classList.toggle('hand', !s.inclineAuto);
       if (!s.inclineAuto) el.innerHTML += ' · incline yours until the next stretch';
     } else if (s.interval){
-      suggestKph = 0;
+      if (s.intervalKind !== 'heart') suggestKph = 0;
     } else {
       el.textContent = '';
       suggestKph = 0;
@@ -1834,13 +1904,18 @@ window.render = function(s){
 
 /* "work 6.0 km/h", "climb 6%": what the next change goes to. */
 function ivGoal(s){
-  const hills = s.intervalKind === 'hills';
+  const kind = s.intervalKind === 'heart' ? s.intervalDrive : s.intervalKind, hills = kind === 'hills';
   return (s.nextIsWork ? (hills ? 'climb ' : 'work ') : hills ? 'flat ' : 'recover ') +
-    (s.intervalKind === 'both' && s.nextIsWork ? +nz(s.nextGrade).toFixed(1) + '%, ' : '') +
+    (kind === 'both' && s.nextIsWork && nz(s.nextGrade) > 0 ? +nz(s.nextGrade).toFixed(1) + '%, ' : '') +
     (hills ? (s.nextIsWork ? +nz(s.nextGoal).toFixed(1) + '%' : '') : STRIDE.spd(s.nextGoal) + ' ' + STRIDE.spdUnit());
 }
+const PULSE_SAYS = { lost:'No heart rate. Check your strap.', max:'Too high. Easing right back.', wait:'Let your heart rate come down',
+  ready:'You’re ready', keep:'That pace suits you', climb:'Heart rate’s climbing', easier:'This one’s a bit easier',
+  enough:'That might be enough for today', back:'Got it back' };
 function renderIntervals(s){
-  const open = s.intervalKind === 'open';
+  const open = s.intervalKind === 'open', heart = s.intervalKind === 'heart';
+  const offer = heart && s.pulseNote === 'try' && s.suggestPace > 0 && !(s.countdown > 0);
+  $('path').classList.toggle('try', offer);
   $('path').classList.toggle('iv', !!s.interval);
   $('path').classList.toggle('open', open);
   if (!s.interval) return;
@@ -1863,6 +1938,14 @@ function renderIntervals(s){
   $('ivClock').textContent = n > 0 ? n : mmss(s.segmentLeft || 0);
   $('ivRound').textContent = `Round ${s.round} of ${s.rounds}`;
   $('ivNext').textContent = 'Next: ' + (last ? 'cool down' : ivGoal(s));
+  if (heart && n === 0){
+    const beat = '♥ ' + (s.pulse > 0 ? s.pulse : '--') + ' · aim for ' + s.goalPulse, says = PULSE_SAYS[s.pulseNote];
+    if (s.pulseNote === 'lost' || s.pulseNote === 'max') $('ivPhase').textContent = 'Recover';
+    if (s.pulseNote === 'lost') $('ivClock').textContent = '--';
+    if (says || offer) $('ivRound').textContent = beat;
+    $('ivNext').textContent = says || beat;
+    if (offer) $('ivTry').textContent = 'Ease to ' + STRIDE.spd(s.suggestPace) + ' ' + STRIDE.spdUnit();
+  }
 }
 
 /* Asked for once as the screen comes up, not five times a second. */

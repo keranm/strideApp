@@ -27,7 +27,9 @@ class Prompter {
             "rounds_half", "rounds_two", "rounds_last", "rounds_done",
             "warm_done", "half", "near", "hill_top", "hill_down", "hill_flat",
             "paused", "resumed", "key", "cooldown", "cooldown_half", "belt_stop",
-            "done", "best", "km", "mile")
+            "done", "best", "km", "mile",
+            // Heart rate intervals. HeartPilot says when.
+            "hr_wait", "hr_ready", "hr_keep", "hr_climb", "hr_easier", "hr_enough", "hr_max", "hr_lost", "hr_back")
 
         const val ENCOURAGE_SEC = 360.0
         const val GROUND_GAP_SEC = 60.0
