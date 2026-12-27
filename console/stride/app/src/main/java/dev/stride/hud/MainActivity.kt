@@ -506,6 +506,7 @@ class MainActivity : Activity() {
     /** The board has finished its start-up; [boardFailed] if it never will. */
     @Volatile private var boardUp = false
     @Volatile private var boardFailed = false
+    @Volatile private var usbOpenFailed = false
     @Volatile private var deviceId: Byte = FitPro.Dev.TREADMILL
     /** Set when the board is a Gen 7 (FitPro 2). Null means FitPro 1. */
     @Volatile private var fp2: FitPro2Board? = null
@@ -981,6 +982,7 @@ class MainActivity : Activity() {
             asking = askedUsbAt > 0L,
             up = boardUp,
             failed = boardFailed,
+            openFailed = usbOpenFailed,
         )
     }
 
@@ -1863,7 +1865,7 @@ class MainActivity : Activity() {
         /** Whether there is a treadmill to start. See [BoardLink]. */
         @JavascriptInterface fun boardState(): String = boardLink().key
 
-        /** ASK AGAIN on the no-permission screen. */
+        /** Retry acquisition after a permission or USB open failure. */
         @JavascriptInterface fun askForBoard() {
             Log.i(TAG, "usb: asked to ask again")
             // With the poll loop up there is no waiter to pick the flag up; it
@@ -2159,6 +2161,12 @@ class MainActivity : Activity() {
 
     /** Every walk this console has recorded — see History. */
     private val history by lazy { History(this) }
+
+    private val timeChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_TIME_CHANGED) history.recoverDates()
+        }
+    }
 
     /** Each walk second by second, held until the walker's phone has it. */
     private val walkTrace by lazy { WalkTrace(this) }
@@ -2691,7 +2699,7 @@ class MainActivity : Activity() {
             avgPulse = avgPulseNow(),
             maxPulse = maxPulse,
             plan = planName,
-        ))
+        ), startUptimeMs = sessionStartedUptime)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Kept for the walker's phone on the same terms History keeps it:
         // a named walker and a walk long enough to be one.
@@ -3380,6 +3388,7 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
 
+        registerReceiver(timeChanged, IntentFilter(Intent.ACTION_TIME_CHANGED))
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(permissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -3515,7 +3524,13 @@ class MainActivity : Activity() {
     private fun start(device: UsbDevice) {
         if (running) return
         val err = conn.open(device)
-        if (err != null) { Log.e(TAG, "open failed: $err"); return }
+        // Permission alone does not mean we claimed the interface. A successful
+        // retry must go back through STARTING until the board actually answers.
+        usbOpenFailed = err != null
+        if (err != null) {
+            Log.e(TAG, "open failed: $err")
+            return
+        }
         running = true
         thread(name = "fitpro-poll") { pollLoop() }
         thread(name = "fitpro-watchdog") { watchdog() }
@@ -5112,6 +5127,7 @@ class MainActivity : Activity() {
         if (beeperMade.isInitialized()) beeper?.release()
         mqtt.close()
         conn.close()
+        unregisterReceiver(timeChanged)
         try { unregisterReceiver(permissionReceiver) } catch (_: IllegalArgumentException) {}
         try { unregisterReceiver(usbWitness) } catch (_: IllegalArgumentException) {}
         debugHookReceiver?.let {
