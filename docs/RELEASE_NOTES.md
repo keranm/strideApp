@@ -1,6 +1,6 @@
 # STRIDE 1.0
 
-Six interfaces, a proper cool-down, and gentler stops.
+Seven interfaces, a proper cool-down, and gentler stops.
 
 ![STRIDE, in the Original interface](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/manual-original.webp)
 
@@ -10,8 +10,10 @@ It now says **COOL DOWN**. Press it and your pace comes down over 2, 3 or 5 minu
 
 ## What's new
 
-- **Vista**, a sixth interface: a painted trail that lights up as you go, with a country running track for manual workouts.
+- **Clay**, a new interface modelled in clay. The hills are built from your workout, and a pair of shoes walks or runs them at your pace. Manual workouts roll a ball round a track.
+- **Vista**, another new interface: a painted trail that lights up as you go, with a country running track for manual workouts.
 - **The other five, rebuilt.** A holographic cockpit, lava filling a hill, an electric car's dash, torn paper and a floodlit night race. [See them all](https://github.com/keranm/strideApp/blob/main/docs/GALLERY.md).
+- **A new loading screen**, in clay.
 - **Cool-down.** The deck levels, the coach talks you through it, and RESUME takes you back to your workout.
 - **Gentler stops.** PAUSE and STOP can be Quick, Gentle or Very gentle.
 - **Heart rate zones on every summary.** Four interfaces were leaving them out.
