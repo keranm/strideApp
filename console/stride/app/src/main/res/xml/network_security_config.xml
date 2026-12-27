@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 7.0 shipped before Let's Encrypt's root certificate, so a treadmill on it
+     can't trust theidea.works by itself. Everything else is as it was: cleartext is
+     allowed because Home Assistant's broker is usually plain MQTT at home. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">theidea.works</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_x1" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

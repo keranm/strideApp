@@ -511,7 +511,7 @@ button.pulse{animation:pulse .9s ease-out 2}
         <button class="pick" id="pickCasual"><img class="glyph" src="original/casual.webp" alt="">
           <span class="name">Casual</span><span class="hint">you choose everything</span></button>
         <button class="pick" id="pickRoutes" style="display:none"><img class="glyph" src="original/routes.webp" alt="">
-          <span class="name">My routes</span><span class="hint">a workout you have already done</span></button>
+          <span class="name">My routes</span><span class="hint">real hills, yours or a friend's</span></button>
         <button class="pick" id="pickGuided"><img class="glyph" src="original/guided.webp" alt="">
           <span class="name">Guided</span><span class="hint">the hill is handled for you</span></button>
       </div>
@@ -765,7 +765,7 @@ function pickWalker(name){
   $('whoName').textContent = name || 'Guest';
   Stride.setWalker(name);
   // Offered only when there is something behind it.
-  $('pickRoutes').style.display = myRoutes().length ? '' : 'none';
+  $('pickRoutes').style.display = STRIDE.canFetch() || myRoutes().length ? '' : 'none';
   showStep(2);
 }
 
@@ -868,6 +868,7 @@ function showStep(n){
   $('btnBack').style.display = n > 1 ? 'block' : 'none';
   // BEGIN belongs to the guided picker and nowhere else.
   $('btnBegin').style.display = n === 3 ? 'block' : 'none';
+  STRIDE.routeBar(n === 3 && planMode === 'routes', () => { buildGuidedStep(); showStep(3); }, () => { chosenRoute = null; chosenLoop = false; });
   $('wFoot').style.display = n === 1 ? 'block' : 'none';
   // The interface question belongs with "who is walking", not halfway into
   // choosing a plan.
@@ -921,7 +922,7 @@ function buildGuidedStep(){
     $('durations').style.display = 'none';
     $('askHow').style.display = 'none';
     $('askShape').textContent = 'Which route?';
-    myRoutes().slice(0, 4).forEach(r => {
+    STRIDE.routePage(myRoutes()).forEach(r => {
       const b = document.createElement('button');
       b.className = 'plan route' + (r.id === chosenRoute ? ' on' : '');
       /* Looped, the card describes the walk it will actually be: twice the

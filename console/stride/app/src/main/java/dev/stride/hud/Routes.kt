@@ -44,7 +44,35 @@ class Routes(context: Context) {
     @Volatile
     private var phone: JSONObject = JSONObject()
 
+    /** Routes fetched by code, newest first. A sync replaces the files above, never this one. */
+    private val webFile = File(context.filesDir, "web-routes.json")
+
+    @Volatile
+    private var web: JSONArray = JSONArray()
+
+    /**
+     * Ids of synced routes somebody took off this treadmill.
+     *
+     * Home Assistant and the phone send their whole list every time they connect, so
+     * deleting one here would only last until the next sync. It is hidden instead.
+     */
+    private val hiddenFile = File(context.filesDir, "hidden-routes.json")
+
+    @Volatile
+    private var hidden: Set<String> = emptySet()
+
     init {
+        web = try {
+            if (webFile.exists()) JSONArray(webFile.readText()) else JSONArray()
+        } catch (e: Exception) {
+            Log.w(TAG, "web routes unreadable (${e.message})")
+            JSONArray()
+        }
+        hidden = try {
+            if (hiddenFile.exists()) strings(JSONArray(hiddenFile.readText())) else emptySet()
+        } catch (e: Exception) {
+            emptySet()
+        }
         raw = try {
             if (file.exists()) file.readText() else "[]"
         } catch (e: Exception) {
@@ -83,8 +111,67 @@ class Routes(context: Context) {
         Log.i(TAG, "phone routes for $personId: ${clean.length()}")
     }
 
-    /** Home Assistant's routes, then every phone's, as one array. */
+    private fun strings(a: JSONArray): Set<String> =
+        (0 until a.length()).mapTo(LinkedHashSet()) { a.optString(it) }
+
+    private fun keep(file: File, text: String) {
+        try { file.writeText(text) } catch (e: Exception) { Log.w(TAG, "cannot write ${file.name} (${e.message})") }
+    }
+
+    /** A route fetched by code. Fetching it again replaces it and puts it first. */
+    @Synchronized
+    fun addWeb(route: JSONObject) {
+        val next = JSONArray().put(route)
+        for (i in 0 until web.length()) {
+            val o = web.optJSONObject(i) ?: continue
+            if (o.optString("id") != route.optString("id") && next.length() < MAX_WEB) next.put(o)
+        }
+        web = next
+        keep(webFile, next.toString())
+        Log.i(TAG, "added ${route.optString("id")}")
+    }
+
+    /** Take a route off this treadmill, wherever it came from. */
+    @Synchronized
+    fun remove(id: String) {
+        val next = JSONArray()
+        for (i in 0 until web.length()) web.optJSONObject(i)?.let { if (it.optString("id") != id) next.put(it) }
+        if (next.length() < web.length()) {
+            web = next
+            keep(webFile, next.toString())
+        } else {
+            hidden = hidden + id
+            keep(hiddenFile, JSONArray(hidden).toString())
+        }
+        Log.i(TAG, "removed $id")
+    }
+
+    /** Synced routes that were removed here and would otherwise be showing. */
+    fun hiddenCount(): Int {
+        val all = synced()
+        return (0 until all.length()).count { all.optJSONObject(it)?.optString("id") in hidden }
+    }
+
+    @Synchronized
+    fun unhide() {
+        hidden = emptySet()
+        hiddenFile.delete()
+    }
+
+    /** What the treadmill offers: routes added by code, then the synced ones, less any removed. */
     private fun merged(): JSONArray {
+        val out = JSONArray()
+        for (i in 0 until web.length()) web.optJSONObject(i)?.let { out.put(it) }
+        val rest = synced()
+        for (i in 0 until rest.length()) {
+            val o = rest.optJSONObject(i) ?: continue
+            if (o.optString("id") !in hidden) out.put(o)
+        }
+        return out
+    }
+
+    /** Home Assistant's routes, then every phone's, as one array. */
+    private fun synced(): JSONArray {
         val out = try { JSONArray(raw) } catch (e: Exception) { JSONArray() }
         val seen = HashSet<String>()
         for (i in 0 until out.length()) out.optJSONObject(i)?.optString("id")?.let { seen.add(it) }
@@ -165,7 +252,10 @@ class Routes(context: Context) {
         return null
     }
 
-    companion object { private const val TAG = "StrideRoutes" }
+    companion object {
+        private const val TAG = "StrideRoutes"
+        private const val MAX_WEB = 100
+    }
 }
 
 /**

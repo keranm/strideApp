@@ -115,4 +115,6 @@ dependencies {
     // Local JVM unit tests. FitPro is pure framing/encoding with no Android or
     // I/O deps, so its contract is testable off-device with plain JUnit.
     testImplementation("junit:junit:4.13.2")
+    // Android's own org.json is an empty stub in unit tests.
+    testImplementation("org.json:json:20240303")
 }

@@ -475,7 +475,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
         <span class="sub">Incline follows a profile. Speed stays yours.</span></button>
       <button class="bay gone" id="pickRoutes">
         <span class="nm">ROUTES</span>
-        <span class="sub">Ground you have covered, replayed by distance.</span></button>
+        <span class="sub">Real hills. Yours, or a friend's by code.</span></button>
     </div>
   </div>
 
@@ -741,6 +741,7 @@ const flow = STRIDE.flow(step => {
   // BEGIN only exists on the plan step; every other step commits by
   // tapping the thing you chose.
   $('btnBegin').classList.toggle('gone', step !== 'plan');
+  STRIDE.routeBar(step === 'plan' && flow.pickingRoute(), renderPlan, flow.clearRoute);
   // Routes can arrive over MQTT while this screen is open, so the card is
   // decided on arrival at the step rather than once at load.
   if (step === 'control') refreshControl();
@@ -815,8 +816,9 @@ function renderPlan() {
   $('stPlan').classList.toggle('routes', picking);
   $('capShape').textContent = picking ? 'WHICH ROUTE' : 'INCLINE PROFILE';
 
+  STRIDE.routeBar(picking, renderPlan, flow.clearRoute);
   if (picking) {
-    flow.routes().slice(0, 4).forEach(r => {
+    flow.routePage().forEach(r => {
       const pts = STRIDE.routePoints(r);
       /* Looped, the bay reads as the walk it will actually be: twice the
          ground, and the climb recomputed the way Route.outAndBack does it —
@@ -846,7 +848,7 @@ function renderPlan() {
 
 /* Offered only when there is something behind it. */
 function refreshControl() {
-  $('pickRoutes').classList.toggle('gone', flow.routes().length === 0);
+  $('pickRoutes').classList.toggle('gone', !flow.canRoute());
 }
 
 renderPlan();

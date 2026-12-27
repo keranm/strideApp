@@ -332,7 +332,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
       <button class="slab gone" id="pickRoutes">
         <svg viewBox="0 0 280 112"><path d="M22 96 C70 96 66 62 112 62 S150 92 192 78 S214 34 244 30" fill="none" stroke="#f08a35" stroke-width="11" stroke-linecap="round"/>
           <path d="M244 32 C226 12 232 0 244 0 S262 12 244 32Z" fill="#231f45"/></svg>
-        <span class="nm">My routes</span><span class="bl">Ground you have already covered, hills and all.</span></button>
+        <span class="nm">My routes</span><span class="bl">Real hills. Yours, or a friend's by code.</span></button>
       <button class="slab" id="pickGuided">
         <svg viewBox="0 0 280 112"><path d="M0 112 L70 58 L104 78 L170 14 L226 66 L280 46 V112Z" fill="#cdb79f"/>
           <path d="M0 112 L70 58 L104 78 L170 14" fill="none" stroke="#f08a35" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -725,6 +725,7 @@ const flow = STRIDE.flow((step, f) => {
   // BEGIN only exists on the plan step; every other step commits by
   // tapping the thing you chose.
   $('btnBegin').classList.toggle('gone', step !== 'plan');
+  STRIDE.routeBar(step === 'plan' && flow.pickingRoute(), renderPlan, flow.clearRoute);
   // The routes card only exists when there are routes, and they can arrive
   // over MQTT while this screen is open — so it is decided on arrival at the
   // step, not once at load.
@@ -790,8 +791,9 @@ function renderPlan() {
   const routes = flow.pickingRoute();
   $('stPlan').classList.toggle('routes', routes);
   $('planAsk').textContent = routes ? 'Which route?' : 'How long?';
+  STRIDE.routeBar(routes, renderPlan, flow.clearRoute);
   if (routes) {
-    flow.routes().slice(0, 4).forEach(r => {
+    flow.routePage().forEach(r => {
       const on = flow.looped(r.id), km = (r.distance_m || 0) / 1000 * (on ? 2 : 1);
       const up = on ? STRIDE.loopedClimb(r) : (r.climb_m || 0);
       let steps = (r.segments || []).map(s => ({start: s[0], end: s[1], incline: s[2]}));
@@ -813,9 +815,9 @@ function renderPlan() {
    "My routes" to somebody with none is a dead end with an explanation
    attached, and settings is where that explanation belongs. */
 function refreshControl() {
-  $('pickRoutes').classList.toggle('gone', flow.routes().length === 0);
+  $('pickRoutes').classList.toggle('gone', !flow.canRoute());
   $('controlAsk').textContent =
-    flow.routes().length ? 'On your own, guided, or one of yours?' : 'On your own, or guided?';
+    flow.canRoute() ? 'On your own, guided, or one of yours?' : 'On your own, or guided?';
 }
 
 renderPlan();

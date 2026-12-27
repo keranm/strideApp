@@ -1075,6 +1075,29 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface fun routes(): String = routes.json()
 
+        /** Fetch a route by its code and keep it. The page hears back through `STRIDE.routeFetched`. */
+        @JavascriptInterface fun fetchRoute(code: String) {
+            thread(name = "route-fetch") {
+                val out = JSONObject()
+                try {
+                    val r = RouteCodes.fetch(code)
+                    this@MainActivity.routes.addWeb(r)
+                    out.put("ok", true).put("id", r.getString("id")).put("name", r.getString("name"))
+                } catch (e: RouteCodes.Trouble) {
+                    out.put("ok", false).put("error", e.message)
+                } catch (e: Exception) {
+                    Log.w(TAG, "route fetch failed", e)
+                    out.put("ok", false).put("error", "That didn't work. Try again.")
+                }
+                val json = out.toString().replace("\u2028", "").replace("\u2029", "")
+                runOnUiThread { web.evaluateJavascript("window.STRIDE && STRIDE.routeFetched($json)", null) }
+            }
+        }
+
+        @JavascriptInterface fun removeRoute(id: String) = this@MainActivity.routes.remove(id)
+        @JavascriptInterface fun hiddenRoutes(): Int = this@MainActivity.routes.hiddenCount()
+        @JavascriptInterface fun unhideRoutes() = this@MainActivity.routes.unhide()
+
         /**
          * Start a walk on a recorded route.
          *

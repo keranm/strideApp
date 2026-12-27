@@ -905,6 +905,16 @@ function flow(onStep) {
     /** Is this route the chosen one, and looped? */
     looped: function (id) { return f.loop && f.route === id; },
 
+    /** The four routes on show. Forgets a chosen one that has since been removed. */
+    routePage: function () {
+      var all = f.routes();
+      if (f.route && !all.some(function (r) { return r.id === f.route; })) f.clearRoute();
+      return routePage(all);
+    },
+    clearRoute: function () { f.route = null; f.loop = false; },
+    /** Worth offering: there are routes, or this console can go and fetch one. */
+    canRoute: function () { return canFetch() || f.routes().length > 0; },
+
     /** The routes cached on this console, or [] when there are none. */
     routes: function () {
       try { return JSON.parse(global.Stride.routes() || '[]'); }
@@ -933,6 +943,69 @@ function flow(onStep) {
     }
   };
   return f;
+}
+
+/* ---- the route picker's two extra buttons ----------------------------------
+   Every interface has BACK at the bottom left and BEGIN at the bottom right of
+   the picker, and room for four routes. This puts "add or remove" between them,
+   and "more" when there are over four, as copies of that interface's own BACK
+   button so they look like they belong. */
+var PER_PAGE = 4, bar = null, pageNo = 0;
+
+function canFetch() {
+  try { return typeof global.Stride.fetchRoute === 'function'; } catch (e) { return false; }
+}
+function routePage(all) {
+  if (pageNo * PER_PAGE >= all.length) pageNo = 0;
+  return all.slice(pageNo * PER_PAGE, (pageNo + 1) * PER_PAGE);
+}
+function manageRoutes() { global.STRIDE_SETTINGS.open('routes'); }
+function routeCount() {
+  try { return JSON.parse(global.Stride.routes() || '[]').length; } catch (e) { return 0; }
+}
+
+/** Call whenever the picker is shown, redrawn or left. `clear` forgets the chosen route. */
+function routeBar(on, render, clear) {
+  var back = document.getElementById('btnBack'), begin = document.getElementById('btnBegin');
+  if (!bar) {
+    if (!on) return;
+    bar = { on: false };
+    ['more', 'edit'].forEach(function (k) {
+      var b = back.cloneNode(true);
+      b.id = 'route-' + k;
+      back.parentNode.insertBefore(b, back.nextSibling);
+      bar[k] = b;
+    });
+    tap(bar.edit, manageRoutes);
+    tap(bar.more, function () { pageNo++; bar.clear(); bar.render(); });
+    document.addEventListener('stride-settings-closed', function () {
+      if (!bar.on) return;
+      pageNo = 0;
+      bar.clear();
+      if (routeCount()) bar.render();
+      else back.dispatchEvent(new Event('click', { bubbles: true }));
+    });
+  }
+  bar.render = render;
+  bar.clear = clear;
+  var was = bar.on, n = on ? routeCount() : 0, two = n > PER_PAGE;
+  bar.on = on;
+  if (on && !was) pageNo = 0;
+  var gap = 16, top = getComputedStyle(back).top, left = 0, wide = 0;
+  if (on) {
+    left = back.offsetLeft + back.offsetWidth + gap;
+    wide = begin.offsetLeft - gap - left;
+    wide = Math.min(320, two ? (wide - gap) / 2 : wide);
+  }
+  [bar.edit, bar.more].forEach(function (b, i) {
+    var show = on && (i === 0 || two);
+    b.classList.toggle('gone', !show);
+    b.style.cssText = show ? 'display:' + getComputedStyle(back).display + ';position:absolute;right:auto;bottom:auto;margin:0;' +
+      'min-width:0;max-width:none;padding-left:0;padding-right:0;text-align:center;white-space:nowrap;letter-spacing:.06em;' +
+      'top:' + top + ';left:' + (left + i * (wide + gap)) + 'px;width:' + wide + 'px;height:' + back.offsetHeight + 'px' : 'display:none';
+    (b.querySelector('.lab') || b).textContent = i ? 'MORE ' + (pageNo + 1) + '/' + Math.ceil(n / PER_PAGE) : canFetch() ? 'ADD OR REMOVE' : 'MY ROUTES';
+  });
+  if (on && !was && !n) manageRoutes();
 }
 
 /* ===========================================================================
@@ -1890,6 +1963,10 @@ global.STRIDE = {
 
   flow: flow,
   routePoints: routePoints,
+  routePage: routePage,
+  routeBar: routeBar,
+  canFetch: canFetch,
+  routeFetched: function (r) { global.STRIDE_SETTINGS.routeFetched(r); },
   loopMark: loopMark,
   tappedLoop: tappedLoop,
   loopedClimb: loopedClimb,

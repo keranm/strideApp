@@ -442,13 +442,16 @@
 
     var type = function (ch) {
       if (!kbTarget) return;
+      if (kbTarget.sxKeys && kbTarget.sxKeys.indexOf(ch.toUpperCase()) < 0) return;
       var max = parseInt(kbTarget.getAttribute('maxlength') || '0', 10);
       if (max && kbTarget.value.length >= max) return;
       kbTarget.value += ch;
+      if (kbTarget.sxTidy) kbTarget.value = kbTarget.sxTidy(kbTarget.value);
       // Shift is a one-shot, as on every phone keyboard. Left latched it types
       // KEZ when you wanted Kez, and nothing on screen explains why.
       if (kbShift) { kbShift = false; paintCase(); }
       draw();
+      if (kbTarget.sxFull && kbTarget.value.length >= max) closeKeyboard();
     };
 
     /* Names want a capital; hostnames and topic prefixes do not. Auto-shift
@@ -475,6 +478,7 @@
         r.appendChild(press(el('button', 'sx-wide', 'DELETE'), function () {
           if (!kbTarget) return;
           kbTarget.value = kbTarget.value.slice(0, -1);
+          if (kbTarget.sxTidy) kbTarget.value = kbTarget.sxTidy(kbTarget.value);
           draw();
         }));
       }
@@ -497,9 +501,13 @@
 
   function paintCase() {
     if (!kb) return;
+    var only = kbTarget && kbTarget.sxKeys;
     [].forEach.call(kb.querySelectorAll('.sx-kb-row button'), function (b) {
+      // Dim the keys this box can't use, so a wrong one is never a mystery.
+      var ch = b.sxChar || (/^.$/.test(b.textContent) ? b.textContent : '');
+      b.style.opacity = only && ch && only.indexOf(ch.toUpperCase()) < 0 ? '.18' : '';
       if (b.sxChar && /[a-z]/i.test(b.sxChar)) {
-        b.textContent = kbShift ? b.sxChar.toUpperCase() : b.sxChar;
+        b.textContent = kbShift || only ? b.sxChar.toUpperCase() : b.sxChar;
       }
     });
   }
@@ -516,8 +524,9 @@
     if (!kb) return;
     kb.classList.remove('sx-on');
     // Commit on close, the same moment a blur would have.
-    if (kbTarget && kbTarget.sxCommit) kbTarget.sxCommit();
+    var t = kbTarget;
     kbTarget = null;
+    if (t && t.sxCommit) t.sxCommit();
   }
 
   /* ---- sections ---------------------------------------------------------- */
@@ -1011,75 +1020,123 @@
   }
 
   // --- about ---
-  /* Routes converted from real outdoor walks. Read-only here on purpose: they
-     are made on the phone, where the walk and its GPS track are, and a second
-     place to edit a name is a second place for the two to disagree. What this
-     screen is for is answering "did it arrive" without a laptop. */
+  /* Routes: add one by its code, and take any of them off. Names are changed where
+     the route was made, so there is one place for each to be right. */
+  var CODE_KEYS = 'BCDFGHJKMNPQRTVWXY234579';
+  var codeSays = '', codeTyped = '', fetching = false;
+
+  function drawRoutes() {
+    var pane = root && root.querySelector('[data-p="routes"]');
+    if (!pane) return;
+    var sc = pane.querySelector('.sx-scroll'), at = sc ? sc.scrollTop : 0;
+    pane.innerHTML = '';
+    paneRoutes(pane);
+    pane.querySelector('.sx-scroll').scrollTop = at;
+  }
+
+  function fetchCode(code) {
+    if (fetching) return;
+    fetching = true;
+    codeTyped = code;
+    codeSays = 'Fetching ' + code + '…';
+    drawRoutes();
+    try { bridge().fetchRoute(code); } catch (e) { routeFetched({ error: "That didn't work. Try again." }); }
+  }
+
+  /* Called by MainActivity when a fetch ends, either way. */
+  function routeFetched(r) {
+    fetching = false;
+    if (r.ok) codeTyped = '';
+    codeSays = r.ok ? 'Added ' + r.name + '.' : r.error;
+    drawRoutes();
+  }
+
   function paneRoutes(pane) {
+    var esc = global.STRIDE.esc, canFetch = has('fetchRoute');
     var sc = head(pane, 'My routes',
-      'Workouts you have already done outdoors, converted into ground this ' +
-      'treadmill can follow. They arrive from your ' +
-      'phone and are kept on the console, so they work with the network down.');
+      canFetch ? 'Real hills for this treadmill to follow. Make a route at theidea.works/stride/routes, ' +
+                 'or type in a code a friend gave you.'
+               : 'Real hills for this treadmill to follow.');
 
-    /* Live, because routes arrive while you are looking at this.
-       `rebuild()` runs once per `open()` and builds all nine panes together, so
-       a pane built before the phone synced would say "no routes yet" for as
-       long as the screen stayed open — and clicking the rail only toggles
-       visibility, so it would never correct itself. That is exactly what
-       happened the first time a route was synced with settings already up.
-       The payload is compared as a string and only redrawn when it changes,
-       so an idle pane costs one bridge call every 1.2 s and no DOM work. */
-    var raw = '[]';
-    try { raw = bridge().routes() || '[]'; } catch (e) {}
-
-    /* The payload this pane was drawn from. Compared, not re-parsed: an
-       unchanged pane must cost one bridge call and no DOM work, or a rebuild
-       every 1.2 s would fight the scroll position under your finger. */
-    var seen = raw;
+    /* Routes also arrive from the phone while this is open. Compared as a string
+       and only redrawn on a change, so an idle pane does no DOM work. */
+    var seen = '[]', routes = [];
+    try { seen = bridge().routes() || '[]'; routes = JSON.parse(seen); } catch (e) {}
     pane.sxTick = function () {
       var now = '[]';
       try { now = bridge().routes() || '[]'; } catch (e) {}
-      if (now === seen) return;
-      var wasOpen = pane.classList.contains('sx-on');
-      pane.innerHTML = '';
-      paneRoutes(pane);
-      if (wasOpen) pane.classList.add('sx-on');
+      // Not while a code is being typed: the box would be swapped out underneath it.
+      if (now !== seen && !kbTarget) drawRoutes();
     };
 
-    var routes = [];
-    try { routes = JSON.parse(raw); } catch (e) { routes = []; }
-
-    if (!routes.length) {
+    if (canFetch) {
       var g0 = group('');
-      g0.appendChild(row('No routes yet',
-        'Routes come from Stride Companion, an iPhone app that is on its way. ' +
-        'They appear here once your phone sends them.',
-        el('div', 'sx-ro', '—')));
+      var f = el('input', 'sx-fld');
+      f.setAttribute('readonly', 'readonly');
+      f.setAttribute('maxlength', '7');
+      f.setAttribute('placeholder', 'K7Q-M2P');
+      f.style.cssText = 'min-width:0;width:220px;font-size:26px;letter-spacing:.08em;text-align:center';
+      f.value = codeTyped;
+      f.sxKeys = CODE_KEYS;
+      f.sxFull = true;
+      f.sxTidy = function (v) {
+        v = v.toUpperCase().replace(/-/g, '');
+        return v.length > 3 ? v.slice(0, 3) + '-' + v.slice(3) : v;
+      };
+      f.sxCommit = function () {
+        codeTyped = f.value;
+        if (f.value.length === 7) fetchCode(f.value);
+      };
+      press(f, function () { if (!fetching) openKeyboard(f); });
+      g0.appendChild(row('Enter a code', esc(codeSays || 'Six letters and numbers. It stays on the treadmill, so you only type it once.'), f));
       sc.appendChild(g0);
-      return;
     }
 
-    var g = group(routes.length + (routes.length === 1 ? ' route' : ' routes'));
-    routes.forEach(function (r) {
-      var km = STRIDE.kmText((r.distance_m || 0) / 1000);
-      var climb = Math.round(r.climb_m || 0);
-      var changes = (r.segments || []).length;
-      var desc = km + ' · ' + climb + ' m of climb · ' + changes +
-                 ' incline changes';
-      if (r.difficulty && r.difficulty !== 1) {
-        desc += ' · at ' + Math.round(r.difficulty * 100) + '%';
-      }
-      g.appendChild(row(r.name || 'Route', desc,
-        el('div', 'sx-ro', spark(r))));
-    });
-    sc.appendChild(g);
+    var hiddenN = 0;
+    try { hiddenN = has('hiddenRoutes') ? bridge().hiddenRoutes() : 0; } catch (e) {}
 
-    var g2 = group('Where they come from');
-    g2.appendChild(row('Home Assistant',
-      'Routes ride the same webhook as your health data and are cached here. ' +
-      'Delete or rename them on the phone; this console follows.',
-      el('div', 'sx-ro', S.ha_enabled ? 'connected' : 'not configured')));
-    sc.appendChild(g2);
+    if (routes.length) {
+      var g = group(routes.length + (routes.length === 1 ? ' route' : ' routes'));
+      routes.forEach(function (r) {
+        var desc = STRIDE.kmText((r.distance_m || 0) / 1000) + ' · ' + Math.round(r.climb_m || 0) + ' m of climb';
+        if (r.code) desc += ' · ' + r.code;
+        if (r.difficulty && r.difficulty !== 1) desc += ' · at ' + Math.round(r.difficulty * 100) + '%';
+        var ctl = el('div', '', '<span style="color:#39e0ff;margin-right:26px">' + spark(r) + '</span>');
+        ctl.style.cssText = 'display:flex;align-items:center';
+        if (has('removeRoute')) {
+          // Two presses, because a remove button sits where a scrolling thumb does.
+          var sure = null, b = el('button', 'sx-pill', 'REMOVE');
+          b.style.width = '150px';
+          b.style.padding = '0';
+          b.addEventListener('click', function () {
+            if (sure) {
+              clearTimeout(sure);
+              try { bridge().removeRoute(r.id); } catch (e) {}
+              codeSays = '';
+              drawRoutes();
+              return;
+            }
+            b.textContent = 'SURE?';
+            b.classList.add('sx-warn');
+            sure = setTimeout(function () { sure = null; b.textContent = 'REMOVE'; b.classList.remove('sx-warn'); }, 4000);
+          });
+          ctl.appendChild(b);
+        }
+        g.appendChild(row(esc(r.name || 'Route'), desc, ctl));
+      });
+      sc.appendChild(g);
+    }
+
+    if (hiddenN) {
+      var g2 = group('');
+      g2.appendChild(row(hiddenN + (hiddenN === 1 ? ' route' : ' routes') + ' removed here',
+        'Still on the phone or Home Assistant that sent ' + (hiddenN === 1 ? 'it.' : 'them.'),
+        press(el('button', 'sx-pill', 'BRING BACK'), function () {
+          try { bridge().unhideRoutes(); } catch (e) {}
+          drawRoutes();
+        })));
+      sc.appendChild(g2);
+    }
   }
 
   /* The route's own profile as a small inline SVG — the ground it is, rather
@@ -1231,8 +1288,9 @@
     mount.appendChild(root);
   }
 
-  function open() {
+  function open(section) {
     build();
+    if (typeof section === 'string') currentSection = section;
     rebuild();
     shadowHost.style.display = 'block';
     // Only the visible section ticks — polling a bridge for a heart rate while
@@ -1260,5 +1318,5 @@
 
   function isOpen() { return !!shadowHost && shadowHost.style.display !== 'none'; }
 
-  global.STRIDE_SETTINGS = { open: open, close: close, isOpen: isOpen };
+  global.STRIDE_SETTINGS = { open: open, close: close, isOpen: isOpen, routeFetched: routeFetched };
 })(this);

@@ -445,7 +445,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;
       <button class="card pick" id="pickGuided">
         <span class="big">Guided</span><span class="sub">A shape of hills, and a voice to go with it.</span></button>
       <button class="card gone" id="pickRoutes">
-        <span class="big">My routes</span><span class="sub">A workout you have already done, hills and all.</span></button>
+        <span class="big">My routes</span><span class="sub">Real hills. Yours, or a friend's by code.</span></button>
     </div>
   </div>
 
@@ -715,6 +715,7 @@ const flow = STRIDE.flow((step, f) => {
   // BEGIN only exists on the plan step; every other step commits by
   // tapping the thing you chose.
   $('btnBegin').classList.toggle('gone', step !== 'plan');
+  STRIDE.routeBar(step === 'plan' && flow.pickingRoute(), renderPlan, flow.clearRoute);
   // The routes card only exists when there are routes, and they can arrive
   // over MQTT while this screen is open — so it is decided on arrival at the
   // step, not once at load.
@@ -791,8 +792,9 @@ function renderPlan() {
   const picking = flow.pickingRoute();
   $('stPlan').classList.toggle('routes', picking);
   $('capShape').textContent = picking ? 'WHICH ROUTE' : 'THE SHAPE OF IT';
+  STRIDE.routeBar(picking, renderPlan, flow.clearRoute);
   if (picking) {
-    flow.routes().slice(0, 4).forEach(r => {
+    flow.routePage().forEach(r => {
       /* Looped, the card says what the walk will actually be — twice the
          ground, and the climb recomputed the way Route.outAndBack does it,
          because an out-and-back's ascent is the outbound climb *plus* the
@@ -815,8 +817,8 @@ function renderPlan() {
 
 /* Offered only when there is something behind it. */
 function refreshControl() {
-  $('pickRoutes').classList.toggle('gone', flow.routes().length === 0);
-  $('controlAsk').textContent = flow.routes().length
+  $('pickRoutes').classList.toggle('gone', !flow.canRoute());
+  $('controlAsk').textContent = flow.canRoute()
     ? 'On your own, a plan, or one of yours?' : 'On your own, or with a plan?';
 }
 
