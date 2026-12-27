@@ -1395,6 +1395,8 @@ function favourite() {
   if (f.kind === 'guided') what = f.minutes > 0 ? f.minutes + ' min' : 'until you stop';
   else if (f.kind === 'route') {
     what = (mi() ? miles(f.distanceM) + ' mi' : (f.distanceM / 1000).toFixed(1) + ' km') + (f.loop ? ', there and back' : '');
+  } else if (f.program === 'open') {
+    what = 'you press: work at ' + spd(f.workKph) + ', recover at ' + spd(f.easyKph) + ' ' + spdUnit();
   } else {
     var fast = f.program !== 'hills', steep = f.program !== 'speed';
     what = f.rounds + ' rounds: ' + t(f.workSec) + ' at ' + (fast ? spd(f.workKph) + ' ' + spdUnit() : '') +
@@ -1474,7 +1476,7 @@ function fanLabel(n) { return n === 4 ? 'AUTO' : n ? n + ' OF 3' : 'OFF'; }
    one carrying its own copy of the stub.
    =========================================================================== */
 
-var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'chooseIntervals', 'startFavourite', 'skipWarmup', 'skipCooldown', 'pause',
+var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'chooseIntervals', 'intervalWork', 'intervalRecover', 'startFavourite', 'skipWarmup', 'skipCooldown', 'pause',
               'setSpeed',
               'resume', 'coolDown', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
               'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard', 'askForBoard'];
@@ -1553,15 +1555,17 @@ function stub() {
       p('hills', 'Hill repeats', 'hills', 180, 120, 5, 0, 0, 6),
       p('customhills', 'Custom hills', 'hills', 180, 180, 4, 0, 0, 5, true),
       p('fasthills', 'Fast hills', 'both', 180, 180, 4, 5.5, 4, 3),
-      p('customboth', 'Custom fast hills', 'both', 120, 120, 5, 5.5, 4, 3, true)
+      p('customboth', 'Custom fast hills', 'both', 120, 120, 5, 5.5, 4, 3, true),
+      p('open', 'Open intervals', 'open', 0, 0, 0, 6, 4, 0)
     ] });
   };
-  /* ?fav=intervals|hills|both|guided|route is somebody with a favourite. */
+  /* ?fav=intervals|hills|both|open|guided|route is somebody with a favourite. */
   var fav = (/[?&]fav=(\w+)/.exec(global.location.search) || [])[1], favOn = false;
   s.favourite = function () {
     var f = { intervals: { kind: 'intervals', program: 'speed', name: 'Norwegian 4x4', rounds: 4, workSec: 240, easySec: 180, workKph: 9, easyKph: 5 },
       hills: { kind: 'intervals', program: 'hills', name: 'Hill repeats', rounds: 5, workSec: 180, easySec: 120, workGrade: 6 },
       both: { kind: 'intervals', program: 'both', name: 'Custom fast hills', rounds: 12, workSec: 150, easySec: 135, workKph: 11.5, easyKph: 10.5, workGrade: 3.5 },
+      open: { kind: 'intervals', program: 'open', name: 'Open intervals', workKph: 9.5, easyKph: 5 },
       guided: { kind: 'guided', name: 'Rolling hills', minutes: 30 },
       route: { kind: 'route', name: 'Friday river loop', distanceM: 10120, loop: true } }[fav];
     return f ? JSON.stringify(f) : '';
@@ -1810,7 +1814,8 @@ if (typeof document !== 'undefined') {
 
        ?screen=live-guided   open straight onto one screen
        ?dmk=1                safety key out
-       ?iv=speed             that screen, in an interval workout (or iv=hills, iv=both).
+       ?iv=speed             that screen, in an interval workout (or iv=hills, iv=both, and
+                             iv=open, where the two buttons work).
                              ?at=170 is ten seconds before the first change
        ?coach=1              a coach line on arrival
 
@@ -1859,6 +1864,17 @@ function demo(opts) {
     }
   }
 
+  /* Open intervals have no steps: WORK and RECOVER move them on. */
+  var openAt = { round: q.round ? +q.round : 0, work: q.work === '1', sec: q.sec ? +q.sec : 0, lead: q.lead ? +q.lead : 0 };
+  if (iv === 'open') {
+    steps = []; ivName = 'Open intervals';
+    global.Stride.intervalWork = function () { if (!openAt.work && !openAt.lead) openAt.lead = 3; };
+    global.Stride.intervalRecover = function () {
+      if (openAt.work) openAt.sec = 0;
+      openAt.lead = 0; openAt.work = false;
+    };
+  }
+
   // Mid-workout, mid-hill. ?at=1500 previews any other moment.
   var t = q.at ? +q.at : opts.elapsed == null ? 512 : opts.elapsed;
   var dist = 720, cals = 78, coolLeft = q.left ? +q.left : 130;
@@ -1871,13 +1887,22 @@ function demo(opts) {
     for (var j = 0; j < steps.length; j++) {
       if (t < steps[j].end) { step = steps[j]; idx = j + 1; break; }
     }
-    if (!step) { step = steps[steps.length - 1]; idx = steps.length; }
+    if (!step) { step = steps[steps.length - 1] || { incline: 0, end: t, label: '' }; idx = steps.length; }
 
     /* ?left=70 opens a cool-down with that long to go. */
     if (phase === 'cooldown') coolLeft = Math.max(0, coolLeft - 0.2);
     var speed = moving ? (phase === 'warmup' ? 2.0 : phase === 'cooldown' ? 2 + 7 * coolLeft / 180 : 5.4) : 0;
     var ivOn = idx % 2 === 1 && phase !== 'warmup', ivLeft = step.end - t;
     if (iv && phase === 'running') speed = iv !== 'hills' ? (ivOn ? 6 : 4) : 5.4;
+    var open = iv === 'open';
+    if (open && phase === 'running') {
+      openAt.sec += 0.2;
+      if (openAt.lead > 0) {
+        openAt.lead -= 0.2;
+        if (openAt.lead <= 0.001) { openAt.lead = 0; openAt.sec = 0; openAt.round++; openAt.work = true; }
+      }
+      ivOn = openAt.work; speed = ivOn ? 6 : 4;
+    }
     if (moving) { t += 0.2; dist += speed / 3.6 * 0.2; cals += 0.02; }
 
     global.render({
@@ -1893,10 +1918,10 @@ function demo(opts) {
       /* ?hr=1 wore a strap; ?hr=noage did too, with no age on file. */
       avgPulse: q.hr ? 132 : 0, maxPulse: q.hr ? 164 : 0,
       zoneSecs: q.hr === '1' ? [40, 65, 130, 182, 84, 11] : [],
-      interval: !iv ? '' : phase === 'warmup' ? 'ready' : ivOn ? 'work' : 'easy', intervalKind: iv,
-      round: Math.ceil(idx / 2), rounds: 5, planElapsed: t,
-      countdown: iv && phase === 'running' && idx < 10 && ivLeft <= 5 ? Math.max(1, Math.ceil(ivLeft)) : 0,
-      nextIsWork: !!iv && (phase === 'warmup' || (!ivOn && idx < 10)),
+      interval: !iv ? '' : phase === 'warmup' || (open && openAt.lead) ? 'ready' : ivOn ? 'work' : 'easy', intervalKind: iv,
+      round: open ? openAt.round : Math.ceil(idx / 2), rounds: open ? 0 : 5, planElapsed: t, intervalSec: openAt.sec,
+      countdown: open ? Math.ceil(openAt.lead) : iv && phase === 'running' && idx < 10 && ivLeft <= 5 ? Math.max(1, Math.ceil(ivLeft)) : 0,
+      nextIsWork: open ? phase !== 'warmup' && !ivOn : !!iv && (phase === 'warmup' || (!ivOn && idx < 10)),
       nextGoal: iv === 'hills' ? (ivOn ? 0 : 6) : ivOn ? 4 : 6, nextGrade: iv === 'both' && !ivOn ? 3 : 0,
       plan: iv ? ivName : guided ? 'Rolling hills' : '',
       segment: guided ? idx : 0, segments: guided ? steps.length : 0,

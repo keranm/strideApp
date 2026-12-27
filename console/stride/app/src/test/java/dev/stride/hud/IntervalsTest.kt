@@ -142,4 +142,64 @@ class IntervalsTest {
         assertEquals(Intervals.HILL_MIN_SEC, s.workSec)
         assertEquals(Intervals.HILL_MIN_SEC, s.easySec)
     }
+
+    @Test fun `open waits to be asked, for ever`() {
+        val iv = make("open")
+        iv.tick(3600.0)
+        assertFalse(iv.done); assertFalse(iv.working)
+        assertEquals(0, iv.round); assertEquals(0, iv.countdown)
+        assertEquals(iv.easyKph, iv.goalKph, 0.0)
+        assertTrue(iv.drivesSpeed); assertFalse(iv.drivesGrade)
+    }
+
+    @Test fun `open counts down to work and not to recovery`() {
+        val iv = make("open")
+        assertTrue(iv.work())
+        assertFalse("a second press adds nothing", iv.work())
+        val seen = ArrayList<Int>()
+        while (!iv.working) { if (seen.lastOrNull() != iv.countdown) seen += iv.countdown; iv.tick(0.2) }
+        assertEquals(listOf(3, 2, 1), seen)
+        assertEquals(1, iv.round); assertEquals(iv.workKph, iv.goalKph, 0.0)
+        iv.tick(45.0)
+        assertEquals(45.0, iv.phaseSec, 0.3)
+        assertTrue(iv.recover())
+        assertEquals("at once", iv.easyKph, iv.goalKph, 0.0)
+        assertEquals(1, iv.round); assertEquals(0.0, iv.phaseSec, 0.0)
+        iv.work(); iv.tick(3.0)
+        assertEquals(2, iv.round); assertTrue(iv.working)
+    }
+
+    @Test fun `open recover calls off a countdown`() {
+        val iv = make("open")
+        iv.work(); iv.tick(2.0)
+        assertTrue(iv.recover())
+        iv.tick(10.0)
+        assertFalse(iv.working); assertEquals(0, iv.round)
+        assertFalse("nothing left to call off", iv.recover())
+    }
+
+    @Test fun `open comes back from a stop in recovery and stays there`() {
+        for (presses in 0..1) {
+            val iv = make("open")
+            iv.work(); iv.tick(if (presses == 0) 1.0 else 30.0)
+            iv.leadIn(Intervals.LEAD_SEC)
+            iv.tick(600.0)
+            assertFalse(iv.working); assertEquals(iv.easyKph, iv.goalKph, 0.0)
+        }
+    }
+
+    @Test fun `open holds to the top speed and keeps a speed set by hand`() {
+        val iv = make("open", top = 7.0) { it.with(15.0, 5.0, 0.0, 0, 0, 0) }
+        iv.work(); iv.tick(3.0)
+        assertEquals(7.0, iv.goalKph, 0.0)
+        iv.adoptKph(6.5); iv.recover(); iv.work(); iv.tick(3.0)
+        assertEquals(6.5, iv.goalKph, 0.0)
+        assertEquals(5.0, iv.easyKph, 0.0)
+    }
+
+    @Test fun `the other kinds ignore the open buttons`() {
+        val iv = make(); iv.tick(200.0)
+        assertFalse(iv.work()); assertFalse(iv.recover())
+        assertEquals(200.0, iv.at, 0.0); assertEquals(0.0, iv.lead, 0.0)
+    }
 }

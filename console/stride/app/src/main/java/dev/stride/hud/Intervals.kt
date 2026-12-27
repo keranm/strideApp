@@ -3,7 +3,8 @@ package dev.stride.hud
 import kotlin.math.ceil
 
 /**
- * An interval workout: rounds of work and recovery, on a clock.
+ * An interval workout: rounds of work and recovery, on a clock, or in [OPEN]
+ * on the runner's own say-so.
  *
  * This is the one thing in STRIDE that changes the belt speed mid-workout
  * without a press, so the rules that keep that safe live here, where they can
@@ -11,6 +12,8 @@ import kotlin.math.ceil
  *
  * * Work is never entered without a countdown. After a pause, the safety key or
  *   a skipped warm-up there is a lead-in at recovery speed first.
+ * * [OPEN] never starts work by itself. [work] counts down first, [recover]
+ *   does not wait, and after any stop it is back in recovery until asked.
  * * No speed it asks for is ever above [topKph], whatever was dialled in.
  * * A press on SPEED or INCLINE changes that phase for every round left. The
  *   clock never argues with the person on the belt.
@@ -30,6 +33,11 @@ class Intervals(
         const val HILLS = "hills"
         /** Faster and steeper together, then slower and flat. */
         const val BOTH = "both"
+        /** No clock: they press WORK and RECOVER, for as many rounds as they like. */
+        const val OPEN = "open"
+
+        /** Seconds between pressing WORK and the belt speeding up. */
+        const val PRESS_SEC = 3.0
 
         /** Seconds of warning before the belt or deck changes. */
         const val COUNTDOWN_SEC = 5
@@ -60,7 +68,10 @@ class Intervals(
             Setup("customboth", "Custom fast hills", BOTH, 120, 120, 5, 5.5, 4.0, 3.0, custom = true),
         )
 
-        fun byId(id: String): Setup? = PROGRAMS.firstOrNull { it.id == id }
+        /** On its own, because it has no rounds or times to list. */
+        val OPEN_PROGRAM = Setup("open", "Open intervals", OPEN, 0, 0, 0, 6.0, 4.0)
+
+        fun byId(id: String): Setup? = (PROGRAMS + OPEN_PROGRAM).firstOrNull { it.id == id }
     }
 
     /** One program with the numbers somebody chose for it. */
@@ -78,7 +89,7 @@ class Intervals(
         val custom: Boolean = false,
     ) {
         val drivesSpeed: Boolean get() = kind != HILLS
-        val drivesGrade: Boolean get() = kind != SPEED
+        val drivesGrade: Boolean get() = kind == HILLS || kind == BOTH
 
         /** Take somebody's own numbers, ignoring anything out of range. */
         fun with(work: Double, easy: Double, grade: Double, workS: Int, easyS: Int, n: Int): Setup {
@@ -96,6 +107,7 @@ class Intervals(
 
     val drivesSpeed = setup.drivesSpeed
     val drivesGrade = setup.drivesGrade
+    val open = setup.kind == OPEN
 
     val rounds = setup.rounds
     private val roundSec = (setup.workSec + setup.easySec).toDouble()
@@ -111,14 +123,22 @@ class Intervals(
     /** Seconds of lead-in still to go, at recovery speed. */
     var lead = 0.0; private set
 
-    val done: Boolean get() = at >= totalSec
+    /** [index] in an open workout. -1 until the first WORK. */
+    private var pressed = -1
+    /** Seconds since the last change, in an open workout. */
+    var phaseSec = 0.0; private set
+
+    /** An open workout is over when they say so. */
+    val done: Boolean get() = !open && at >= totalSec
     /** 0-based: even is work, odd is recovery. */
     val index: Int
-        get() = if (done) rounds * 2 - 1
+        get() = if (open) pressed
+                else if (done) rounds * 2 - 1
                 else (at / roundSec).toInt().coerceAtMost(rounds - 1).let { r ->
                     r * 2 + if (at - r * roundSec < setup.workSec) 0 else 1
                 }
-    val round: Int get() = index / 2 + 1
+    /** 0 in an open workout that has not had its first WORK. */
+    val round: Int get() = if (index < 0) 0 else index / 2 + 1
     private val slotIsWork: Boolean get() = !done && index % 2 == 0
     /** What the belt or deck should be doing now. A lead-in counts as recovery. */
     val working: Boolean get() = lead <= 0.0 && slotIsWork
@@ -127,6 +147,7 @@ class Intervals(
     val left: Double
         get() = when {
             done -> 0.0
+            open -> lead
             // Topping up a recovery: the change is at the end of both.
             lead > 0.0 && !slotIsWork -> lead + endOf(index) - at
             lead > 0.0 -> lead
@@ -135,9 +156,10 @@ class Intervals(
 
     /** Whether the next change is into work. False for the end of the rounds. */
     val nextIsWork: Boolean
-        get() = if (lead > 0.0 && slotIsWork) true
+        get() = if (open) !slotIsWork
+                else if (lead > 0.0 && slotIsWork) true
                 else !done && index % 2 == 1 && index < rounds * 2 - 1
-    private val lastSlot: Boolean get() = index == rounds * 2 - 1
+    private val lastSlot: Boolean get() = !open && index == rounds * 2 - 1
 
     /** 5, 4, 3, 2, 1 before a change, otherwise 0. */
     val countdown: Int
@@ -158,12 +180,37 @@ class Intervals(
             val used = minOf(lead, dt)
             lead -= used
             dt -= used
+            if (open) {
+                phaseSec += used
+                at += used
+                if (lead <= 0.0) { pressed = (pressed + 1) / 2 * 2; phaseSec = 0.0 }
+            }
         }
+        if (open) { phaseSec += dt; at += dt; return }
         at = (at + dt).coerceAtMost(totalSec)
+    }
+
+    /** WORK. False if there is nothing to do: already working, or on the way. */
+    @Synchronized fun work(): Boolean {
+        if (!open || slotIsWork || lead > 0.0) return false
+        lead = PRESS_SEC
+        return true
+    }
+
+    /** RECOVER. Also takes back a WORK that is still counting down. */
+    @Synchronized fun recover(): Boolean {
+        if (!open) return false
+        val waiting = lead > 0.0
+        lead = 0.0
+        if (!slotIsWork) return waiting
+        pressed++
+        phaseSec = 0.0
+        return true
     }
 
     /** Hold the rounds at recovery for [seconds] before any work. */
     @Synchronized fun leadIn(seconds: Double) {
+        if (open) { recover(); return }
         if (done) return
         // Already in recovery with long enough to go: nothing needs holding.
         if (!slotIsWork && endOf(index) - at >= seconds) { lead = 0.0; return }

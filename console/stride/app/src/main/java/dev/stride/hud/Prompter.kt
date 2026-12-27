@@ -69,6 +69,7 @@ class Prompter {
         if (was == null) return null
         val line = change(was, s, remote)
             ?: if (s.session != Session.ACTIVE || s.dmk) null
+            else if (s.intervalKind == Intervals.OPEN) openRounds(s, sparing)
             else if (s.interval.isNotEmpty()) rounds(s, sparing)
             else if (remote) null
             else ground(was, s) ?: encourage(s, sparing)
@@ -125,6 +126,16 @@ class Prompter {
         }
     }
 
+    /** Open intervals: nobody knows how long is left, so nothing here says. */
+    private fun openRounds(s: Snapshot, sparing: Boolean): Line? {
+        if (sparing || s.round == 0 || s.countdown > 0 || s.interval == "ready") return null
+        val work = s.interval == "work"
+        val key = s.round * 2 + if (work) 0 else 1
+        if (key != phase) { phase = key; said.clear() }
+        return if (work) { if (s.intervalSec >= 30.0 && said.add("mid")) Line(next(WORK)) else null }
+        else if (s.intervalSec >= 4.0 && said.add("easy")) Line(next(EASY)) else null
+    }
+
     /** Said as the ground changes, because these lines say "now". */
     private fun ground(was: Snapshot, s: Snapshot): Line? {
         if (s.segment == was.segment || s.segments == 0 || s.elapsed - groundAt < GROUND_GAP_SEC) return null
@@ -146,7 +157,8 @@ class Prompter {
     fun moment(kind: String, detail: String, s: Snapshot, miles: Boolean): Line? {
         // The countdown says all of this already.
         if (s.interval.isNotEmpty() && kind != "milestone") return null
-        if (s.interval.isNotEmpty() && s.segmentLeft < CLEAR_SEC) return null
+        if (s.intervalKind == Intervals.OPEN) { if (s.countdown > 0) return null }
+        else if (s.interval.isNotEmpty() && s.segmentLeft < CLEAR_SEC) return null
         val clip = when (kind) {
             "warmup_done" -> "warm_done"
             "halfway" -> "half"

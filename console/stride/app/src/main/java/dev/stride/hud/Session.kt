@@ -197,7 +197,8 @@ data class Snapshot(
     /** What an interval workout is doing: "work", "easy", or "ready" while it
      *  holds recovery speed before work. Empty on every other workout. */
     val interval: String = "",
-    /** "speed", "hills" or "both": what the intervals are changing. */
+    /** "speed", "hills" or "both": what the intervals are changing. "open" is
+     *  speed too, but only when they press for it. */
     val intervalKind: String = "",
     val round: Int = 0,
     val rounds: Int = 0,
@@ -208,6 +209,8 @@ data class Snapshot(
     val nextGoal: Double = 0.0,
     /** The slope it goes to as well, when both change. */
     val nextGrade: Double = 0.0,
+    /** Seconds in this round so far, counting up. Open intervals only. */
+    val intervalSec: Double = 0.0,
 ) {
     val mode: String get() = Session.name(session)
 
@@ -320,6 +323,7 @@ data class Snapshot(
         append("\"nextIsWork\":$nextIsWork,")
         append("\"nextGoal\":${"%.2f".format(nextGoal)},")
         append("\"nextGrade\":${"%.2f".format(nextGrade)},")
+        append("\"intervalSec\":${"%.0f".format(Math.floor(intervalSec))},")
         append("\"mode\":\"$mode\"")
         append("}")
     }

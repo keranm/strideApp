@@ -101,4 +101,32 @@ class PrompterTest {
         assertEquals("km", p.moment("milestone", "passed 1 km (split 6:07/km)", s, false)?.clip)
         assertEquals("mile", p.moment("milestone", "passed 1 mi (split 9:07/mi)", s, true)?.clip)
     }
+
+    @Test fun `open says one thing a round and never counts them`() {
+        val p = Prompter()
+        val iv = Intervals(Intervals.OPEN_PROGRAM, 1.6, 12.0, -3.0, 12.0)
+        val said = ArrayList<String>()
+        p.frame(snap(Session.WELCOME), false, false)
+        var t = 0.0
+        fun run(sec: Double) {
+            val end = t + sec
+            while (t < end) {
+                p.frame(snap(Session.ACTIVE, t).copy(intervalKind = Intervals.OPEN, round = iv.round,
+                    interval = if (iv.working) "work" else if (iv.lead > 0) "ready" else "easy",
+                    countdown = iv.countdown, intervalSec = iv.phaseSec), false, false)?.let { said += it.clip }
+                iv.tick(0.2); t += 0.2
+            }
+        }
+        run(30.0)
+        assertEquals("only the hello before the first round", listOf("start1"), said)
+        said.clear()
+        for (i in 1..3) { iv.work(); run(63.0); iv.recover(); run(60.0) }
+        assertEquals(listOf("work1", "easy1", "work2", "easy2", "work1", "easy3"), said)
+    }
+
+    @Test fun `kilometres are still marked in open`() {
+        val s = snap(Session.ACTIVE, 300.0).copy(intervalKind = Intervals.OPEN, interval = "work")
+        assertEquals("km", Prompter().moment("milestone", "passed 1 km (split 6:07/km)", s, false)?.clip)
+        assertNull(Prompter().moment("milestone", "passed 1 km (split 6:07/km)", s.copy(countdown = 2), false))
+    }
 }

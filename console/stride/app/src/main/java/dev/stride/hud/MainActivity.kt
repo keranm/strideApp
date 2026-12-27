@@ -1192,7 +1192,7 @@ class MainActivity : Activity() {
             val saved = cfg.person(walker)?.intervals.orEmpty()
             val mine = try { JSONObject(saved.ifBlank { "{}" }) } catch (e: Exception) { JSONObject() }
             val arr = JSONArray()
-            for (p in Intervals.PROGRAMS) {
+            for (p in Intervals.PROGRAMS + Intervals.OPEN_PROGRAM) {
                 val own = mine.optJSONObject(p.id)?.let { tuned(p, it) } ?: p
                 val cap = topKphNow().let { if (it > 0.0) it else maxKph }
                 val s = own.copy(workKph = minOf(own.workKph, cap), easyKph = minOf(own.easyKph, cap))
@@ -1265,10 +1265,30 @@ class MainActivity : Activity() {
                 FitPro.Field.GRADE to 0.0,
                 FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble(),
             )
-            Log.i(TAG, "intervals: ${setup.name}, ${iv.rounds} x ${setup.workSec}/${setup.easySec} s, " +
+            Log.i(TAG, "intervals: ${setup.name}, " + (if (iv.open) "" else "${iv.rounds} x ${setup.workSec}/${setup.easySec} s, ") +
                     (if (iv.drivesSpeed) "${"%.1f".format(iv.workKph)}/${"%.1f".format(iv.easyKph)} km/h, top ${"%.1f".format(top)} " else "") +
                     if (iv.drivesGrade) "${"%.1f".format(iv.workGrade)}% hills" else "")
             pushPlan()
+            repaint()
+        }
+
+        /**
+         * WORK and RECOVER in open intervals. The speeds were set before the
+         * start and are held to the top speed; [intervalTick] moves the belt.
+         */
+        @JavascriptInterface fun intervalWork() {
+            if (session != Session.ACTIVE || dmk || !boardLink().canStart) return
+            if (intervals?.work() == true) Log.i(TAG, "intervals: WORK pressed")
+        }
+
+        @JavascriptInterface fun intervalRecover() {
+            val iv = intervals ?: return
+            if (session != Session.ACTIVE || dmk) return
+            val wasWorking = iv.working
+            if (!iv.recover()) return
+            Log.i(TAG, "intervals: RECOVER pressed")
+            // A press is its own cue, so this one has no countdown to finish.
+            if (wasWorking && cfg.countdownSound()) say(Prompter.Line("recover", urgent = true))
             repaint()
         }
 
@@ -2840,7 +2860,7 @@ class MainActivity : Activity() {
         }
         if (iv.index != ivIndex) {
             ivIndex = iv.index
-            Log.i(TAG, "intervals: round ${iv.round}/${iv.rounds} ${if (iv.index % 2 == 0) "work" else "recover"}")
+            Log.i(TAG, "intervals: round ${iv.round}${if (iv.open) "" else "/${iv.rounds}"} ${if (iv.index % 2 == 0) "work" else "recover"}")
         }
         if (iv.drivesGrade) driveIncline(iv.goalGrade)
         if (iv.drivesSpeed && iv.goalKph != ivAskedKph) {
@@ -2970,14 +2990,16 @@ class MainActivity : Activity() {
         val was = ivBeep
         ivBeep = now
         if (!cfg.countdownSound() || session != Session.ACTIVE && session != Session.WARMUP) return
-        val clip = prompter.countdown(was, now, iv.working, iv.setup.kind)
+        // The warm-up ends in recovery here, and nothing has been earned yet.
+        val going = iv.working || iv.open && iv.round == 0
+        val clip = prompter.countdown(was, now, going, iv.setup.kind)
         if (clip != null && spokenOn()) {
             voice.stop()
             if (clips.play(clip, urgent = true)) return
         }
         if (now in 1..3) beeper?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120)
         else if (was == 1 && now == 0) beeper?.startTone(
-            if (iv.working) android.media.ToneGenerator.TONE_PROP_BEEP2
+            if (going) android.media.ToneGenerator.TONE_PROP_BEEP2
             else android.media.ToneGenerator.TONE_PROP_ACK, 400)
     }
 
@@ -4375,6 +4397,8 @@ class MainActivity : Activity() {
         val step = currentStep()
         val iv = intervals
         val ivWarm = session == Session.WARMUP
+        // Everything but open goes from the warm-up straight into work.
+        val ivNextWork = iv != null && (if (ivWarm) !iv.open else iv.nextIsWork)
 
         return Snapshot(
             speed = speed,
@@ -4463,14 +4487,14 @@ class MainActivity : Activity() {
             round = iv?.round ?: 0,
             rounds = iv?.rounds ?: 0,
             countdown = intervalCountdown(),
-            nextIsWork = iv != null && (ivWarm || iv.nextIsWork),
+            nextIsWork = ivNextWork,
             nextGoal = if (iv == null) 0.0 else {
-                val work = ivWarm || iv.nextIsWork
-                if (iv.drivesSpeed) (if (work) iv.workKph else iv.easyKph)
-                else (if (work) iv.workGrade else iv.easyGrade)
+                if (iv.drivesSpeed) (if (ivNextWork) iv.workKph else iv.easyKph)
+                else (if (ivNextWork) iv.workGrade else iv.easyGrade)
             },
             nextGrade = if (iv == null || !iv.drivesGrade) 0.0
-                else if (ivWarm || iv.nextIsWork) iv.workGrade else iv.easyGrade,
+                else if (ivNextWork) iv.workGrade else iv.easyGrade,
+            intervalSec = if (iv != null && iv.open) iv.phaseSec else 0.0,
         )
     }
 

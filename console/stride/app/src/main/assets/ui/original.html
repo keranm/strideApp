@@ -466,7 +466,7 @@ button.pulse{animation:pulse .9s ease-out 2}
 .suggest.hand b{color:var(--ink-faint)}
 
 /* ---- intervals ---------------------------------------------------------- */
-#step2 .pick{width:264px;margin:0 12px}
+#step2 .pick,#stepKind .pick{width:264px;margin:0 12px}
 .pick .glyph.line{height:104px;margin:-10px auto -2px}
 .tune{margin:34px auto 0;display:flex;justify-content:center}
 .tune .t{width:210px;margin:0 8px}
@@ -513,6 +513,17 @@ button.pulse{animation:pulse .9s ease-out 2}
 #ivBig .r{margin-top:6px;font-size:32px;font-weight:500;line-height:38px;color:#c9dcff}
 #ivBig .x{margin-top:22px;font-size:42px;font-weight:600;line-height:48px;color:var(--ink)}
 #ivBig.work .p{color:var(--accent-warm)}
+/* Open intervals: two targets a runner can hit without aiming. The lit one is
+   the one that does something. */
+#ivOpen{position:absolute;left:0;right:0;top:288px;display:none;justify-content:center}
+.path.open #ivOpen{display:flex}
+.path.open canvas,.path.open #ivNext{display:none}
+#ivOpen button{flex:none;width:270px;max-width:none;height:112px;padding:0;margin:0 11px;border-radius:20px;border:2px solid #29507f;background:rgba(10,23,52,.9);
+  color:#7f9cc4;font-family:inherit;font-size:38px;font-weight:700;letter-spacing:.08em}
+#ivOpen button small{display:block;margin-top:2px;font-size:24px;font-weight:500;letter-spacing:.02em}
+#ivWork.next{border-color:var(--accent-warm);background:rgba(255,157,60,.26);color:#ffd9ab}
+#ivEasy.next{border-color:var(--accent);background:rgba(57,224,255,.2);color:#d5f7ff}
+#ivOpen button.down{filter:brightness(1.4)}
 #ivBig.count .c,#ivBig.count .x{color:var(--accent)}
 #ivBig.count.up .c,#ivBig.count.up .x{color:var(--accent-warm)}
 .phase.iv .pprev{font-size:34px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--ink)}
@@ -600,6 +611,11 @@ button.pulse{animation:pulse .9s ease-out 2}
             <path d="M10 88H34L58 40H76L100 88H112L136 40H152L176 88" stroke="#6fe6ff" stroke-width="3" stroke-linejoin="round"/>
             <path d="M54 12L66 22L54 32M68 12L80 22L68 32M131 12L143 22L131 32M145 12L157 22L145 32" stroke="#ffb05c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="name">Both</span><span class="hint">faster and steeper together</span></button>
+        <button class="pick" id="pickIvOpen"><svg class="glyph line" viewBox="0 0 186 104" fill="none">
+            <circle cx="93" cy="52" r="38" stroke="#ffb05c" stroke-width="14" opacity=".14"/>
+            <circle cx="93" cy="52" r="38" stroke="#ffb05c" stroke-width="4"/>
+            <circle cx="93" cy="52" r="22" fill="rgba(57,224,255,.16)" stroke="#6fe6ff" stroke-width="3"/></svg>
+          <span class="name">Open</span><span class="hint">you press for every change</span></button>
       </div>
     </div>
     <div class="step" id="stepTop">
@@ -692,6 +708,7 @@ button.pulse{animation:pulse .9s ease-out 2}
     <div class="suggest" id="suggest"></div>
     <div id="ivBig"><div class="p" id="ivPhase"></div><div class="c" id="ivClock"></div>
       <div class="r" id="ivRound"></div><div class="x" id="ivNext"></div></div>
+    <div id="ivOpen"><button id="ivEasy"></button><button id="ivWork"></button></div>
   </div>
 
   <!-- The rail, the four lanes and the start/finish tick all have their `d`
@@ -1156,11 +1173,13 @@ function ivBars(cv, p){
   }
 }
 function buildIntervals(){
-  const list = ivAll.programs.filter(p => p.kind === ivKind);
+  const list = ivAll.programs.filter(p => p.kind === ivKind), open = ivKind === 'open';
   if (!ivPick) ivPick = list[0];
+  $('ivAsk').textContent = open ? 'Set your two speeds' : 'Pick a program';
+  $('ivPlans').style.display = open ? 'none' : '';
   const box = $('ivPlans');
   box.innerHTML = '';
-  list.forEach(p => {
+  if (!open) list.forEach(p => {
     const b = document.createElement('button');
     b.className = 'plan' + (p === ivPick ? ' on' : '');
     b.innerHTML = '<div class="pn" style="font-size:19px;letter-spacing:.06em">' + p.name + '</div><div class="pb">' + ivBlurb(p) + '</div>';
@@ -1172,7 +1191,7 @@ function buildIntervals(){
     box.appendChild(b);
   });
 
-  const p = ivPick, tune = $('ivTune'), hills = p.kind === 'hills', steep = p.kind !== 'speed';
+  const p = ivPick, tune = $('ivTune'), hills = p.kind === 'hills', steep = hills || p.kind === 'both';
   const top = ivAll.top > 0 ? Math.min(ivAll.top, ivAll.maxKph) : ivAll.maxKph;
   const redraw = () => {
     const i = list.indexOf(p), card = box.children[i];
@@ -1181,7 +1200,9 @@ function buildIntervals(){
     note();
   };
   const note = () => {
-    $('ivNote').innerHTML = Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up and cool-down. ' +
+    if (open) $('ivNote').innerHTML = 'Press WORK and RECOVER whenever you like, for as many rounds as you like.<br>' +
+      '<b style="color:#ffb05c">The belt goes to these speeds when you press</b>, after a 3, 2, 1 for work.';
+    else $('ivNote').innerHTML = Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up and cool-down. ' +
       (hills ? 'The deck moves by itself. You set the speed.'
              : '<b style="color:#ffb05c">The belt changes speed ' + (steep ? 'and the deck climbs ' : '') + 'by itself</b>, up to ' + STRIDE.spd(p.workKph) + ' ' + STRIDE.spdUnit() + '.');
   };
@@ -1202,6 +1223,7 @@ function buildIntervals(){
       n => { p.workGrade = Math.max(1, Math.min(ivAll.maxGrade, p.workGrade + n * .5)); }));
   }
   // Six across is the most there is room for, and only at a narrower width.
+  tune.classList.toggle('one', open);
   tune.classList.toggle('six', !!p.custom && steep && !hills);
   if (p.custom){
     const lo = steep ? ivAll.hillMinSec : 30;
@@ -1219,6 +1241,9 @@ tap($('pickIntervals'), () => showStep(KIND));
 tap($('pickIvSpeed'), () => pickKind('speed'));
 tap($('pickIvHills'), () => pickKind('hills'));
 tap($('pickIvBoth'), () => pickKind('both'));
+tap($('pickIvOpen'), () => pickKind('open'));
+tap($('ivWork'), () => Stride.intervalWork());
+tap($('ivEasy'), () => Stride.intervalRecover());
 tap($('pickFav'), () => Stride.startFavourite());
 
 buildPeople();
@@ -1699,7 +1724,7 @@ window.render = function(s){
 
   if (mode === 'paused'){
     const where = [mmss(nz(s.elapsed)) + ' in'];
-    if (s.interval) where.push(`round ${s.round} of ${s.rounds}`);
+    if (s.interval) where.push(s.rounds ? `round ${s.round} of ${s.rounds}` : `round ${s.round}`);
     else if (s.segments) where.push(`${s.segmentLabel || 'segment ' + s.segment} · ${s.segment} of ${s.segments}`);
     else where.push(STRIDE.mi() ? STRIDE.miles(nz(s.distance)) + ' mi' : nf(nz(s.distance)) + ' m');
     where.push(STRIDE.pausedEnd($('btnEnd'), s.ramping, 'END WORKOUT') ? 'the belt is slowing' : 'the belt has stopped');
@@ -1725,7 +1750,7 @@ window.render = function(s){
      dead flat line with no markers on it, which tells you nothing the numbers
      do not. The oval counts laps instead, which is the thing a casual walk
      actually accumulates. */
-  const guided = (s.segments || 0) > 0;
+  const guided = (s.segments || 0) > 0 || s.intervalKind === 'open';
   $('sweep').classList.toggle('go', moving && nz(s.speed) > 0);
   if (timed || !guided) ground = null;
   $('path').style.display = (!timed && guided) ? 'block' : 'none';
@@ -1753,7 +1778,7 @@ window.render = function(s){
   }
 
   if (!timed && guided) {
-    terrain(s);
+    if (s.intervalKind !== 'open') terrain(s);
 
     $('segName').textContent = s.segmentLabel || '';
     $('segSub').textContent =
@@ -1800,6 +1825,7 @@ window.render = function(s){
        and wrong about which one of them is running. */
     $('phasePrev').textContent =
       mode !== 'warmup'          ? ''
+      : s.intervalKind === 'open' ? 'then press WORK when you’re ready'
       : s.interval               ? `${s.rounds} rounds · first up: ${ivGoal(s)}`
       : planSteps.length         ? `${planSteps.length} stretches ahead · first up: ${planSteps[0].label}`
                                  : 'then the pace is yours';
@@ -1814,11 +1840,25 @@ function ivGoal(s){
     (hills ? (s.nextIsWork ? +nz(s.nextGoal).toFixed(1) + '%' : '') : STRIDE.spd(s.nextGoal) + ' ' + STRIDE.spdUnit());
 }
 function renderIntervals(s){
+  const open = s.intervalKind === 'open';
   $('path').classList.toggle('iv', !!s.interval);
+  $('path').classList.toggle('open', open);
   if (!s.interval) return;
   const n = nz(s.countdown), ready = s.interval === 'ready';
   const last = !s.nextIsWork && s.interval === 'easy';
   $('ivBig').className = (s.interval === 'work' ? 'work' : '') + (n > 0 ? ' count' : '') + (s.nextIsWork ? ' up' : '');
+  if (open){
+    const go = !s.nextIsWork, speed = '<small>' + STRIDE.spd(s.nextGoal) + ' ' + STRIDE.spdUnit() + '</small>';
+    $('ivPhase').textContent = ready ? 'Get ready' : go ? 'Work' : s.round ? 'Recover' : 'Easy';
+    $('ivClock').textContent = n > 0 ? n : mmss(nz(s.intervalSec));
+    $('ivRound').textContent = ready ? `Round ${s.round + 1}` : s.round ? `Round ${s.round}` : 'Press WORK when you’re ready';
+    // While it counts down, RECOVER is the one that does something: it calls it off.
+    $('ivWork').className = !go && !ready ? 'next' : '';
+    $('ivEasy').className = go || ready ? 'next' : '';
+    $('ivWork').innerHTML = 'WORK' + (go || ready ? '' : speed);
+    $('ivEasy').innerHTML = ready ? 'NOT YET' : 'RECOVER' + (go ? speed : '');
+    return;
+  }
   $('ivPhase').textContent = ready ? 'Get ready' : s.segmentLabel || '';
   $('ivClock').textContent = n > 0 ? n : mmss(s.segmentLeft || 0);
   $('ivRound').textContent = `Round ${s.round} of ${s.rounds}`;
