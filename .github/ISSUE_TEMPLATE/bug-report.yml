@@ -1,0 +1,65 @@
+name: Something isn't working
+description: STRIDE is installed, but it did something wrong.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the belt moved when it shouldn't have, or didn't stop when it should have, stop using STRIDE and say so in the first line.
+
+        For a security problem, use the [private report form](https://github.com/keranm/strideApp/security/advisories/new) instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen. A photo of the screen helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen?
+      placeholder: |
+        1. Start a guided workout
+        2. Press PAUSE
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: STRIDE version
+      description: Settings, then About.
+      placeholder: 1.0.1
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Treadmill model
+      placeholder: NordicTrack C 1750
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: "9"
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Which interface were you using?
+      options:
+        - Original
+        - Vista
+        - Ember
+        - Cluster
+        - Daylight
+        - Pacer
+        - Clay
+        - More than one, or not sure
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "If you can connect with adb, paste the output of: adb logcat -d -s 'Stride:*'. Take out anything private first."
+      render: text
