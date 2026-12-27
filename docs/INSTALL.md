@@ -274,6 +274,31 @@ Android tracks apps by their signing key, so you cannot install a locally built 
 
 ---
 
+### 1.9 Workout dates on an offline console
+
+Some consoles lose the date at power-off ([#21](https://github.com/keranm/strideApp/issues/21)).
+If a named walk ends before the clock is set, STRIDE can recover its start
+time in local history when Android receives the correct date during that
+same boot. Set the date and time in Android Settings before switching off.
+A power cut before correction leaves the date unknown. Existing phone exports
+and previously sent messages are not rewritten.
+
+If the console has LAN access but no internet, Android 9 users have reported
+success with a local NTP server. Check the current values first and keep them
+for rollback. Replace the example hostname with your own reachable time server.
+
+```sh
+adb shell settings get global ntp_server
+adb shell settings get global auto_time
+adb shell settings put global ntp_server time.example.org
+adb shell settings put global auto_time 1
+```
+
+After a normal restart, check the date and time zone. Firmware support varies.
+Restore each original value with `settings put`. For a value originally shown
+as `null`, use `adb shell settings delete global ntp_server` or
+`adb shell settings delete global auto_time` as appropriate.
+
 ## Part 2. Home Assistant (optional)
 
 ### 2.1 Connect the treadmill over MQTT

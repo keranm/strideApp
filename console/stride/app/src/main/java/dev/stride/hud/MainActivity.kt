@@ -1985,6 +1985,12 @@ class MainActivity : Activity() {
     /** Every walk this console has recorded — see History. */
     private val history by lazy { History(this) }
 
+    private val timeChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_TIME_CHANGED) history.recoverDates()
+        }
+    }
+
     /** Each walk second by second, held until the walker's phone has it. */
     private val walkTrace by lazy { WalkTrace(this) }
 
@@ -2516,7 +2522,7 @@ class MainActivity : Activity() {
             avgPulse = avgPulseNow(),
             maxPulse = maxPulse,
             plan = planName,
-        ))
+        ), startUptimeMs = sessionStartedUptime)
         if (earned.isNotEmpty()) Log.i(TAG, "achievements: ${earned.joinToString("; ")}")
         // Kept for the walker's phone on the same terms History keeps it:
         // a named walker and a walk long enough to be one.
@@ -2983,6 +2989,7 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
 
+        registerReceiver(timeChanged, IntentFilter(Intent.ACTION_TIME_CHANGED))
         val filter = IntentFilter(ACTION_USB_PERMISSION)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(permissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -4685,6 +4692,7 @@ class MainActivity : Activity() {
         voice.close()
         mqtt.close()
         conn.close()
+        unregisterReceiver(timeChanged)
         try { unregisterReceiver(permissionReceiver) } catch (_: IllegalArgumentException) {}
         try { unregisterReceiver(usbWitness) } catch (_: IllegalArgumentException) {}
         debugHookReceiver?.let {

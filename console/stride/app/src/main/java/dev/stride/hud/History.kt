@@ -1,6 +1,8 @@
 package dev.stride.hud
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONException
@@ -30,6 +32,8 @@ import java.io.File
  */
 class History(context: Context) {
 
+    // elapsedRealtime survives an app restart, but only within one Android boot.
+    private val bootCount = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
     private val file = File(context.filesDir, "history.json")
 
     /**
@@ -60,6 +64,8 @@ class History(context: Context) {
         val avgPulse: Int,
         val maxPulse: Int,
         val plan: String,
+        val pendingBoot: Int = -1,
+        val pendingStartMs: Long = 0L,
     ) {
         fun json(): JSONObject = JSONObject()
             .put("who", who)
@@ -74,6 +80,19 @@ class History(context: Context) {
             .put("avgPulse", avgPulse)
             .put("maxPulse", maxPulse)
             .put("plan", plan)
+            .apply {
+                if (startedAt == 0L && pendingBoot >= 0 && pendingStartMs > 0L) {
+                    put("pendingBoot", pendingBoot)
+                    put("pendingStartMs", pendingStartMs)
+                }
+            }
+
+        fun dated(boot: Int, now: Long, uptime: Long): Walk {
+            if (startedAt != 0L || boot < 0 || pendingBoot != boot || pendingStartMs !in 1L..uptime) return this
+            val start = now - (uptime - pendingStartMs)
+            if (start < MainActivity.SANE_EPOCH_MS) return this
+            return copy(startedAt = start, pendingBoot = -1, pendingStartMs = 0L)
+        }
 
         companion object {
             private fun round1(v: Double) = Math.round(v * 10.0) / 10.0
@@ -91,6 +110,8 @@ class History(context: Context) {
                 avgPulse = o.optInt("avgPulse", 0),
                 maxPulse = o.optInt("maxPulse", 0),
                 plan = o.optString("plan"),
+                pendingBoot = o.optInt("pendingBoot", -1),
+                pendingStartMs = o.optLong("pendingStartMs"),
             )
         }
     }
@@ -102,7 +123,20 @@ class History(context: Context) {
             Log.w(TAG, "history unreadable (${e.message}) — starting empty")
             emptyList()
         }
+        recoverDates()
         Log.i(TAG, "loaded ${walks.size} recorded walk(s)")
+    }
+
+    @Synchronized
+    fun recoverDates() {
+        val now = System.currentTimeMillis()
+        if (now < MainActivity.SANE_EPOCH_MS || bootCount < 0) return
+        val uptime = SystemClock.elapsedRealtime()
+        val recovered = walks.map { it.dated(bootCount, now, uptime) }
+        if (recovered != walks) {
+            walks = recovered
+            save()
+        }
     }
 
     private fun parse(text: String): List<Walk> {
@@ -124,7 +158,7 @@ class History(context: Context) {
      * Returns the achievement lines, newest walk already accounted for.
      */
     @Synchronized
-    fun record(walk: Walk): List<String> {
+    fun record(walk: Walk, startUptimeMs: Long = 0L): List<String> {
         if (walk.who.isBlank()) {
             Log.i(TAG, "guest walk — summarised but not recorded")
             return emptyList()
@@ -133,10 +167,15 @@ class History(context: Context) {
             Log.i(TAG, "walk too short to record (${"%.0f".format(walk.distance)} m)")
             return emptyList()
         }
+        val entry = if (walk.startedAt == 0L && bootCount >= 0 && startUptimeMs > 0L) {
+            // Time may have synchronised between the summary and this write.
+            walk.copy(pendingBoot = bootCount, pendingStartMs = startUptimeMs)
+                .dated(bootCount, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+        } else walk
         val previous = walks.filter { it.who == walk.who }
-        val earned = achievements(walk, previous)
+        val earned = achievements(entry, previous)
 
-        walks = (listOf(walk) + walks).take(KEEP)
+        walks = (listOf(entry) + walks).take(KEEP)
         save()
         Log.i(TAG, "recorded walk for ${walk.who} " +
                 "(${previous.size + 1} total), ${earned.size} achievement(s)")
