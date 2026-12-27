@@ -12,9 +12,40 @@ Everything here is on the treadmill's own screen.
 |---|---|
 | **Manual** | You set the speed and incline. It opens with a warm-up; press SKIP to go straight in. The screen counts 400 m laps. |
 | **Guided** | STRIDE moves the incline and suggests a pace. Choose Steady, Rolling hills, Pyramid or The long climb, for 5 to 45 minutes, or OPEN to keep going until you stop. |
-| **My routes** | The hills from one of your outdoor workouts. Routes come from Stride Companion, the iPhone app that's on its way. |
+| **My routes** | Real hills, from a run you've recorded or one somebody shared. [How to add one](#routes). |
 
 Guest workouts get a summary and aren't recorded.
+
+## Routes
+
+Run the hills from somewhere real. You need the treadmill on Wi-Fi to fetch a route. After that it stays on the treadmill and works without internet.
+
+**Make one**
+
+1. Export a GPX file of a run from Strava, Garmin or anything else that records one.
+2. Drop it in at [theidea.works/stride/routes](https://theidea.works/stride/routes/) and give it a name.
+3. You get a code, like K7Q-M2P. Give it to anyone you like.
+
+Or pick one from the [community routes](https://theidea.works/stride/routes/community/).
+
+**Add it to your treadmill**
+
+1. Tap your name, then **My routes**, then **ADD OR REMOVE**. It opens the code screen by itself if you have no routes yet.
+2. Press the box beside **Enter a code**, type the code and press **DONE**.
+
+**Run it**
+
+1. Tap your name, then **My routes**.
+2. Pick a route. The button in its corner takes you out and back, so you finish where you started.
+3. Press **BEGIN**. **The belt starts moving straight away.**
+
+![Choosing a route in Clay](screenshots/routes-clay.webp)
+
+The deck follows the route and you set the speed. Hills steeper than 12% up or 3% down are eased, because that's past what most treadmills can tilt.
+
+To take a route off, go to **ADD OR REMOVE** and press **REMOVE** twice. The code still works if you want it back.
+
+Your GPS track never leaves your browser. The website keeps the route's name, its hills, and the city if you add one. A route you don't share is deleted from the website after 30 days, and stays on any treadmill that already has it.
 
 ## During a workout
 
@@ -64,6 +95,10 @@ The coach runs on the console and needs no internet. It tells you what hill is c
 Choose how much it talks (Sparing, Normal or Chatty) and how it sounds (Supportive, Drill sergeant, Data nerd or Zen). To hear it out loud, set up [the Home Assistant voice](INSTALL.md#part-2-home-assistant-optional).
 
 ![Coach settings](screenshots/settings-coach.webp)
+
+### My routes
+
+Add a route by its code, or take one off. [More about routes](#routes).
 
 ### Interface
 

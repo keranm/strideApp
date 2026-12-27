@@ -1,46 +1,43 @@
-# STRIDE 1.0
+# STRIDE 1.0.1
 
-Seven interfaces, a proper cool-down, and gentler stops.
+Run anywhere, with your own routes.
 
-![STRIDE, in the Original interface](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/manual-original.webp)
+https://github.com/user-attachments/assets/0b8fd0aa-ee65-4d66-b722-a7cb2e337014
 
-## The red button has changed
+## Your own routes
 
-It now says **COOL DOWN**. Press it and your pace comes down over 2, 3 or 5 minutes, then the belt stops. Press it again to stop straight away. If you'd rather it said STOP all the time, change it in **Settings → Treadmill**.
+Turn a run you've recorded into hills for your treadmill.
 
-## What's new
+1. Drop a GPX file from Strava or Garmin into [theidea.works/stride/routes](https://theidea.works/stride/routes/). You get a code, like K7Q-M2P.
+2. On the treadmill, choose **My routes**, then **ADD OR REMOVE**, and type it in.
+3. Pick your route and press **BEGIN**. The deck follows the hills and you set the speed.
 
-- **Clay**, a new interface modelled in clay. The hills are built from your workout, and a pair of shoes walks or runs them at your pace. Manual workouts roll a ball round a track.
-- **Vista**, another new interface: a painted trail that lights up as you go, with a country running track for manual workouts.
-- **The other five, rebuilt.** A holographic cockpit, lava filling a hill, an electric car's dash, torn paper and a floodlit night race. [See them all](https://github.com/keranm/strideApp/blob/main/docs/GALLERY.md).
-- **A new loading screen**, in clay.
-- **Cool-down.** The deck levels, the coach talks you through it, and RESUME takes you back to your workout.
-- **Gentler stops.** PAUSE and STOP can be Quick, Gentle or Very gentle.
-- **Heart rate zones on every summary.** Four interfaces were leaving them out.
-- **Phone link**, for Stride Companion, an iPhone app that's on its way. Off until you turn it on.
-- **New documentation**, with a [guide to using STRIDE](https://github.com/keranm/strideApp/blob/main/docs/USING.md).
+- **No file? Borrow one.** The [community routes](https://theidea.works/stride/routes/community/) include the Golden Gate Bridge and the Auckland waterfront.
+- **Share yours** with the community, or just give the code to a friend.
+- **Out and back.** One button on a route runs it there and back again.
+- **It stays on the treadmill.** Once a route is fetched it works without internet.
+- **Take one off** whenever you like.
+- **Your GPS track never leaves your browser.** The website keeps the name, the hills, and the city if you add one.
 
-## Fixed
+[The guide](https://github.com/keranm/strideApp/blob/main/docs/USING.md#routes) covers it all.
 
-- The fan shows three speeds and AUTO. Five interfaces called AUTO "4 of 4".
-- "Climbed" counts uphill only. It used to fall on the way down.
-- The coach only mentions your heart rate creeping up if your pace hasn't changed.
+## Also changed
+
+- **My routes** is always there when you choose a workout. It used to appear only once you had a route.
+- Eight routes fit on a page. It was four, and the rest were out of reach.
+- The settings screen looks the same whichever interface you use.
+- Long route names fit on their cards. They used to run into the distance or get cut short.
 
 ## Good to know
 
-- **If STRIDE crashes on a Gen 6 or earlier treadmill, the belt can keep running.** Use the safety key. See [SAFETY.md](https://github.com/keranm/strideApp/blob/main/SAFETY.md).
-- **Try the cool-down and the gentler stops with nobody on the belt first.** So far the cool-down has run on a treadmill from 3 km/h, and the gentler stops have only been tested off it.
-- The fan button doesn't work on Gen 7.
+- Fetching a route needs Wi-Fi. If it says it can't connect safely, check the treadmill's date and time.
+- Hills steeper than 12% up or 3% down are eased, because that's past what most treadmills can tilt.
 
 ## Install
 
 ```sh
-adb install -r stride-v1.0.0.apk
+adb install -r stride-v1.0.1.apk
 adb shell am start -n dev.stride.hud/.MainActivity
 ```
 
 This installs over any release from v0.9.0 and keeps your settings. New here? Start with the [install guide](https://github.com/keranm/strideApp/blob/main/docs/INSTALL.md).
-
-## Thank you
-
-To everyone who tested STRIDE, sent a report or wrote code for it: @foolishsailor, @alez0101, @alecplumb, @mikelboi87, @jaydeebee, @AdamJWood, @briancnolan, @SpencerBaker, @ivanbusquets, @akaroth, @geoeng, @gregaiello, @thufer2002, @jackxuhong, @hotmonster and @Hamishsw. [Who did what](https://github.com/keranm/strideApp#thanks).

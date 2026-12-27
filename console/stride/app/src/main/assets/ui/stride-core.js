@@ -993,6 +993,7 @@ function routeBar(on, render, clear) {
   if (on && !was) pageNo = 0;
   var step = (document.getElementById('shapes') || document.getElementById('plans')).parentNode;
   step.classList.toggle('many', n > BIG);
+  step.classList.toggle('few', !!on && n <= BIG);
   var gap = 16, top = getComputedStyle(back).top, left = 0, wide = 0;
   if (on) {
     left = back.offsetLeft + back.offsetWidth + gap;
