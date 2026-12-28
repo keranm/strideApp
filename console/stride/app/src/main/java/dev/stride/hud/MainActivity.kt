@@ -513,7 +513,8 @@ class MainActivity : Activity() {
     @Volatile private var targetKph = 0.0
     @Volatile private var targetGrade = 0.0
     @Volatile private var fanState = 0
-    @Volatile private var pendingWrite: Map<FitPro.Field, Double>? = null
+    private val pending = Pending()
+    private var pendingWrite: Map<FitPro.Field, Double>? by pending::next
 
     /** True while the board is refusing traffic pending VerifySecurity. The
      *  HUD shows this rather than sitting silently unable to act. */
@@ -3482,7 +3483,7 @@ class MainActivity : Activity() {
                         ending && w[FitPro.Field.KPH] == 0.0) {
                         w = w - FitPro.Field.KPH
                     }
-                    if (w != pw) pendingWrite = if (w.isEmpty()) null else w
+                    if (w != pw) pending.settle(pw, w.ifEmpty { null })
                 }
                 if (pendingWrite == null && idleAfterResults && bm == FitPro.Mode.RESULTS) {
                     pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble())
@@ -3503,7 +3504,8 @@ class MainActivity : Activity() {
                 }
             }
 
-            var queued = pendingWrite
+            val asked = pendingWrite
+            var queued = asked
             if (fp2 != null && queued?.get(FitPro.Field.WORKOUT_MODE)?.toInt() == FitPro.Mode.PAUSE) {
                 fp2StopAt = SystemClock.elapsedRealtime()
             }
@@ -3605,16 +3607,16 @@ class MainActivity : Activity() {
                         // Boards like X22i and ProForm MP10-ARGON refuse Pause -> Idle
                         // directly and require Pause -> Results -> Idle.
                         Log.i(TAG, "stop: board refused Idle from Pause — detouring via Results")
-                        pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESULTS.toDouble())
+                        pending.settle(asked, mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESULTS.toDouble()))
                         idleAfterResults = true
                         writeTries = 0
                     } else if (fp2 == null && why == "status:failed" && wantMode == FitPro.Mode.RUNNING && bm == FitPro.Mode.PAUSE && writeTries == 1) {
                         // Some FitPro 1 boards (ProForm MP10-ARGON) expect Resume(13) from Pause.
                         Log.i(TAG, "resume: board refused Running from Pause — trying Resume(13)")
-                        pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESUME.toDouble())
+                        pending.settle(asked, mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESUME.toDouble()))
                         writeTries = 0
                     } else if (fp2 == null && why == "status:failed" && wantMode == FitPro.Mode.RUNNING && bm == FitPro.Mode.IDLE &&
-                               startFrame == null && writeTries == 2) {
+                               startFrame == null && writeTries == 2 && pendingWrite === asked) {
                         // Some boards (ProForm MP10-ARGON) refuse Running straight from Idle
                         // and require iFit's atomic {KPH, GRADE, WARM_UP} start frame first.
                         val kph = IFIT_START_KPH.coerceIn(minKph, maxKph)
@@ -3638,7 +3640,7 @@ class MainActivity : Activity() {
                             // A refused mode change must not take the rest of the
                             // command down with it. The speed still wants sending.
                             if (wantMode == FitPro.Mode.RESULTS) idleAfterResults = false
-                            pendingWrite = rest
+                            pending.settle(asked, rest)
                         }
                     }
                 }
@@ -3668,10 +3670,9 @@ class MainActivity : Activity() {
             // asked for alongside it still has to be sent, on the very next
             // poll, now that the board is in a state that will accept it.
             if (queued != null && writes === queued) {
-                pendingWrite = rest
-                if (queued === startFrame) {
+                if (queued !== startFrame) pending.settle(asked, rest) else {
                     startFrame = null
-                    pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble())
+                    pending.settle(asked, mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble()))
                     Log.i(TAG, "start: board accepted WarmUp — sending Running")
                 }
             }
@@ -3702,7 +3703,9 @@ class MainActivity : Activity() {
             // So the board only gets to speak once ours has had time to land.
             // Physical presses still come through: they are not writes of ours,
             // so nothing is holding the window open.
-            if (writes == null && SystemClock.elapsedRealtime() - lastWriteMs > FOLLOW_SETTLE_MS) {
+            // Nor while a press is waiting to go: this frame left before it.
+            if (writes == null && pendingWrite == null &&
+                SystemClock.elapsedRealtime() - lastWriteMs > FOLLOW_SETTLE_MS) {
                 v[FitPro.Field.KPH]?.let { targetKph = quantiseKph(it) }
                 v[FitPro.Field.GRADE]?.let { targetGrade = it }
             }
