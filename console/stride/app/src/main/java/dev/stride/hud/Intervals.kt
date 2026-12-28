@@ -47,6 +47,8 @@ class Intervals(
         const val COUNTDOWN_SEC = 5
         /** Recovery before work can start again after a stop. */
         const val LEAD_SEC = 20.0
+        /** The same after RESUME. Twenty was dead time to stand through. */
+        const val RESUME_SEC = 10.0
 
         val WORK_SEC = 30..600
         val EASY_SEC = 30..600

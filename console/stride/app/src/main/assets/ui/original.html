@@ -1941,7 +1941,7 @@ function renderIntervals(s){
   $('ivBig').className = (s.interval === 'work' ? 'work' : '') + (n > 0 ? ' count' : '') + (s.nextIsWork ? ' up' : '');
   if (open){
     const go = !s.nextIsWork, speed = '<small>' + STRIDE.spd(s.nextGoal) + ' ' + STRIDE.spdUnit() + '</small>';
-    $('ivPhase').textContent = ready ? 'Get ready' : go ? 'Work' : s.round ? 'Recover' : 'Easy';
+    $('ivPhase').textContent = s.beltStarting && !n ? 'Belt starting' : ready ? 'Get ready' : go ? 'Work' : s.round ? 'Recover' : 'Easy';
     $('ivClock').textContent = n > 0 ? n : mmss(nz(s.intervalSec));
     $('ivRound').textContent = ready ? `Round ${s.round + 1}` : s.round ? `Round ${s.round}` : 'Press WORK when you’re ready';
     // While it counts down, RECOVER is the one that does something: it calls it off.
@@ -1951,7 +1951,8 @@ function renderIntervals(s){
     $('ivEasy').innerHTML = ready ? 'NOT YET' : 'RECOVER' + (go ? speed : '');
     return;
   }
-  $('ivPhase').textContent = ready ? 'Get ready' : s.segmentLabel || '';
+  const waking = s.beltStarting && !n;
+  $('ivPhase').textContent = waking ? 'Belt starting' : ready ? 'Get ready' : s.segmentLabel || '';
   $('ivClock').textContent = n > 0 ? n : mmss(s.segmentLeft || 0);
   $('ivRound').textContent = `Round ${s.round} of ${s.rounds}`;
   $('ivNext').textContent = 'Next: ' + (last ? 'cool down' : ivGoal(s));

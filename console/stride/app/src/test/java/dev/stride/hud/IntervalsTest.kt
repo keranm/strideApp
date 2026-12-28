@@ -65,6 +65,19 @@ class IntervalsTest {
         assertTrue(iv.working); assertEquals(61.0, iv.at, 1e-9)
     }
 
+    @Test fun `resume gives a full countdown at recovery speed`() {
+        val iv = make()
+        iv.tick(60.0)
+        iv.leadIn(Intervals.RESUME_SEC)
+        val counts = ArrayList<Int>()
+        while (!iv.working) {
+            assertEquals(iv.easyKph, iv.goalKph, 0.0)
+            counts += iv.countdown
+            iv.tick(1.0)
+        }
+        assertEquals(listOf(0, 0, 0, 0, 0, 5, 4, 3, 2, 1), counts)
+    }
+
     @Test fun `coming back near the end of recovery still gives the full lead-in`() {
         val iv = make()
         iv.tick(357.0)

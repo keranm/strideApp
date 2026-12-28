@@ -202,6 +202,8 @@ data class Snapshot(
      *  see [intervalDrive]. */
     val intervalKind: String = "",
     val intervalDrive: String = "",
+    /** Just resumed: the belt may not have moved yet, whatever the board says. */
+    val beltStarting: Boolean = false,
     /** The pulse this part is aiming for. Heart rate intervals only. */
     val goalPulse: Int = 0,
     /** What [HeartPilot] has to say, as a key. */
@@ -324,6 +326,7 @@ data class Snapshot(
         append("\"interval\":\"$interval\",")
         append("\"intervalKind\":\"$intervalKind\",")
         append("\"intervalDrive\":\"$intervalDrive\",")
+        append("\"beltStarting\":$beltStarting,")
         append("\"goalPulse\":$goalPulse,")
         append("\"pulseNote\":\"$pulseNote\",")
         append("\"round\":$round,")

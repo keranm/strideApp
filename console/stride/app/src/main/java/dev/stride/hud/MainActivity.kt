@@ -71,6 +71,15 @@ class MainActivity : Activity() {
         const val FOLLOW_SETTLE_MS = 1200L
 
         /**
+         * How long the belt can take to move after RESUME. The board says yes
+         * and counts metres at once, but on 2026-12-28 the motor drew next to
+         * nothing for the first 7 to 11 seconds.
+         */
+        const val BELT_WAKE_MS = 10_000L
+        /** Longer than [FOLLOW_SETTLE_MS], so a physical press still gets in. */
+        const val BELT_NUDGE_MS = 2000L
+
+        /**
          * How long the setpoint must have been still before a shortfall counts
          * as the belt failing rather than the belt on its way somewhere.
          *
@@ -554,6 +563,7 @@ class MainActivity : Activity() {
     @Volatile private var stopAskedAt = 0L
     /** Results was sent as a bridge from Pause to Idle; follow with Idle once it lands. */
     @Volatile private var idleAfterResults = false
+    @Volatile private var resumedAt = 0L
     /** RESUME found the board in Results, which only leaves by way of Idle. */
     @Volatile private var runAfterIdle = false
     /** Atomic {KPH, GRADE, WARM_UP} fallback for boards that refuse RUNNING from IDLE. */
@@ -1460,6 +1470,7 @@ class MainActivity : Activity() {
             if (refuseStart()) return
             val now = SystemClock.elapsedRealtime()
             activeSince = now
+            resumedAt = now
             // A stop during a cool-down resumes the cool-down, not the workout.
             if (coolHeldMs > 0L) {
                 val left = coolHeldMs.coerceAtLeast(COOL_RESUME_MIN_MS)
@@ -2944,7 +2955,7 @@ class MainActivity : Activity() {
         ivAtSec = elapsedSec()
         pilot?.resumed()
         if (!iv.drivesSpeed) return
-        iv.leadIn(Intervals.LEAD_SEC)
+        iv.leadIn(Intervals.RESUME_SEC)
         ivAskedKph = iv.easyKph
         rampTo = iv.easyKph
     }
@@ -4023,7 +4034,7 @@ class MainActivity : Activity() {
             val writes = enforceStopped(beltStillKph())
                 ?: enforceLevel(lastActualGrade)
                 ?: enforceFanOff()
-                ?: queued ?: decelStep() ?: rampStep() ?: coolStep() ?: idleStep()
+                ?: queued ?: decelStep() ?: rampStep() ?: coolStep() ?: idleStep() ?: wakeStep()
 
             if (writes != null) lastWriteMs = SystemClock.elapsedRealtime()
 
@@ -4257,6 +4268,17 @@ class MainActivity : Activity() {
             }
             Thread.sleep(POLL_MS)
         }
+    }
+
+    private fun beltWaking(): Boolean = resumedAt > 0L && Session.isMoving(session) &&
+        SystemClock.elapsedRealtime() - resumedAt < BELT_WAKE_MS
+
+    /** The same speed again while the belt wakes up, in case the first was missed. */
+    private fun wakeStep(): Map<FitPro.Field, Double>? {
+        if (fp2 != null || dmk || !beltWaking() || lastBoardMode != FitPro.Mode.RUNNING) return null
+        if (targetKph < minKph || Math.abs(lastBoardKph - targetKph) > 0.05) return null
+        if (SystemClock.elapsedRealtime() - lastWriteMs < BELT_NUDGE_MS) return null
+        return mapOf(FitPro.Field.KPH to targetKph)
     }
 
     /** HOME paused a moving belt; IDLE goes once it has stopped. See home(). */
@@ -4593,6 +4615,7 @@ class MainActivity : Activity() {
             },
             intervalKind = iv?.setup?.kind ?: "",
             intervalDrive = iv?.setup?.drive ?: "",
+            beltStarting = beltWaking(),
             goalPulse = pilot?.goalBpm ?: 0,
             pulseNote = if (session == Session.ACTIVE) pilot?.note ?: "" else "",
             round = iv?.round ?: 0,
