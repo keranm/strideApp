@@ -907,11 +907,14 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
             " Last time: ${fmtDistExact(last.distance)} at ${fmtSpeed(last.avgSpeed)}."
         } else ""
 
+        // An open workout has no length to give.
+        val about = "$len$peak".removePrefix(", ")
+        val name = if (about.isEmpty()) s.plan else "${s.plan}, $about"
         val line = voiceLine(
-            supportive = "${s.plan}, $len$peak.$bench Ease in and let the legs warm.",
-            drill = "${s.plan}: $len$peak.$bench Warm up sharp and stay ready.",
-            data = "${s.plan} ($len$peak).$bench Baseline set — building in.",
-            zen = "${s.plan}, $len$peak. Start loose, find an easy breath.",
+            supportive = "$name.$bench Ease in and let the legs warm.",
+            drill = "$name.$bench Warm up sharp and stay ready.",
+            data = "$name.$bench Baseline set — building in.",
+            zen = "$name. Start loose, find an easy breath.",
         )
         return Moment("opening", line, "opening briefing for ${s.plan}", priority = 3)
     }

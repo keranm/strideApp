@@ -111,7 +111,7 @@ class HeartPilot(private val iv: Intervals, hrMax: Int, private val stepKph: Dou
             lostFor += dt
             bpm = 0
             // After a real gap there is nothing to compare the next one with.
-            if (lostFor >= JUMP_SEC) trusted = 0
+            if (lostFor >= JUMP_SEC) { trusted = 0; recent.clear() }
             return
         }
         lostFor = 0.0

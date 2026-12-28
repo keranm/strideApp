@@ -1479,7 +1479,7 @@ function fanLabel(n) { return n === 4 ? 'AUTO' : n ? n + ' OF 3' : 'OFF'; }
    one carrying its own copy of the stub.
    =========================================================================== */
 
-var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'chooseIntervals', 'intervalWork', 'intervalRecover', 'startFavourite', 'skipWarmup', 'skipCooldown', 'pause',
+var BRIDGE = ['choose', 'chooseGuided', 'chooseRoute', 'chooseIntervals', 'intervalWork', 'intervalRecover', 'startFavourite', 'keepFavourite', 'skipWarmup', 'skipCooldown', 'pause',
               'setSpeed',
               'resume', 'coolDown', 'end', 'home', 'speed', 'incline', 'fan', 'setFan',
               'setWalker', 'ackDmk', 'hushCoach', 'dim', 'setUi', 'wakeBoard', 'askForBoard'];

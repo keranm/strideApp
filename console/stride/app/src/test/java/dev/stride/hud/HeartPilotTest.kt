@@ -186,6 +186,21 @@ class HeartPilotTest {
         assertEquals(listOf("hr_lost", "hr_back"), r.said.filter { it == "hr_lost" || it == "hr_back" })
     }
 
+    /** A strap coming back read 47 on 2026-12-28, and the belt sped up on it. */
+    @Test fun `the first readings after a gap never add speed`() {
+        val r = Run()
+        r.go(60.0)
+        r.read = { 0 }
+        r.go(16.0)
+        val speed = r.iv.goalKph
+        r.read = { 47 }
+        r.go(3.0)
+        r.read = { it.toInt() }
+        r.go(18.0)
+        assertTrue(r.iv.working)
+        assertEquals(speed, r.iv.goalKph, 0.001)
+    }
+
     @Test fun `no signal in recovery never runs on into work`() {
         val r = Run()
         r.until { r.iv.round == 1 && !r.iv.working }

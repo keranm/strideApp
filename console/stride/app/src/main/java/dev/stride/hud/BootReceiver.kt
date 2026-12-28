@@ -40,6 +40,12 @@ class BootReceiver : BroadcastReceiver() {
             action != "android.intent.action.QUICKBOOT_POWERON" &&
             action != "com.htc.intent.action.QUICKBOOT_POWERON") return
 
+        // As the home app it is already up, and probably asking to use the
+        // board. A second launch closes that question unanswered (#24, #32).
+        if (MainActivity.onScreen) {
+            Log.i("Stride", "boot: $action — already on screen")
+            return
+        }
         Log.i("Stride", "boot: $action — starting the console")
         try {
             context.startActivity(

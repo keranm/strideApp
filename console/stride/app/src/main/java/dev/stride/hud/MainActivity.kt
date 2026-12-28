@@ -35,6 +35,9 @@ class MainActivity : Activity() {
 
     companion object {
         const val TAG = FitProConnection.TAG
+        /** Between onStart and onStop. See [BootReceiver]. */
+        @Volatile var onScreen = false; private set
+
         const val ACTION_USB_PERMISSION = "dev.stride.hud.USB_PERMISSION"
         const val POLL_MS = 200L
         /**
@@ -551,6 +554,8 @@ class MainActivity : Activity() {
     @Volatile private var stopAskedAt = 0L
     /** Results was sent as a bridge from Pause to Idle; follow with Idle once it lands. */
     @Volatile private var idleAfterResults = false
+    /** RESUME found the board in Results, which only leaves by way of Idle. */
+    @Volatile private var runAfterIdle = false
     /** Atomic {KPH, GRADE, WARM_UP} fallback for boards that refuse RUNNING from IDLE. */
     @Volatile private var startFrame: Map<FitPro.Field, Double>? = null
     @Volatile private var lastSnap: Snapshot? = null
@@ -1353,6 +1358,19 @@ class MainActivity : Activity() {
             cfg.savePeople(cfg.people().map { if (it.name == walker) it.copy(favourite = set) else it })
             Log.i(TAG, if (set.isEmpty()) "favourite removed" else "favourite: $set")
             return favouriteState()
+        }
+
+        /**
+         * The star on the first screen. Off remembers what it was, so the same
+         * star puts it back until somebody else is chosen or STRIDE restarts.
+         */
+        @JavascriptInterface fun keepFavourite(on: Boolean) {
+            val p = cfg.person(walker) ?: return
+            if (on == p.favourite.isNotEmpty()) return
+            if (!on) droppedFavourite = p.name to p.favourite
+            val set = if (on) droppedFavourite?.takeIf { it.first == p.name }?.second ?: return else ""
+            cfg.savePeople(cfg.people().map { if (it.name == p.name) it.copy(favourite = set) else it })
+            Log.i(TAG, if (on) "favourite put back" else "favourite removed")
         }
 
         /** One tap from the first screen. Starts as it would from its own picker. */
@@ -2814,6 +2832,8 @@ class MainActivity : Activity() {
     // Intervals — see Intervals.kt for the rules, this is only the moving
     // -------------------------------------------------------------------------
 
+    private var droppedFavourite: Pair<String, String>? = null
+
     /** How this workout was started, as a [Favourite]. Empty on Quick Start. */
     @Volatile private var chosen = ""
 
@@ -3967,6 +3987,12 @@ class MainActivity : Activity() {
                     idleAfterResults = false
                     Log.i(TAG, "stop: board in Results — sending Idle")
                 }
+                if (runAfterIdle && (dmk || !Session.isMoving(session))) runAfterIdle = false
+                if (runAfterIdle && pendingWrite == null && bm == FitPro.Mode.IDLE) {
+                    runAfterIdle = false
+                    pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RUNNING.toDouble())
+                    Log.i(TAG, "resume: board idle — sending Running")
+                }
                 if (writeTries == 0) {
                     pendingWrite?.get(FitPro.Field.WORKOUT_MODE)?.toInt()?.let { m ->
                         if (m == FitPro.Mode.RUNNING || m == FitPro.Mode.WARM_UP || m == FitPro.Mode.RESUME) {
@@ -4092,6 +4118,14 @@ class MainActivity : Activity() {
                         Log.i(TAG, "resume: board refused Running from Pause — trying Resume(13)")
                         pending.settle(asked, mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.RESUME.toDouble()))
                         writeTries = 0
+                    } else if (fp2 == null && why == "status:failed" && wantMode == FitPro.Mode.RUNNING && bm == FitPro.Mode.RESULTS && writeTries == 1) {
+                        // Seen 2026-12-28: a second press of the red button puts
+                        // the board in Results, and it refuses to run from there.
+                        Log.i(TAG, "resume: board refused Running from Results — going by way of Idle")
+                        targetKph = 0.0
+                        runAfterIdle = true
+                        pending.settle(asked, mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.IDLE.toDouble()))
+                        writeTries = 0
                     } else if (fp2 == null && why == "status:failed" && wantMode == FitPro.Mode.RUNNING && bm == FitPro.Mode.IDLE &&
                                startFrame == null && writeTries == 2 && pendingWrite === asked) {
                         // Some boards (ProForm MP10-ARGON) refuse Running straight from Idle
@@ -4118,6 +4152,8 @@ class MainActivity : Activity() {
                             // command down with it. The speed still wants sending.
                             if (wantMode == FitPro.Mode.RESULTS) idleAfterResults = false
                             pending.settle(asked, rest)
+                            if (fp2 == null && bm != FitPro.Mode.RUNNING && (runAfterIdle ||
+                                wantMode == FitPro.Mode.RUNNING || wantMode == FitPro.Mode.RESUME)) resumeRefused()
                         }
                     }
                 }
@@ -4245,7 +4281,7 @@ class MainActivity : Activity() {
      */
     private fun rampStep(): Map<FitPro.Field, Double>? {
         val goal = rampTo
-        if (goal <= 0.0 || !Session.isMoving(session) || dmk) return null
+        if (goal <= 0.0 || !Session.isMoving(session) || dmk || runAfterIdle) return null
 
         val step = RAMP_KPH_PER_SEC * POLL_MS / 1000.0
         val done: Boolean
@@ -4341,6 +4377,14 @@ class MainActivity : Activity() {
             baseCalories = rawCalories
             armBaseline = false
             Log.i(TAG, "session baseline: d=$baseDistance c=$baseCalories")
+        }
+
+        // Idle zeroes the board's own counters. Carry on from where we were.
+        if (Session.isMoving(session) && FitPro.Field.DISTANCE in v &&
+            rawDistance + 1.0 < baseDistance + sessionDistance) {
+            Log.i(TAG, "board started counting again — carrying on from ${sessionDistance.toInt()} m")
+            baseDistance = rawDistance - sessionDistance
+            baseCalories = rawCalories - sessionCalories
         }
 
         val actual = v[FitPro.Field.ACTUAL_KPH] ?: 0.0
@@ -5158,6 +5202,24 @@ class MainActivity : Activity() {
     }
 
     /** Abandon a start the board refused, returning cleanly to the welcome screen. */
+    private fun resumeRefused() {
+        runAfterIdle = false
+        if (!Session.isMoving(session)) return
+        Log.w(TAG, "the board will not run — back to paused")
+        accumulatedMs += SystemClock.elapsedRealtime() - activeSince
+        holdCoolDown()
+        session = Session.PAUSED
+        phaseEndsAt = 0L
+        val goal = if (rampTo > 0.0) rampTo else targetKph
+        if (goal > 0.0) pausedKph = goal
+        targetKph = 0.0
+        rampTo = 0.0
+        rampReason = ""
+        // Said out loud, in case it did start and only the answer was lost.
+        pendingWrite = mapOf(FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble())
+        repaint()
+    }
+
     private fun abortStart(why: String) {
         Log.w(TAG, "start: abandoned — $why")
         startFrame = null
@@ -5205,6 +5267,16 @@ class MainActivity : Activity() {
         Log.i(TAG, "limits: $minKph..$maxKph km/h, $minGrade..$maxGrade %")
         strap.logRadioCapabilities()
         ftms.start()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        onScreen = true
+    }
+
+    override fun onStop() {
+        onScreen = false
+        super.onStop()
     }
 
     override fun onDestroy() {
