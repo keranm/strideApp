@@ -514,6 +514,9 @@ class MainActivity : Activity() {
     @Volatile private var targetGrade = 0.0
     @Volatile private var fanState = 0
     private val pending = Pending()
+    private val stopOrder = StopOrder(WRITE_TRIES)
+    /** When a start last went to the board: its mode is not to be believed just after. */
+    @Volatile private var startSentAt = 0L
     private var pendingWrite: Map<FitPro.Field, Double>? by pending::next
 
     /** True while the board is refusing traffic pending VerifySecurity. The
@@ -1189,9 +1192,7 @@ class MainActivity : Activity() {
             if (session == Session.PAUSED && stopping) {
                 stopping = false
                 targetKph = 0.0
-                pendingWrite = mapOf(
-                    FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
-                )
+                orderStop()
                 Log.i(TAG, "stop pressed again — stopping the belt outright")
                 repaint()
                 return
@@ -1217,9 +1218,7 @@ class MainActivity : Activity() {
                 return
             }
             targetKph = 0.0
-            pendingWrite = mapOf(
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
-            )
+            orderStop()
             repaint()
         }
 
@@ -1341,14 +1340,14 @@ class MainActivity : Activity() {
             // IDLE is not a legal exit from running: the board ignores it (FitPro 1)
             // or its effect on a moving belt is unproven (FitPro 2). PAUSE stops a
             // moving belt cleanly, and IDLE follows once it has stopped — see idleStep.
+            if (wasMoving) orderStop()
             pendingWrite = buildMap {
-                put(FitPro.Field.WORKOUT_MODE,
-                    (if (wasMoving) FitPro.Mode.PAUSE else FitPro.Mode.IDLE).toDouble())
+                if (!wasMoving) put(FitPro.Field.WORKOUT_MODE, FitPro.Mode.IDLE.toDouble())
                 // Only when we are the ones levelling the deck. An incline set
                 // by hand on the summary screen is a choice about the next
                 // walk, and DONE is not the moment to throw it away.
                 if (parked) put(FitPro.Field.GRADE, 0.0)
-            }
+            }.ifEmpty { null }
             idleWhenStopped = wasMoving
             repaint()
         }
@@ -2317,12 +2316,23 @@ class MainActivity : Activity() {
             // PAUSE travels alone: boards that reject KPH=0 (Elite 900, City T7,
             // ProForm 600i/PFTL79720, X22i) reject a whole multi-field frame over
             // one invalid field, which silently dropped PAUSE and left belts moving.
-            return mapOf(
-                FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
-            )
+            stopOrder.give()
+            return nextStop()
         }
         return mapOf(FitPro.Field.KPH to targetKph)
     }
+
+    /** Stop the belt, ahead of everything. Whatever was queued is superseded. */
+    private fun orderStop() {
+        pendingWrite = null
+        stopOrder.give()
+    }
+
+    private fun nextStop(): Map<FitPro.Field, Double>? = stopOrder.next(
+        moving = Session.isMoving(session),
+        paused = fp2 == null && lastBoardMode == FitPro.Mode.PAUSE &&
+            SystemClock.elapsedRealtime() - startSentAt > STOP_GRACE_MS,
+    )
 
     /**
      * The belt must not be moving unless a workout is.
@@ -2567,14 +2577,9 @@ class MainActivity : Activity() {
         rampReason = ""
         targetKph = 0.0
         parkDeckAndFan()
-        // The belt goes in the same write. This is the one path where no
-        // wind-down has commanded the stop already, so it must be commanded
-        // here — and it must not be left out of the write parkDeckAndFan
-        // queued, which would drop it.
-        pendingWrite = mapOf(
-            FitPro.Field.GRADE to 0.0,
-            FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
-        )
+        // This is the one path where no wind-down has commanded the stop
+        // already, so it must be commanded here. It goes ahead of the deck.
+        stopOrder.give()
     }
 
     /**
@@ -3232,9 +3237,7 @@ class MainActivity : Activity() {
         rampTo = 0.0
         rampReason = ""
         stopAskedAt = SystemClock.elapsedRealtime()
-        pendingWrite = mapOf(
-            FitPro.Field.WORKOUT_MODE to FitPro.Mode.PAUSE.toDouble(),
-        )
+        orderStop()
         lastReacquireMs = 0L
         repaint(boardOk = false)
     }
@@ -3470,6 +3473,15 @@ class MainActivity : Activity() {
             //    keeping lone GRADE writes valid so the deck can still level).
             //  - Finish a Pause → Results → Idle detour once Results has landed.
             //  - Clear IDLE_MODE_LOCKOUT=0 before belt-starting writes.
+            // A start or a speed left over from before a stop goes nowhere.
+            // Read before the session: BEGIN sets the session first, then queues.
+            pendingWrite?.let { w ->
+                val safe = StopOrder.withoutBelt(w)
+                if (safe != w && !Session.isMoving(session)) {
+                    startFrame = null
+                    pending.settle(w, safe)
+                }
+            }
             if (fp2 == null) {
                 val bm = lastBoardMode
                 val pw = pendingWrite
@@ -3506,9 +3518,6 @@ class MainActivity : Activity() {
 
             val asked = pendingWrite
             var queued = asked
-            if (fp2 != null && queued?.get(FitPro.Field.WORKOUT_MODE)?.toInt() == FitPro.Mode.PAUSE) {
-                fp2StopAt = SystemClock.elapsedRealtime()
-            }
             var rest: Map<FitPro.Field, Double>? = null
             if (queued != null && queued.size > 1 && queued !== startFrame &&
                 queued.containsKey(FitPro.Field.WORKOUT_MODE)) {
@@ -3517,12 +3526,17 @@ class MainActivity : Activity() {
                                queued.getValue(FitPro.Field.WORKOUT_MODE))
             }
 
-            val writes = enforceStopped(beltStillKph())
+            val writes = nextStop()
+                ?: enforceStopped(beltStillKph())
                 ?: enforceLevel(lastActualGrade)
                 ?: enforceFanOff()
                 ?: queued ?: decelStep() ?: rampStep() ?: coolStep() ?: idleStep()
 
             if (writes != null) lastWriteMs = SystemClock.elapsedRealtime()
+            if (StopOrder.starts(writes)) startSentAt = SystemClock.elapsedRealtime()
+            if (fp2 != null && writes != null && writes === stopOrder.next(false, false)) {
+                fp2StopAt = SystemClock.elapsedRealtime()
+            }
 
             // Both protocols come down to the same three outcomes — silence, a
             // refusal, or a set of FitPro 1 field values — so all safety logic
@@ -3590,6 +3604,7 @@ class MainActivity : Activity() {
                     Log.w(TAG, "dropped frame ($why)" + (reply?.let { ": ${FitPro.hex(it)}" } ?: ""))
                 }
                 rejects++
+                if (stopOrder.refused(writes)) Log.w(TAG, "stop: the board keeps refusing it ($why)")
 
                 // A write the board will never accept must not be retried for
                 // ever. pendingWrite is deliberately kept until a frame lands,
@@ -3657,6 +3672,7 @@ class MainActivity : Activity() {
             }
             boardLocked = false
             writeTries = 0
+            stopOrder.landed(writes)
 
             // Only now is the queued write known to have landed. Clearing it
             // before the exchange is what lost the deck-levelling command on
