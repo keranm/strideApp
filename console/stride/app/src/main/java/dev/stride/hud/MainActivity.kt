@@ -4624,7 +4624,7 @@ class MainActivity : Activity() {
         val err = conn.open(device)
         if (err != null) { Log.w(TAG, "board silent — reopen failed: $err"); return false }
         if (conn.isFitPro2) {
-            val board = FitPro2Board(conn)
+            val board = FitPro2Board(conn, ::fp2LockClearEnabled)
             if (!board.setup()) { Log.w(TAG, "board silent — reopened, but FitPro 2 setup failed"); return false }
             fp2 = board
             if (board.model.isNotBlank()) mqtt.deviceModel = board.model
@@ -4685,10 +4685,20 @@ class MainActivity : Activity() {
     }
 
     /**
+     * A/B switch for the FitPro 2 cold-start lock-out clear, read at each start:
+     * `adb shell settings put global stride_clear_lock 0` turns it off; any
+     * other value, or none, leaves it on. Qualified because this package has
+     * its own [Settings].
+     */
+    private fun fp2LockClearEnabled(): Boolean =
+        runCatching { android.provider.Settings.Global.getString(contentResolver, "stride_clear_lock") }
+            .getOrNull() != "0"
+
+    /**
      * Bring up a Gen 7 board: product info, feature list, subscribe, limits.
      */
     private fun startFitPro2(): Boolean {
-        val board = FitPro2Board(conn)
+        val board = FitPro2Board(conn, ::fp2LockClearEnabled)
         if (!board.setup()) return false
         fp2 = board
         if (board.model.isNotBlank()) mqtt.deviceModel = board.model

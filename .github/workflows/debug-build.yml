@@ -1,0 +1,35 @@
+## Unit tests and a debug APK on every push, for side-loading diagnostics.
+##
+## No secrets: there is no local.properties on the runner, so the broker
+## credentials fall back to empty strings and the APK is debug-signed.
+name: debug build
+
+on:
+  push:
+  workflow_dispatch:
+
+# Read-only: this job publishes nothing but a workflow artifact.
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test & build
+        working-directory: console/stride
+        run: ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stride-debug-apk
+          path: console/stride/app/build/outputs/apk/debug/app-debug.apk

@@ -67,6 +67,34 @@ class FitPro2Test {
         } catch (_: IllegalArgumentException) {}
     }
 
+    @Test fun idle_system_mode_lock_is_writable_only_as_zero() {
+        // 103 = 0x0067, little-endian; 0.0f is 00 00 00 00; then iFit's trailing pad.
+        assertArrayEquals(
+            byteArrayOf(0x02, 0x02, 0x06, 0x67, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00),
+            FitPro2.write(FitPro2.Id.IDLE_SYSTEM_MODE_LOCK, 0f),
+        )
+        assertEquals(103, FitPro2.Id.IDLE_SYSTEM_MODE_LOCK)
+
+        for (bad in listOf(1f, -0f)) {
+            try {
+                FitPro2.write(FitPro2.Id.IDLE_SYSTEM_MODE_LOCK, bad)
+                throw AssertionError("expected IllegalArgumentException writing 103 = $bad")
+            } catch (e: IllegalArgumentException) {
+                assertTrue(e.message!!.contains("only ever written as 0"))
+            }
+        }
+
+        // SYSTEM_MODE, HEART_BEAT_INTERVAL, BELT_REPLACED, CALIBRATE_GRADE stay out of reach.
+        for (forbidden in listOf(FitPro2.Id.SYSTEM_MODE, 161, 267, 415)) {
+            try {
+                FitPro2.write(forbidden, 0f)
+                throw AssertionError("expected IllegalArgumentException for feature $forbidden")
+            } catch (e: IllegalArgumentException) {
+                assertTrue(e.message!!.contains("not writable"))
+            }
+        }
+    }
+
     @Test fun parse_rejects_wrong_channel_and_short_frames() {
         assertNull(FitPro2.parse(byteArrayOf(0x02, 0x11)))
         assertNull(FitPro2.parse(byteArrayOf(0x04, 0x11, 0x00)))
