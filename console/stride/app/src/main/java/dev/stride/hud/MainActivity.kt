@@ -2984,11 +2984,16 @@ class MainActivity : Activity() {
             webViewClient = object : android.webkit.WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (planSteps.isNotEmpty()) pushPlan()
+                    refit()
                 }
             }
-            loadUrl(assetFor(ui))
+            addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                if (r - l != or - ol || b - t != ob - ot) refit()
+            }
         }
+        // On screen before the page loads, so the page has a size to fit to.
         setContentView(web)
+        web.loadUrl(assetFor(ui))
         applyPhoneLink()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility =
@@ -3108,6 +3113,18 @@ class MainActivity : Activity() {
         val asked = askedUsbAt
         if (asked > 0L) Log.i(TAG, "usb: ${if (hasFocus) "screen back" else "box opened"} " +
                 "${SystemClock.elapsedRealtime() - asked} ms after asking")
+    }
+
+    /**
+     * Have the page measure the screen again. Each interface is drawn at
+     * 1280x800 and shrinks itself to fit, but one that loads before the WebView
+     * has a size cannot, and stays too big on a 1024x600 console (#39). The
+     * second go is for a size that reaches the page late.
+     */
+    private fun refit() {
+        val js = "window.dispatchEvent(new Event('resize'))"
+        web.evaluateJavascript(js, null)
+        web.postDelayed({ if (!isDestroyed) web.evaluateJavascript(js, null) }, 1000)
     }
 
     /** Coming back on screen re-checks the board, in case a question was lost. */
