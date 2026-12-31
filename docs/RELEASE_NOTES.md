@@ -1,29 +1,21 @@
-# STRIDE 1.0.2
+# STRIDE 1.0.3
 
-A more dependable STOP. Please update.
+A small fix for smaller screens.
 
-## Stopping
+## Fixed
 
-- **STOP goes ahead of everything.** If you pressed it while another command was on its way to the treadmill, it could be lost for about 3 seconds. FAN or INCLINE pressed straight after could replace it too. Now STOP goes first and the other buttons wait their turn.
-- **STOP gets repeated** if the treadmill misses it.
+- On a 1024x600 screen STRIDE could open zoomed in and partly off the edge, until you switched interface and back. It now measures the screen again once it's open. Thank you @jakouback for the report.
 
-Thank you @jakouback for finding this and for the careful testing.
+If yours still opens zoomed, please tell us in [#39](https://github.com/keranm/strideApp/issues/39).
 
-## Also fixed
+## Install guide
 
-- If Android allows the USB connection but STRIDE can't open the motor board, you now get a button to try again.
-- Workouts done before the treadmill's clock was set now get their proper date once it is.
-
-Both of these came from @mindstormmaster1, thank you.
-
-## Works on
-
-The NordicTrack EXP 7i joins the [treadmill list](https://github.com/keranm/strideApp/blob/main/treadmills/README.md), thanks to @nicedream06.
+If iFit keeps taking over as soon as you join Wi-Fi, the [install guide](https://github.com/keranm/strideApp/blob/main/docs/INSTALL.md) has a new way to get in first.
 
 ## Install
 
 ```sh
-adb install -r stride-v1.0.2.apk
+adb install -r stride-v1.0.3.apk
 adb shell am start -n dev.stride.hud/.MainActivity
 ```
 
