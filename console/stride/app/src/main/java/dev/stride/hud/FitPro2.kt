@@ -43,6 +43,14 @@ object FitPro2 {
     /** Feature ids STRIDE uses. Names are iFit's. */
     object Id {
         const val SYSTEM_MODE = 102
+        /**
+         * 0x0067. A lock-out flag: after a cold power-up the board refuses
+         * WORKOUT_STATE = RUNNING (code 7) until it is cleared. Only ever
+         * written to 0, and only just before a belt-starting write — [write]
+         * will not build any other value. Under hardware validation on
+         * ETNT15425 (2026-12-31).
+         */
+        const val IDLE_SYSTEM_MODE_LOCK = 103
         const val KEY_COOKED = 109
         const val CURRENT_CALORIES = 202
         const val PULSE = 222
@@ -64,8 +72,11 @@ object FitPro2 {
      * that starts, pauses and ends a walk — the same three things it drives on
      * FitPro 1. Calibration, system mode, motor parameters and the rest are out
      * of reach by construction, not by care.
+     *
+     * Plus IDLE_SYSTEM_MODE_LOCK, and only ever as 0: the cold-start lock-out
+     * cleared before a belt-starting write (see [Id.IDLE_SYSTEM_MODE_LOCK]).
      */
-    val WRITABLE = setOf(Id.TARGET_KPH, Id.TARGET_GRADE, Id.WORKOUT_STATE)
+    val WRITABLE = setOf(Id.TARGET_KPH, Id.TARGET_GRADE, Id.WORKOUT_STATE, Id.IDLE_SYSTEM_MODE_LOCK)
 
     /** SYSTEM_MODE values. 2 is the safety key out ("DMK"), seen on hardware. */
     object SystemMode {
@@ -104,6 +115,11 @@ object FitPro2 {
     fun write(id: Int, value: Float): ByteArray {
         require(id in WRITABLE) { "FitPro 2 feature $id is not writable from STRIDE" }
         require(!value.isNaN() && !value.isInfinite()) { "not a number: $value" }
+        // The lock-out flag is only ever cleared, never set. Compared bit for
+        // bit, so -0.0 is refused too: exactly 00 00 00 00 goes on the wire.
+        require(id != Id.IDLE_SYSTEM_MODE_LOCK || java.lang.Float.floatToIntBits(value) == 0) {
+            "FitPro 2 feature $id is only ever written as 0, not $value"
+        }
         val bits = java.lang.Float.floatToIntBits(value)
         return frame(Req.WRITE, byteArrayOf(
             id.toByte(), (id shr 8).toByte(),

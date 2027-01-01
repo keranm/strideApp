@@ -180,7 +180,7 @@ the authority.
 |---|---|---|---|---|
 | 10 | `000A` | `DEVICE_TYPE` | 4 treadmill, 5 incline trainer | R |
 | **102** | `0066` | **`SYSTEM_MODE`** | 0 boot, 1 idle, **2 DMK = safety key out**, 3 workout, 4 maintenance, 5 error | **never write** |
-| 103 | `0067` | `IDLE_SYSTEM_MODE_LOCK` | bool, a lock-out flag | avoid |
+| 103 | `0067` | `IDLE_SYSTEM_MODE_LOCK` | bool, a lock-out flag. **Reads 1 after a cold power-up** on a T10 (ETNT15425, board 1.19.2); while it is 1 the board refuses `WORKOUT_STATE = RUNNING` with code 7 even with the safety key in. The stock app clears it. STRIDE writes it **to 0 only**, just before a belt-starting write (validated 2026-12-31: refused with the clear off, accepted with it on, same power cycle) | **W (0 only)** |
 | 105 / 106 | `0069` / `006A` | `USER_WEIGHT_KG` / `MAX_USER_WEIGHT_KG` | kg | W / R |
 | 109 | `006D` | `KEY_COOKED` | physical keys: 1 STOP, 2 START, 3/4 speed ±, 5/6 incline ± … | R |
 | 111 | `006F` | `VOLUME_PERCENT` | | W |
@@ -281,7 +281,10 @@ So that a protocol layer can refuse these outright:
    267, motor-replaced and calibrate-motor flags, activation, disconnect,
    update-related flags, ANT licence, any raw drive/incline/resistance motor or
    throttle parameter (2301–2514, 701–725), and, until understood,
-   `IDLE_SYSTEM_MODE_LOCK` 103 and `HEART_BEAT_INTERVAL` 161.
+   `HEART_BEAT_INTERVAL` 161 (the stock app sets it to 720 at start-up; STRIDE
+   leaves it alone and the belt runs without it). `IDLE_SYSTEM_MODE_LOCK` 103
+   is written by STRIDE, but only ever as 0 before a belt-starting write, per
+   the field table above.
 
 Writes to 301, 401 and 602 are legitimate but **move the machine**. Make them
 only with someone at the treadmill, the safety key on, and STOP in reach.

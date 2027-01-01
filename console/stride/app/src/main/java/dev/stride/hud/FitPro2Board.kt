@@ -15,7 +15,12 @@ import android.util.Log
  * The board pushes values once subscribed, so this keeps the latest of each and
  * every [cycle] reports the whole picture, the way a FitPro 1 reply would.
  */
-class FitPro2Board(private val conn: FitProConnection) {
+class FitPro2Board(
+    private val conn: FitProConnection,
+    /** Whether a start may clear IDLE_SYSTEM_MODE_LOCK. Asked at each start, so
+     *  the operator can switch it between two starts on one power cycle. */
+    private val lockClearEnabled: () -> Boolean = { true },
+) {
 
     companion object {
         const val TAG = "Stride"
@@ -32,7 +37,21 @@ class FitPro2Board(private val conn: FitProConnection) {
             FitPro2.Id.MIN_GRADE, FitPro2.Id.MAX_GRADE,
             FitPro2.Id.DISTANCE, FitPro2.Id.RUNNING_TIME,
             FitPro2.Id.PULSE, FitPro2.Id.CURRENT_CALORIES,
-            FitPro2.Id.KEY_COOKED,
+            FitPro2.Id.KEY_COOKED, FitPro2.Id.IDLE_SYSTEM_MODE_LOCK,
+        )
+
+        /**
+         * Read-only extras for the one-time cold-start dump, in priority order:
+         * HEART_BEAT_INTERVAL, USER_WEIGHT_KG, GOAL_TIME, the warm-up /
+         * cool-down / results / pause timeouts, then the workout state and
+         * times. Subscribing writes nothing to the board; nothing here is ever
+         * written. They are here to compare a cold power-up against the same
+         * power cycle after iFit has run, and see what iFit changed.
+         */
+        val COLD_START_DUMP = listOf(
+            161, 105, 610,
+            615, 617, 618, 619, 621, 622, 623, 625,
+            FitPro2.Id.WORKOUT_STATE, 603, FitPro2.Id.RUNNING_TIME, 605,
         )
 
         /** How long to wait for a write to be acknowledged. iFit allows 15 s; a
@@ -59,6 +78,8 @@ class FitPro2Board(private val conn: FitProConnection) {
     private var lastKey = 0
     private var fanWarned = false
     private var lastError = ""
+    private var dumped = false
+    private var lockClearOffLogged = false
     /** We paused the board because the speed was taken to zero mid-workout. */
     private var heldAtZero = false
     private var lastCurrentKph = -1f
@@ -104,12 +125,69 @@ class FitPro2Board(private val conn: FitProConnection) {
         if (seen.isEmpty()) return false
         for (w in FitPro2.WRITABLE) if (w !in seen) Log.w(TAG, "fp2: board does not advertise writable $w")
 
-        for (batch in SUBSCRIBE.filter { it in seen }.chunked(8)) {
+        val main = SUBSCRIBE.filter { it in seen }
+        // Diagnostics only, after everything the poll loop needs.
+        val extra = COLD_START_DUMP.filter { it in seen && it !in main }
+        for (batch in main.chunked(8) + extra.chunked(8)) {
             conn.send(FitPro2.subscribe(batch))
             collect(2000) { batch.all { values.containsKey(it) } }
         }
         Log.i(TAG, "fp2: subscribed, ${values.size} values in hand")
+        logColdStartDump((main + extra).toSet())
         return values.isNotEmpty()
+    }
+
+    /**
+     * Once, as soon as the subscriptions have answered: every value the board
+     * has reported, then any dump id it has not, with the reason. Read-only.
+     */
+    private fun logColdStartDump(subscribed: Set<Int>) {
+        if (dumped) return
+        dumped = true
+        val sb = StringBuilder("fp2 cold-start dump: model '$model', ${features.size} advertised, ${values.size} reporting")
+        for (id in values.keys.sorted()) {
+            sb.append("\n  ").append("%d (0x%04X) = %s".format(id, id, values[id].toString()))
+        }
+        for (id in listOf(FitPro2.Id.IDLE_SYSTEM_MODE_LOCK) + COLD_START_DUMP) {
+            if (values.containsKey(id)) continue
+            val why = when {
+                id !in features -> "not advertised"
+                id !in subscribed -> "not subscribed"
+                else -> "subscribed, no value"
+            }
+            sb.append("\n  ").append("%d (0x%04X) = %s".format(id, id, why))
+        }
+        Log.i(TAG, sb.toString())
+    }
+
+    /**
+     * Before a start: clear the cold-start lock-out if the board says it is
+     * set. Best effort, like the pre-start floor — a refusal is logged and the
+     * start carries on, and the RUNNING write's own answer is what counts.
+     * Writing 0 moves nothing. Once the board reports 0, retries skip this.
+     *
+     * Switched off for an A/B test by `settings put global stride_clear_lock 0`.
+     */
+    private fun clearIdleLock() {
+        val id = FitPro2.Id.IDLE_SYSTEM_MODE_LOCK
+        if (!has(id)) return
+        val lock = values[id] ?: return
+        if (lock == 0f) return
+        if (!lockClearEnabled()) {
+            if (!lockClearOffLogged) {
+                lockClearOffLogged = true
+                Log.i(TAG, "fp2 belt start: IDLE_SYSTEM_MODE_LOCK clear disabled by stride_clear_lock=0")
+            }
+            return
+        }
+        lockClearOffLogged = false
+        if (!conn.send(FitPro2.write(id, 0f))) {
+            Log.w(TAG, "fp2 belt start: IDLE_SYSTEM_MODE_LOCK clear did not go, continuing")
+            return
+        }
+        val why = awaitWrite(id)
+        if (why == null) Log.i(TAG, "fp2 belt start: cleared IDLE_SYSTEM_MODE_LOCK -> ok")
+        else Log.w(TAG, "fp2 belt start: IDLE_SYSTEM_MODE_LOCK clear refused ($why), continuing")
     }
 
     /**
@@ -138,6 +216,9 @@ class FitPro2Board(private val conn: FitProConnection) {
         val mode = writes?.get(FitPro.Field.WORKOUT_MODE)?.toInt()
         val starting = mode == FitPro.Mode.RUNNING || mode == FitPro.Mode.RESUME || mode == FitPro.Mode.WARM_UP
         val floor = (values[FitPro2.Id.MIN_KPH]?.toDouble()?.takeIf { it > 0 } ?: minKph).toFloat()
+        // After a cold power-up the board refuses RUNNING (code 7) until the
+        // lock-out is cleared. Non-fatal either way.
+        if (starting) clearIdleLock()
         if (starting && conn.send(FitPro2.write(FitPro2.Id.TARGET_KPH, floor))) {
             awaitWrite(FitPro2.Id.TARGET_KPH)?.let { Log.i(TAG, "fp2: pre-start floor not taken ($it), continuing") }
         }
@@ -291,6 +372,7 @@ class FitPro2Board(private val conn: FitProConnection) {
             val v = FitPro2.f32(f.payload, 2)
             val before = values.put(id, v)
             if (id == FitPro2.Id.SYSTEM_MODE && before != v) Log.i(TAG, "fp2: SYSTEM_MODE -> ${v.toInt()}")
+            if (id == FitPro2.Id.IDLE_SYSTEM_MODE_LOCK && before != v) Log.i(TAG, "fp2: IDLE_SYSTEM_MODE_LOCK -> ${v.toInt()}")
             if (id == FitPro2.Id.WORKOUT_STATE && before != v) {
                 // Only leaving a driven state restarts the stale clock. The
                 // board moves itself PAUSED → RESULTS after ten minutes, and
