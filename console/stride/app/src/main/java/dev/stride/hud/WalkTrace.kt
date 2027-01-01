@@ -57,11 +57,7 @@ class WalkTrace(context: Context) {
         lastSession = s.session
         if (!moving) return
 
-        val label = when (s.session) {
-            Session.WARMUP -> "Warm up"
-            Session.COOLDOWN -> "Cool down"
-            else -> s.segmentLabel.ifBlank { "Walk" }
-        }
+        val label = label(s.session, s.segmentLabel, s.interval, s.intervalKind, s.intervalDrive, s.round)
         if (label != lastLabel) {
             event(tS, "segment", label)
             lastLabel = label
@@ -177,6 +173,22 @@ class WalkTrace(context: Context) {
         const val KEEP = 30
         /** Six hours at 1 Hz. A walk longer than that has bigger problems. */
         const val MAX_ROWS = 6 * 3600
+
+        /**
+         * What the phone should call this stretch. Intervals go by what the belt
+         * is doing, not by the plan: open ones have no plan to read, and a lead-in
+         * after RESUME is still recovery.
+         */
+        internal fun label(session: Int, segment: String, interval: String,
+                           kind: String, drive: String, round: Int): String = when {
+            session == Session.WARMUP -> "Warm up"
+            session == Session.COOLDOWN -> "Cool down"
+            interval == "work" ->
+                if ((if (kind == Intervals.HEART) drive else kind) == Intervals.HILLS) "Climb" else "Work"
+            interval.isNotEmpty() -> if (round > 0) "Recover" else "Easy"
+            else -> segment.ifBlank { "Walk" }
+        }
+
         private val COLUMNS = JSONArray(listOf("tS", "distanceM", "speedKph", "gradePct", "hrBpm"))
         private val SAFE_ID = Regex("[0-9a-f-]{36}")
     }

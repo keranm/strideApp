@@ -2311,6 +2311,14 @@ class MainActivity : Activity() {
                 .put("elapsedS", Math.round(elapsedSec()))
                 .put("who", walker)
                 .put("plan", planName)
+                .also {
+                    // Only while the rounds are running: a warm-up is a warm-up.
+                    if (s != null && s.interval.isNotEmpty() && session == Session.ACTIVE)
+                        it.put("interval", JSONObject()
+                            .put("phase", s.interval)
+                            .put("round", s.round)
+                            .put("rounds", s.rounds))
+                }
         }
 
         /**
