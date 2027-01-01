@@ -8,13 +8,16 @@ package dev.stride.hud
  * be dragged back to. Slow down by hand and it carries on from there; speed up
  * and it holds your pace for [HOLD_MS] before easing off again.
  *
- * It only ever takes speed off. [floorKph] is reached [SETTLE_MS] before the
+ * It only ever takes speed off. [floorKph] is reached `settleMs` before the
  * end, so the last stretch is a steady walk and the stop is a small one.
  */
-class CoolDown(startKph: Double, private val floorKph: Double, now: Long, leftMs: Long) {
+class CoolDown(startKph: Double, private val floorKph: Double, now: Long, leftMs: Long,
+               settleMs: Long = SETTLE_MS) {
 
     companion object {
         const val SETTLE_MS = 15_000L
+        /** The same at the end of a last recovery, where there are only 30 seconds. */
+        const val SHORT_SETTLE_MS = 5_000L
         const val HOLD_MS = 15_000L
         /** A gap between steps longer than this is a stall, not time to catch up on. */
         const val MAX_STEP_MS = 1_000L
@@ -23,7 +26,7 @@ class CoolDown(startKph: Double, private val floorKph: Double, now: Long, leftMs
         const val BY_HAND_KPH = 0.15
     }
 
-    private val settleAt = now + leftMs - SETTLE_MS
+    private val settleAt = now + leftMs - settleMs
     private var kph = startKph
     private var asked = startKph
     private var lastAt = now

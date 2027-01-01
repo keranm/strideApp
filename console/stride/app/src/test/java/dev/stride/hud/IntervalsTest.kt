@@ -45,6 +45,27 @@ class IntervalsTest {
         }
     }
 
+    @Test fun `the last recovery eases out over its final 30 seconds`() {
+        for (p in Intervals.PROGRAMS.filter { it.easySec >= Intervals.EASE_MIN_SEC }) {
+            val iv = make(p.id)
+            iv.tick(iv.totalSec - 31.0)
+            assertFalse(p.id, iv.easingOut)
+            iv.tick(1.0)
+            assertTrue(p.id, iv.easingOut)
+            iv.tick(30.0)
+            assertTrue(iv.done); assertFalse(iv.easingOut)
+        }
+        val early = make(); early.tick(340.0)
+        assertFalse("only the last recovery", early.easingOut)
+        val open = make("open"); open.tick(3600.0)
+        assertFalse(open.easingOut)
+    }
+
+    @Test fun `a short last recovery is left for the full cool-down`() {
+        val iv = make("ones")
+        while (!iv.done) { assertFalse(iv.easingOut); iv.tick(0.2) }
+    }
+
     @Test fun `the countdown says which way it is going`() {
         val iv = make()
         iv.tick(177.0)

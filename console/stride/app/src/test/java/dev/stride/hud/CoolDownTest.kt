@@ -36,6 +36,20 @@ class CoolDownTest {
         }
     }
 
+    @Test fun `thirty seconds is enough to walk before the stop`() {
+        for (start in listOf(4.0, 5.0, 10.5)) {
+            val c = CoolDown(start, 2.0, 0L, 30_000L, CoolDown.SHORT_SETTLE_MS)
+            var belt = start
+            for (now in 0L..30_000L step 200L) {
+                val next = Math.round(c.step(belt, now) * 10) / 10.0
+                assertTrue("eases, never drops", belt - next <= 0.21)
+                if (next <= belt - 0.05) { belt = next; c.sent(next) }
+                if (now == 12_500L / 200 * 200) assertEquals((start + 2.0) / 2, belt, 0.3)
+                if (now == 26_000L) assertEquals(2.0, belt, 0.1)
+            }
+        }
+    }
+
     @Test fun `someone already slower than the floor is left alone`() {
         assertTrue(run(1.6, 120).all { it == 1.6 })
     }

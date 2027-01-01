@@ -50,6 +50,11 @@ class Intervals(
         /** The same after RESUME. Twenty was dead time to stand through. */
         const val RESUME_SEC = 10.0
 
+        /** The end of the last recovery, spent slowing to a walk and a stop. */
+        const val EASE_SEC = 30.0
+        /** A last recovery shorter than this is not a cool-down, and gets one after it. */
+        const val EASE_MIN_SEC = 120
+
         val WORK_SEC = 30..600
         val EASY_SEC = 30..600
         /** The deck takes a while to climb, so a hill needs longer. */
@@ -194,6 +199,10 @@ class Intervals(
                 else if (lead > 0.0 && slotIsWork) true
                 else !done && index % 2 == 1 && index < rounds * 2 - 1
     private val lastSlot: Boolean get() = !open && index == rounds * 2 - 1
+
+    /** The last recovery doubles as the cool-down, and it is time to slow for the stop. */
+    val easingOut: Boolean
+        get() = lastSlot && !done && setup.easySec >= EASE_MIN_SEC && left <= EASE_SEC
 
     /** 5, 4, 3, 2, 1 before a change, otherwise 0. */
     val countdown: Int

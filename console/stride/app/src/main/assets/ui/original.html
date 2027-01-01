@@ -1237,14 +1237,16 @@ function buildIntervals(){
     ivBars(card.children[2], p);
     note();
   };
+  /* A last recovery this long is the cool-down: Intervals.EASE_MIN_SEC. */
+  const ivCool = p => p.easySec >= 120 ? '' : ' and cool-down';
   const note = () => {
-    if (heart) $('ivNote').innerHTML = 'About ' + Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up and cool-down. ' +
+    if (heart) $('ivNote').innerHTML = 'About ' + Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up' + ivCool(p) + '. ' +
       '<b style="color:#ffb05c">' + (hills ? 'The deck climbs by itself.</b> You set the speed.' :
         'The belt changes speed ' + (p.drive === 'both' ? 'and the deck climbs ' : '') + 'by itself</b>, up to ' + STRIDE.spd(top) + ' ' + STRIDE.spdUnit() + '.') +
       (ivAll.hrMax > 0 ? '' : '<br>Add your age in Settings and STRIDE will work out your targets.');
     else if (open) $('ivNote').innerHTML = 'Press WORK and RECOVER whenever you like, for as many rounds as you like.<br>' +
       '<b style="color:#ffb05c">The belt goes to these speeds when you press</b>, after a 3, 2, 1 for work.';
-    else $('ivNote').innerHTML = Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up and cool-down. ' +
+    else $('ivNote').innerHTML = Math.round((p.workSec + p.easySec) * p.rounds / 60) + ' min, plus a warm-up' + ivCool(p) + '. ' +
       (hills ? 'The deck moves by itself. You set the speed.'
              : '<b style="color:#ffb05c">The belt changes speed ' + (steep ? 'and the deck climbs ' : '') + 'by itself</b>, up to ' + STRIDE.spd(p.workKph) + ' ' + STRIDE.spdUnit() + '.');
   };

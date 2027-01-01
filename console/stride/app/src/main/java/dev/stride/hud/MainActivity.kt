@@ -2939,6 +2939,14 @@ class MainActivity : Activity() {
             }
             return
         }
+        // The last recovery is the cool-down: slow to a walk, then stop. Once
+        // only, so RESUME carries on. A belt not yet moving is asked again.
+        if (iv.easingOut && !ivEnded &&
+            beginCoolDown((iv.left * 1000).toLong(), CoolDown.SHORT_SETTLE_MS)) {
+            ivEnded = true
+            Log.i(TAG, "intervals: last recovery ending, easing to a stop")
+            return
+        }
         if (iv.index != ivIndex) {
             ivIndex = iv.index
             Log.i(TAG, "intervals: round ${iv.round}${if (iv.open) "" else "/${iv.rounds}"} ${if (iv.index % 2 == 0) "work" else "recover"}")
@@ -3274,7 +3282,7 @@ class MainActivity : Activity() {
      * Start cooling down. False when there is no moving belt to cool down from,
      * and the caller should stop in the ordinary way.
      */
-    private fun beginCoolDown(): Boolean {
+    private fun beginCoolDown(ms: Long = cfg.cooldownMs(), settleMs: Long = CoolDown.SETTLE_MS): Boolean {
         if (dmk || (session != Session.ACTIVE && session != Session.WARMUP)) return false
         if (targetKph < minKph) return false
         val now = SystemClock.elapsedRealtime()
@@ -3287,8 +3295,8 @@ class MainActivity : Activity() {
         coolBeganSec = elapsedSec()
         coolLevel = true
         coolHeldMs = 0L
-        cool = CoolDown(targetKph, coolFloorKph(), now, cfg.cooldownMs())
-        phaseTotalMs = cfg.cooldownMs()
+        cool = CoolDown(targetKph, coolFloorKph(), now, ms, settleMs)
+        phaseTotalMs = ms
         phaseEndsAt = now + phaseTotalMs
         session = Session.COOLDOWN
         Log.i(TAG, "cooling down from ${"%.1f".fmt(targetKph)} km/h " +
