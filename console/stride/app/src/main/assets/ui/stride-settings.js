@@ -1167,6 +1167,16 @@
     g.appendChild(row('Console', '', el('div', 'sx-ro', 'Android ' + a.android)));
     sc.appendChild(g);
 
+    // Carbon T10 maintenance access when STRIDE is the Android launcher.
+    if (a.carbonT10) {
+      var maintenance = group('Maintenance');
+      maintenance.appendChild(row('Android Settings', 'Available when stopped at the welcome screen.',
+        press(el('button', 'sx-pill', 'OPEN'), function () {
+          bridge().openAndroidSettings();
+        })));
+      sc.appendChild(maintenance);
+    }
+
     var g2 = group('Starting over');
     g2.appendChild(row('Reset every setting',
       'People, totals and history are kept. Only settings go back to defaults.',

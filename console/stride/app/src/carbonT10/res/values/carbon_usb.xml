@@ -1,0 +1,4 @@
+<resources>
+    <string name="carbon_usb_label">STRIDE Carbon T10 USB startup</string>
+    <string name="carbon_usb_description">During the first two minutes of boot, confirm the Android USB prompt for STRIDE’s ICON treadmill board. Disable this service to approve USB manually.</string>
+</resources>

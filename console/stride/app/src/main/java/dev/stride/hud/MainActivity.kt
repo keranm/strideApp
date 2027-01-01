@@ -925,6 +925,7 @@ class MainActivity : Activity() {
             val device: UsbDevice? = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
                 ?: conn.findDevice()
             val took = if (askedUsbAt > 0L) SystemClock.elapsedRealtime() - askedUsbAt else -1L
+            CarbonUsbRequest.clearRequest()
             askedUsbAt = 0L
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) ||
                 (device != null && conn.hasPermission(device))
@@ -1618,7 +1619,18 @@ class MainActivity : Activity() {
             .put("minKph", minKph).put("maxKph", maxKph)
             .toString()
 
+        // Carbon T10 maintenance access from the idle welcome screen.
+        @JavascriptInterface fun openAndroidSettings() {
+            runOnUiThread {
+                if (BuildConfig.CARBON_T10 && session == Session.WELCOME &&
+                    lastActualKph == 0.0 && lastBoardKph == 0.0) {
+                    startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
+                }
+            }
+        }
+
         @JavascriptInterface fun about(): String = JSONObject()
+            .put("carbonT10", BuildConfig.CARBON_T10)
             .put("version", BuildConfig.VERSION_NAME)
             .put("build", BuildConfig.VERSION_CODE)
             .put("board", fp2?.let { "FitPro 2 · ${it.model.ifEmpty { "Gen 7" }}" }
@@ -3103,6 +3115,9 @@ class MainActivity : Activity() {
         Log.i(TAG, "usb: asking for permission to use the board (${device.deviceName})")
         askedUsbAt = SystemClock.elapsedRealtime()
         runOnUiThread {
+            if (BuildConfig.CARBON_T10 && session == Session.WELCOME && !running && !isFinishing) {
+                CarbonUsbRequest.noteRequest(device)
+            }
             (getSystemService(Context.USB_SERVICE) as UsbManager).requestPermission(device, pi)
         }
     }
@@ -4730,6 +4745,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        CarbonUsbRequest.clearRequest()
         running = false
         phoneLink.stop()
         pairDialog?.dismiss()

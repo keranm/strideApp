@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Carbon T10: only the confirmed FitPro 1 board. -->
+    <usb-device vendor-id="8508" product-id="2" />
+</resources>

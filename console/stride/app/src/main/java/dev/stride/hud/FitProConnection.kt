@@ -45,12 +45,27 @@ class FitProConnection(private val context: Context) {
 
     fun findDevice(): UsbDevice? {
         val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
-        return manager.deviceList.values.firstOrNull { it.vendorId == VID && it.productId in PIDS }
+        return manager.deviceList.values.firstOrNull {
+            it.vendorId == VID && it.productId in PIDS && (!BuildConfig.CARBON_T10 || it.productId == PID)
+        }
     }
 
     fun hasPermission(device: UsbDevice): Boolean {
         val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         return manager.hasPermission(device)
+    }
+
+    // The Carbon T10 boots with usbhid bound. Only detach it for the tested
+    // interface when all three stock packages are confirmed disabled.
+    private fun canDetachDriver(device: UsbDevice, candidate: UsbInterface): Boolean {
+        if (!BuildConfig.CARBON_T10) return true
+        if (device.vendorId != VID || device.productId != PID ||
+            candidate.id != 0 || candidate.interfaceClass != UsbConstants.USB_CLASS_HID) return false
+        return runCatching {
+            listOf("com.ifit.glassos_service", "com.ifit.eru", "com.ifit.rivendell").all {
+                !context.packageManager.getApplicationInfo(it, 0).enabled
+            }
+        }.getOrDefault(false)
     }
 
     /** Claim interface 0 and locate the interrupt endpoints. */
@@ -68,7 +83,7 @@ class FitProConnection(private val context: Context) {
                 if (ep.direction == UsbConstants.USB_DIR_IN) inEp = ep else outEp = ep
             }
             if (inEp != null && outEp != null) {
-                if (!conn.claimInterface(candidate, true)) {
+                if (!conn.claimInterface(candidate, canDetachDriver(device, candidate))) {
                     conn.close()
                     return "claimInterface() failed"
                 }
