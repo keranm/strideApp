@@ -136,6 +136,16 @@ If it says `unauthorized`, look at the console screen. Android asks **Allow USB 
 
 You only have to pair once per computer, though the connect port changes after a reboot so check it again if you reconnect later. If the port numbers are hard to read, `adb mdns services` shows both `_adb-tls-pairing` and `_adb-tls-connect` on your network so you only need the six-digit code from the screen.
 
+**If iFit takes over again as soon as you join Wi-Fi:** let your computer get in first. You'll need the console's IP address from an earlier try, or from your router. Before you join Wi-Fi in step 5, start this on your computer from the strideApp folder:
+
+```sh
+IP=<console-ip>
+until adb connect $IP:5555 | grep "connected to"; do sleep 1; done
+STRIDE_DEVICE=$IP:5555 ./tools/unchain.sh
+```
+
+Then join Wi-Fi. It keeps retrying until it connects, then runs step 1.5 for you, which disables iFit Admin first. Watch the console for **Allow USB debugging?** and accept it quickly. This is for consoles that use port 5555, not Wireless debugging.
+
 Leave USB debugging turned on after this.
 
 ### 1.5 Check and run `unchain.sh`
