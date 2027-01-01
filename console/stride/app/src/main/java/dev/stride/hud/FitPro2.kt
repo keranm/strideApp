@@ -44,6 +44,8 @@ object FitPro2 {
     object Id {
         const val SYSTEM_MODE = 102
         const val KEY_COOKED = 109
+        /** 0 off, 1 low, 2 medium, 3 high. Seen on a T10 (ETNT15425). */
+        const val FAN_STATE = 129
         const val CURRENT_CALORIES = 202
         const val PULSE = 222
         const val DISTANCE = 252
@@ -64,8 +66,10 @@ object FitPro2 {
      * that starts, pauses and ends a walk — the same three things it drives on
      * FitPro 1. Calibration, system mode, motor parameters and the rest are out
      * of reach by construction, not by care.
+     *
+     * And the fan, as one of its four levels only.
      */
-    val WRITABLE = setOf(Id.TARGET_KPH, Id.TARGET_GRADE, Id.WORKOUT_STATE)
+    val WRITABLE = setOf(Id.TARGET_KPH, Id.TARGET_GRADE, Id.WORKOUT_STATE, Id.FAN_STATE)
 
     /** SYSTEM_MODE values. 2 is the safety key out ("DMK"), seen on hardware. */
     object SystemMode {
@@ -104,6 +108,9 @@ object FitPro2 {
     fun write(id: Int, value: Float): ByteArray {
         require(id in WRITABLE) { "FitPro 2 feature $id is not writable from STRIDE" }
         require(!value.isNaN() && !value.isInfinite()) { "not a number: $value" }
+        require(id != Id.FAN_STATE || value in setOf(0f, 1f, 2f, 3f)) {
+            "FitPro 2 feature $id is only ever written as 0, 1, 2 or 3, not $value"
+        }
         val bits = java.lang.Float.floatToIntBits(value)
         return frame(Req.WRITE, byteArrayOf(
             id.toByte(), (id shr 8).toByte(),

@@ -185,7 +185,7 @@ the authority.
 | 109 | `006D` | `KEY_COOKED` | physical keys: 1 STOP, 2 START, 3/4 speed ±, 5/6 incline ± … | R |
 | 111 | `006F` | `VOLUME_PERCENT` | | W |
 | 113 / 114 | `0071` / `0072` | total in-use time / time since start-up | s | R |
-| 129 | `0081` | `FAN_STATE` | enum | W |
+| 129 | `0081` | `FAN_STATE` | enum: 0 off, 1 low, 2 medium, 3 high. Each written value reads back as written, and the board reports every change, including from its own fan keys (`KEY_COOKED` 50 up, 51 down). No value for an automatic fan (HARDWARE: T10, ETNT15425, Android 13, 2027-01-01) | W |
 | 140 | `008C` | `DISPLAY_UNITS` | bool, polarity unknown | W |
 | 150 | `0096` | `KEY_ARRAY_1` | | R |
 | 161 | `00A1` | `HEART_BEAT_INTERVAL` | iFit writes 720. Unit unknown | avoid |
@@ -226,7 +226,7 @@ the authority.
 | Start, pause, end | write `WORKOUT_STATE` (602): 3 running, 5 paused, 6 results, 0 none. The board reports 1 when the user presses Start (CODE) |
 
 **Not yet known:** whether the board stops the belt when the host goes quiet,
-the calories unit, and the fan's encoding. Speed and incline are km/h and
+and the calories unit. Speed and incline are km/h and
 percent, distance is metres, and `PAUSED` stops the belt (all HARDWARE). iFit seems to refuse target speeds below 0.5 km/h rather than stop by
 writing 0 (INFERRED, from a garbled part of the decompile).
 

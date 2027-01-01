@@ -34,6 +34,22 @@ class FitPro2Test {
         }
     }
 
+    @Test fun fan_is_written_as_its_four_levels_only() {
+        for (level in listOf(0f, 1f, 2f, 3f)) {
+            val parsed = FitPro2.parse(FitPro2.write(FitPro2.Id.FAN_STATE, level))!!
+            assertEquals(FitPro2.Id.FAN_STATE, FitPro2.u16(parsed.payload, 0))
+            assertEquals(level, FitPro2.f32(parsed.payload, 2), 0f)
+        }
+        for (bad in listOf(4f, -1f, 1.5f, -0f)) {
+            try {
+                FitPro2.write(FitPro2.Id.FAN_STATE, bad)
+                throw AssertionError("expected IllegalArgumentException for fan $bad")
+            } catch (e: IllegalArgumentException) {
+                assertTrue(e.message!!.contains("only ever written"))
+            }
+        }
+    }
+
     @Test fun write_refuses_nan_and_infinity() {
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
             try {

@@ -68,7 +68,8 @@ From the hardware, belt empty. Details in the [protocol notes](../protocol/FITPR
 - Gives a commanded stop 6 s to land before calling a coasting belt a
   runaway.
 - The watchdog above.
-- The fan tile is not wired to the fan yet.
+- The fan tile has three speeds and off, no AUTO, and follows the
+  treadmill's own fan keys.
 
 FitPro 1 behaviour is unchanged. The two protocols are kept apart by USB
 product id, and a FitPro 1 frame is refused outright on a Gen 7 board: its
@@ -79,5 +80,5 @@ BOOTLOADER.
 
 - What the board's `HEART_BEAT_INTERVAL` (161) does. It may be how the board
   protects against a fully frozen console.
-- The fan's encoding, and the calorie unit.
+- The calorie unit.
 - Whether other Gen 7 models use the same board.

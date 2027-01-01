@@ -1413,7 +1413,10 @@ class MainActivity : Activity() {
 
         /** Off → Low → Medium → High → Auto → Off */
         @JavascriptInterface fun fan() {
-            fanState = (fanState + 1) % 5
+            // FitPro 2 has no AUTO. Sent there it is dropped, the board's report
+            // puts the tile back on 3, and the next tap lands on AUTO again — a
+            // fan that could never be tapped off.
+            fanState = if (fp2 != null) FitPro2Board.nextFan(fanState) else (fanState + 1) % 5
             pendingWrite = mapOf(FitPro.Field.FAN_STATE to fanState.toDouble())
         }
 
@@ -4498,8 +4501,24 @@ class MainActivity : Activity() {
      * that does not track, which is exactly where we are now.
      */
     private fun readFan() {
-        // FitPro 2's fan encoding is not known yet; the tile stays local.
-        if (fp2 != null) fanReadable = false
+        // FitPro 2 has no read request. FAN_STATE comes in on the subscription,
+        // so the board's latest word is already in hand. A press still waiting
+        // to go counts as settling too: it left after the board last spoke.
+        fp2?.let { board ->
+            val reported = board.fanLevel() ?: return
+            if (fanReadable != true) {
+                fanReadable = true
+                Log.i(TAG, "fan: board reports FAN_STATE — tile now follows the hardware")
+            }
+            val settling = SystemClock.elapsedRealtime() - lastWriteMs <= FOLLOW_SETTLE_MS ||
+                pendingWrite?.containsKey(FitPro.Field.FAN_STATE) == true
+            val level = FitPro2Board.followFan(reported, fanState, settling)
+            if (level != fanState) {
+                fanState = level
+                Log.i(TAG, "fan: board says $level")
+            }
+            return
+        }
         if (fanReadable == false) return
         val reply = conn.exchange(FitPro.readWrite(deviceId, FAN_READ)) ?: return
         val why = FitPro.rejectReason(reply, FAN_READ)

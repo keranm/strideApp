@@ -33,7 +33,31 @@ class FitPro2Board(private val conn: FitProConnection) {
             FitPro2.Id.DISTANCE, FitPro2.Id.RUNNING_TIME,
             FitPro2.Id.PULSE, FitPro2.Id.CURRENT_CALORIES,
             FitPro2.Id.KEY_COOKED,
+            // The board reports every change of fan level, its own fan keys
+            // included, so this is how the tile hears about them.
+            FitPro2.Id.FAN_STATE,
         )
+
+        /**
+         * The fan tile's level as a FAN_STATE value, or null. 0-3 are the same
+         * on both sides. The tile's AUTO (4) has no FitPro 2 value, so it is
+         * not sent rather than guessed.
+         */
+        fun fanValue(level: Double): Float? {
+            val n = level.toInt()
+            return if (level == n.toDouble() && n in 0..3) n.toFloat() else null
+        }
+
+        /** The next level for a tap on FAN: off, 1, 2, 3, off. No AUTO, see [fanValue]. */
+        fun nextFan(level: Int): Int = (level.coerceIn(0, 3) + 1) % 4
+
+        /**
+         * The level the tile should show. The board wins, except while a write
+         * of ours is still [settling] — the same rule as speed — or before it
+         * has reported at all. A tile on AUTO shows what the fan is really doing.
+         */
+        fun followFan(reported: Int?, tile: Int, settling: Boolean): Int =
+            if (reported == null || settling) tile else reported.coerceIn(0, 3)
 
         /** How long to wait for a write to be acknowledged. iFit allows 15 s; a
          *  poll loop cannot, and an unanswered write is retried by the caller. */
@@ -146,7 +170,10 @@ class FitPro2Board(private val conn: FitProConnection) {
         writes?.forEach { (field, value) ->
             val (id, v) = translateWrite(field, value, minKph) ?: return@forEach
             if (!conn.send(FitPro2.write(id, v))) return Result.Rejected("fp2 write did not go")
-            awaitWrite(id)?.let { return Result.Rejected(it) }
+            awaitWrite(id)?.let {
+                if (id == FitPro2.Id.FAN_STATE) Log.w(TAG, "fp2: fan level ${v.toInt()} refused: $it")
+                return Result.Rejected(it)
+            }
         }
         if (starting) {
             if (!conn.send(FitPro2.write(FitPro2.Id.TARGET_KPH, floor))) return Result.Rejected("fp2 write did not go")
@@ -164,6 +191,9 @@ class FitPro2Board(private val conn: FitProConnection) {
     }
 
     fun has(id: Int) = id in features
+
+    /** The fan level the board last reported, or null if it never has. */
+    fun fanLevel(): Int? = values[FitPro2.Id.FAN_STATE]?.toInt()
 
     /**
      * Speed to zero, and back, inside a workout.
@@ -241,10 +271,12 @@ class FitPro2Board(private val conn: FitProConnection) {
                 } else FitPro2.Id.WORKOUT_STATE to state.toFloat()
             }
             FitPro.Field.FAN_STATE, FitPro.Field.FAN_SPEED -> {
-                // The fan's FitPro 2 encoding is not known yet, and guessing
-                // costs nothing but a fan that stays as it is.
-                if (!fanWarned) { fanWarned = true; Log.i(TAG, "fp2: fan control not mapped yet — ignored") }
-                null
+                // Not sent to a board that does not list it (setup has already
+                // said so): the refusal would cost the whole cycle, and the
+                // wind-down asks for the fan off every poll until it gives up.
+                val f = fanValue(value)
+                if (f == null && !fanWarned) { fanWarned = true; Log.i(TAG, "fp2: fan AUTO has no FitPro 2 value — not sent") }
+                if (f == null || !has(FitPro2.Id.FAN_STATE)) null else FitPro2.Id.FAN_STATE to f
             }
             else -> null
         }
