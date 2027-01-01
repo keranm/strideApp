@@ -1273,7 +1273,11 @@ class Coach(private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
         if (s.pulse > coolPeakHr) coolPeakHr = s.pulse
         if (!coolStartSent) {
             coolStartSent = true
-            return buildCooldown(s)
+            // The end of a last recovery is too short for both: the closing
+            // line would talk over this one.
+            val straightToSummary = s.phaseTotal > 0.0 && s.phaseTotal <= COOL_SUMMARY_S &&
+                !summarySent && s.elapsed * 1000.0 >= SUMMARY_MIN_MS
+            if (!straightToSummary) return buildCooldown(s)
         }
         if (s.phaseTotal <= 0.0) return null
         if (!coolMidSent && s.phaseLeft <= s.phaseTotal / 2.0) {

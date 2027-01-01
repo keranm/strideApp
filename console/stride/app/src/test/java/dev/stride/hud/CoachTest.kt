@@ -536,7 +536,9 @@ class CoachTest {
     }
 
     /** Ten minutes at 9 km/h, then a cool-down. Returns the coach and what the cool-down said. */
-    private fun coolDown(minutes: Int, talk: String, pulseAt: (Int) -> Int): Pair<Coach, List<Spoken>> {
+    private fun coolDown(minutes: Int, talk: String, pulseAt: (Int) -> Int) = coolDownFor(minutes * 60, talk, pulseAt)
+
+    private fun coolDownFor(total: Int, talk: String, pulseAt: (Int) -> Int): Pair<Coach, List<Spoken>> {
         var nowMs = 10_000L
         val coach = Coach { nowMs }
         coach.config = Coach.Config(talk = talk)
@@ -546,7 +548,6 @@ class CoachTest {
             coach.observe(baseSnap(speed = 9.0, distance = sec * 2.5, elapsed = sec.toDouble(), pulse = pulseAt(0)))
         }
         val out = ArrayList<Spoken>()
-        val total = minutes * 60
         for (sec in 0..total) {
             nowMs += 1_000L
             coach.observe(baseSnap(
@@ -566,6 +567,13 @@ class CoachTest {
             assertTrue(said[1].line, said[1].line.contains("bpm"))
             assertTrue("the warning comes before the stop", said[3].elapsedSec < min * 60)
         }
+    }
+
+    @Test
+    fun `the end of a last recovery sums up without talking over itself`() {
+        val said = coolDownFor(30, Coach.TALK_NORMAL) { 120 }.second
+        assertEquals(listOf("summary", "cooldown_end"), said.map { it.kind })
+        assertTrue(said[1].elapsedSec - said[0].elapsedSec >= 10)
     }
 
     @Test
