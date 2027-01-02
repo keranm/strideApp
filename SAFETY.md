@@ -36,6 +36,8 @@ In **Settings → Treadmill** you can make the red button STOP all the time, and
 
 **The belt can keep running, on any treadmill.** Pull the safety key straight away if the screen freezes or closes. Don't wait for STRIDE to come back.
 
+From 1.1.0, STRIDE tells the belt to stop as it crashes. That worked on a Gen 6 C 1750 and hasn't been tested on a Gen 7 yet. It can't help if Android closes STRIDE, so you still need the key. Without it, this is what we've seen:
+
 - **Gen 7 (FitPro 2):** some stop by themselves and some don't. An X22i stopped at once. A C 2450 kept going for about 8 seconds, until STRIDE reopened and stopped it.
 - **Gen 6 and earlier (FitPro 1):** a Gen 5 C 1750 held its speed until the console's Stop button was pressed.
 

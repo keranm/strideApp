@@ -21,7 +21,7 @@ They're in all seven interfaces.
 
 ## Fixed
 
-- If STRIDE crashes mid-workout, it now tells the belt to stop first. On Gen 7 it does the same if it freezes. It can't catch everything, so always wear the safety key. Thank you @prizzyizzle for the report.
+- If STRIDE crashes mid-workout, it now tells the belt to stop first. On Gen 7 it does the same if it freezes. I've tested the crash stop on my own C 1750, but neither has been tried on a Gen 7 yet. It can't catch everything, so always wear the safety key. Thank you @prizzyizzle for the report.
 - Some Gen 7 treadmills wouldn't start the belt after being switched off at the wall. Thank you @iamernie for finding it and fixing it.
 - STRIDE could close the USB question itself when the treadmill started up. Thank you @AdamJWood and @mindstormmaster1 for the reports.
 - RESUME works after a second press of the red button.
