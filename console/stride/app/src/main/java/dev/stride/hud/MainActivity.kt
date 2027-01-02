@@ -1859,6 +1859,23 @@ class MainActivity : Activity() {
             .put("minKph", minKph).put("maxKph", maxKph)
             .toString()
 
+        /**
+         * A newer release to mention on the first screen, or "". Asking is also what
+         * starts the check, so it only ever runs with nobody working out.
+         */
+        @JavascriptInterface fun updateState(): String {
+            if (session != Session.WELCOME) return ""
+            val latest = if (BuildConfig.DEBUG) debugUpdate else {
+                if (!cfg.updateNotice()) return ""
+                checkForUpdate()
+                cfg.updateLatest
+            }
+            if (!Updates.newer(latest, BuildConfig.VERSION_NAME) || latest == cfg.updateHidden) return ""
+            return JSONObject().put("version", latest).put("current", BuildConfig.VERSION_NAME).toString()
+        }
+
+        @JavascriptInterface fun dismissUpdate(version: String) { cfg.updateHidden = version }
+
         @JavascriptInterface fun about(): String = JSONObject()
             .put("version", BuildConfig.VERSION_NAME)
             .put("build", BuildConfig.VERSION_CODE)
@@ -3692,6 +3709,22 @@ class MainActivity : Activity() {
     /** Setup and reacquire legitimately take seconds; the watchdog stands down. */
     @Volatile private var pollBusy = false
 
+    /** A pretend release, for seeing the notice. A debug build never asks GitHub. */
+    @Volatile private var debugUpdate = ""
+    private val updateDue = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** Once a day, or an hour after one that didn't get through. */
+    private fun checkForUpdate() {
+        val now = SystemClock.elapsedRealtime()
+        val due = updateDue.get()
+        if (now < due || !updateDue.compareAndSet(due, now + 3_600_000L)) return
+        thread(name = "update-check") {
+            val v = Updates.latest() ?: return@thread
+            cfg.updateLatest = v
+            updateDue.set(now + 24 * 3_600_000L)
+        }
+    }
+
     private fun registerDebugHooks() {
         if (!BuildConfig.DEBUG || debugHookReceiver != null) return
         val r = object : BroadcastReceiver() {
@@ -3699,6 +3732,10 @@ class MainActivity : Activity() {
                 when (i.action) {
                     "dev.stride.hud.DEBUG_STALL_POLL" ->
                         debugStallMs = i.getLongExtra("ms", 8000L).coerceIn(0L, 30_000L)
+                    "dev.stride.hud.DEBUG_UPDATE" -> {
+                        debugUpdate = i.getStringExtra("version") ?: ""
+                        cfg.updateHidden = ""
+                    }
                     "dev.stride.hud.DEBUG_SLEEP" -> {
                         val stage = i.getIntExtra("stage", 2)
                         runOnUiThread {
@@ -3736,6 +3773,7 @@ class MainActivity : Activity() {
         val f = IntentFilter().apply {
             addAction("dev.stride.hud.DEBUG_STALL_POLL")
             addAction("dev.stride.hud.DEBUG_SLEEP")
+            addAction("dev.stride.hud.DEBUG_UPDATE")
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(r, f)

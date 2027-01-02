@@ -16,6 +16,7 @@ They're in all seven interfaces.
 
 - **My favourite.** Save a workout from its summary and start it again with one tap.
 - **A spoken coach.** Charlotte or Tom count you in and cheer you on, with no Home Assistant needed. It's on to begin with. Choose a voice or turn it off in Settings, under Coach.
+- **New version notices.** STRIDE tells you on the first screen when there's a new release. You can dismiss it, or turn it off in Settings, under About.
 - **Stride Form**, my iPhone app, is open for testing. [Find out more](https://github.com/keranm/strideApp/discussions/45).
 
 ## Fixed

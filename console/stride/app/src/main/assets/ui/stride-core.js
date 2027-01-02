@@ -1577,6 +1577,10 @@ function stub() {
       route: { kind: 'route', name: 'Friday river loop', distanceM: 10120, loop: true } }[fav];
     return f ? JSON.stringify(f) : '';
   };
+  /* `?update=1.2.0` pretends that release is out. */
+  var outNow = (/[?&]update=([\d.]+)/.exec(global.location.search) || [])[1];
+  s.updateState = function () { return outNow ? JSON.stringify({ version: outNow, current: '1.1.0' }) : ''; };
+  s.dismissUpdate = function () { outNow = ''; };
   s.favouriteState = function () { return favOn ? 'on' : 'off'; };
   s.toggleFavourite = function () { favOn = !favOn; return s.favouriteState(); };
   global.Stride = s;

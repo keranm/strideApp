@@ -1198,6 +1198,9 @@
     try { a = JSON.parse(bridge().about()); } catch (e) {}
     var g = group('');
     g.appendChild(row('STRIDE', '', el('div', 'sx-ro', a.version)));
+    g.appendChild(row('Tell me about new versions',
+      'Asks GitHub once a day, and says so on the first screen.',
+      toggle('update_notice', S.update_notice !== false)));
     g.appendChild(row('Treadmill board', 'Detected over USB serial at start-up.',
       el('div', 'sx-ro', a.board || '—')));
     g.appendChild(row('Console', '', el('div', 'sx-ro', 'Android ' + a.android)));

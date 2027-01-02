@@ -134,6 +134,10 @@ Seven to choose from. The treadmill behaves the same in all of them. [See each o
 
 Kilometres or miles, 12 or 24 hour clock, brightness, and how long before the screen sleeps. Tap to wake it.
 
+### New versions
+
+STRIDE asks GitHub once a day if there's a newer version, and says so on the first screen. Tap it to see how to update, or dismiss it until the next one. It needs the treadmill on Wi-Fi, and nothing about you or your workouts is sent. To turn it off, go to **Settings → About**.
+
 ### Home Assistant
 
 Your MQTT broker's details, and a Test button. [The install guide](INSTALL.md#part-2-home-assistant-optional) covers the rest.

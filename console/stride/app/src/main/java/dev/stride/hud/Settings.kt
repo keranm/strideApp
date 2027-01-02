@@ -95,6 +95,11 @@ class Settings(context: Context) {
         const val KEEP_AWAKE = "keep_awake"
         const val PHONE_LINK = "phone_link"
 
+        // --- new versions ---
+        const val UPDATE_NOTICE = "update_notice"
+        private const val UPDATE_LATEST = "update_latest"
+        private const val UPDATE_HIDDEN = "update_hidden"
+
         /**
          * How fast a guided walk may move the deck, as three named presets
          * rather than two millisecond fields.
@@ -444,6 +449,18 @@ class Settings(context: Context) {
         else -> 0.7f
     }
 
+    // --- new versions ---------------------------------------------------------
+
+    fun updateNotice(): Boolean = prefs.getBoolean(UPDATE_NOTICE, true)
+    /** The newest release GitHub has told us about, or "". */
+    var updateLatest: String
+        get() = prefs.getString(UPDATE_LATEST, "") ?: ""
+        set(v) = prefs.edit().putString(UPDATE_LATEST, v).apply()
+    /** The release somebody has already put away. The one after it shows again. */
+    var updateHidden: String
+        get() = prefs.getString(UPDATE_HIDDEN, "") ?: ""
+        set(v) = prefs.edit().putString(UPDATE_HIDDEN, v).apply()
+
     // --- the whole thing, for the settings screen ------------------------------
 
     /**
@@ -494,6 +511,7 @@ class Settings(context: Context) {
         .put(BRIGHTNESS, prefs.getString(BRIGHTNESS, "normal"))
         .put(KEEP_AWAKE, keepAwake())
         .put(PHONE_LINK, phoneLink())
+        .put(UPDATE_NOTICE, updateNotice())
 
     /**
      * Save one value, typed by what the key expects rather than by what
@@ -505,7 +523,8 @@ class Settings(context: Context) {
         val e = prefs.edit()
         when (key) {
             ALLOW_GUEST, HA_ENABLED, MQTT_TLS, COACH_ON, COACH_REMOTE,
-            COACH_MILESTONES, CLOCK_24, KEEP_AWAKE, PHONE_LINK, COUNTDOWN_SOUND ->
+            COACH_MILESTONES, CLOCK_24, KEEP_AWAKE, PHONE_LINK, COUNTDOWN_SOUND,
+            UPDATE_NOTICE ->
                 e.putBoolean(key, value == "true" || value == "1")
 
             MQTT_PORT, WARMUP_MIN, COOLDOWN_MIN, OPEN_LAP_MIN, SLEEP_MIN ->

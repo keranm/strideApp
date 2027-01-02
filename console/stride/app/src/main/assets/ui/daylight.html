@@ -393,6 +393,9 @@ body.iv #heroPath,body.iv #heroLaps{visibility:hidden}
 #scSummary #ivKeep{order:1;width:300px;margin-left:20px}
 #ivKeep.show + #btnDone{width:300px}
 #sumEffort,#sumNote{order:2}
+/* ---- a new release: see stride-updates.js ---- */
+:root{--up-bg:#fffaf0;--up-ink:#22304a;--up-hot:#3f7350;--up-on:#fffaf0;--up-line:#ddd2bb;--up-round:10px}
+#upBar{left:60px;top:672px}
 </style>
 </head>
 <body>
@@ -1146,5 +1149,6 @@ STRIDE_INTERVALS.attach({flow, card:'card', chosen:'pick', btn:'card', keep:'car
 showScreen('scSetup');
 if (standalone) STRIDE.demo();
 </script>
+<script src="stride-updates.js"></script>
 </body>
 </html>
