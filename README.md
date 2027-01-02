@@ -69,6 +69,10 @@ Stride Form is the iPhone app for STRIDE, and it's open for testing. It watches 
 
 To try it, turn on Phone link in Settings, under Who works out, then join on TestFlight (https://testflight.apple.com/join/NYpts8Wn).
 
+## Support STRIDE
+
+STRIDE is free. If it's saved you a subscription and you'd like to say thanks, you can buy me [a coffee](https://paypal.me/keranmckenzie/5USD), [a beer](https://paypal.me/keranmckenzie/10USD) or [some AI tokens](https://paypal.me/keranmckenzie/20USD).
+
 ## What's in this repo
 
 | | |
