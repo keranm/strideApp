@@ -449,6 +449,25 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
           font-size:17px;letter-spacing:.3em;text-transform:uppercase;color:#161b1d}
 /* COOL DOWN in a button drawn for STOP. */
 .stop.long .lab{display:inline-block;white-space:nowrap;transform:scale(.8)}
+
+/* ---- intervals: what is asked and said is in stride-intervals.js ------------ */
+:root{--iv-hot:#f0b45c;--iv-cool:#6fd0e0;--iv-on:#08161a;--iv-ink:#eef3f5;--iv-dim:#a3b1b6;--iv-big:500;--iv-text:400;--iv-clock:500;--iv-round:10px}
+.row2{left:50px;width:1180px}
+.row2 .bay{margin-right:20px}
+.row2 .nm{font-size:42px}
+.row2 .sub{left:24px;width:calc(100% - 48px)}
+#stControl.fav .title{top:84px !important}
+#stControl.fav .row2{top:286px}
+#ivFav{top:162px}
+.iv-live{left:344px;top:72px;width:592px}
+.iv-live .p{font-size:46px;line-height:52px}
+.iv-live .c{font-size:150px;line-height:150px}
+.iv-live .keys button{width:276px;height:104px}
+body.iv #heroPath,body.iv #heroLaps{opacity:.12}
+body.iv #centreLabel{visibility:hidden}
+.iv-h{top:62px;font-size:36px;line-height:44px}
+#scSummary #ivKeep{left:270px;width:360px}
+#ivKeep.show + #btnDone{left:650px;width:360px}
 </style>
 </head>
 <body>
@@ -482,6 +501,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
       <button class="bay pick" id="pickGuided">
         <span class="nm">GUIDED</span>
         <span class="sub">Incline follows a profile. Speed stays yours.</span></button>
+      <button class="bay" id="pickIntervals">
+        <span class="nm">INTERVALS</span><span class="sub">Hard, easy, repeat. Timed, or by heart rate.</span></button>
       <button class="bay gone" id="pickRoutes">
         <span class="nm">ROUTES</span>
         <span class="sub">Real hills. Yours, or a friend's by code.</span></button>
@@ -693,6 +714,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-intervals.js"></script>
 <script>
 const standalone = STRIDE.stub();
 
@@ -1258,6 +1280,7 @@ setInterval(() => {
   $('sleepClock').textContent = t;
 }, 1000);
 
+STRIDE_INTERVALS.attach({flow, card:'bay', chosen:'pick', btn:'bay'});
 showScreen('scSetup');
 if (standalone) STRIDE.demo();
 </script>

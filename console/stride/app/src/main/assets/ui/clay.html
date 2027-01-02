@@ -253,6 +253,45 @@ button{font-family:inherit;font-weight:700;color:inherit;background:none;border:
 .sleep img{position:absolute;left:590px;top:170px;width:100px;opacity:.16}
 .sleep .t{position:absolute;left:0;top:310px;width:1280px;text-align:center;font-size:112px;color:#1c3240}
 .sleep .w{position:absolute;left:0;top:462px;width:1280px;text-align:center;font-size:19px;color:#1a2b36}
+
+/* ---- intervals: what is asked and said is in stride-intervals.js ------------ */
+:root{--iv-hot:#c9443f;--iv-cool:#1f5777;--iv-on:#fff8ec;--iv-ink:#1d2f3a;--iv-dim:#51636b;--iv-big:700;--iv-text:500;--iv-round:34px;--iv-key:#f7f3e9}
+#scSetup .slab.pick{--iv-hot:#ffb3a8;--iv-cool:#a9d8cb}
+.row2{left:24px;width:1232px}
+.row2 .slab{max-width:304px;padding:0 24px;margin-right:4px}
+.row2 .bl{font-size:18px}
+.row2 .art img{width:214px}
+/* Five pieces of clay, tall and short: hard, easy, repeat. */
+.art.bars{align-items:flex-end}
+.art.bars i{width:42px;height:132px;margin:0 1px 20px;background:url(clay/slab-coral.webp) 0 0/100% 100% no-repeat}
+.art.bars .e{height:64px;background-image:url(clay/slab-ocean.webp)}
+#stControl.fav .greet{top:34px}
+#stControl.fav .row2{top:246px}
+#ivFav{top:132px;height:110px}
+#ivStar,#ivFavGo{height:110px}
+#ivFavGo{padding:0 46px}
+#ivKinds{top:150px}
+#ivKinds button{height:380px;padding:0 24px}
+#ivKinds .iv-d{font-size:19px;line-height:24px}
+#ivPlans{top:112px}
+#ivPlans button{height:196px}
+#ivPlans .iv-n{left:32px;top:26px}
+#ivPlans .iv-d{left:32px;top:58px}
+#ivPlans svg{left:32px;bottom:30px;width:calc(100% - 64px);height:30px}
+.iv-t .b button{width:90px;height:74px;margin:0 4px}
+#ivSet.heart .b button{height:68px}
+.iv-live{left:322px;top:60px;width:636px;height:420px;padding-top:8px;border-radius:34px;background:rgba(247,243,233,.93);box-shadow:0 8px 18px rgba(60,48,30,.22)}
+.iv-live .c{display:flex;justify-content:center;height:150px;margin-top:10px}
+.iv-live .c i{display:block;flex:none;background-repeat:no-repeat}
+body.iv #seg,body.iv #hero,body.iv #sign,body.iv #infield{display:none !important}
+body.iv #liveStats{top:598px;padding:6px 0;border-radius:22px;background:rgba(247,243,233,.93)}
+body.iv .coach{top:486px}
+/* The words need paper under them: the hills are every colour. */
+.iv-note,#ivPulse{border-radius:24px;background:rgba(247,243,233,.93)}
+.iv-note{padding:8px 0;margin-top:-8px}
+#ivPulse{padding:10px 0;margin-top:-10px}
+#scSummary #ivKeep{left:226px !important;width:410px !important;font-size:26px !important}
+#ivKeep.show + #btnDone{left:644px !important;width:410px !important}
 </style>
 </head>
 <body class="setup">
@@ -300,6 +339,8 @@ button{font-family:inherit;font-weight:700;color:inherit;background:none;border:
         <span class="nm">My routes</span><span class="bl">Real hills. Yours, or a friend's by code.</span></button>
       <button class="slab" id="pickGuided"><span class="art"><img src="clay/pick-hills.webp" alt=""></span>
         <span class="nm">Guided</span><span class="bl">Pick a length and a shape. The hills are handled for you.</span></button>
+      <button class="slab" id="pickIntervals"><span class="art bars"><i class="e"></i><i></i><i class="e"></i><i></i><i class="e"></i></span>
+        <span class="nm">Intervals</span><span class="bl">Hard, easy, repeat. Timed, or by heart rate.</span></button>
     </div>
   </div>
 
@@ -392,6 +433,7 @@ button{font-family:inherit;font-weight:700;color:inherit;background:none;border:
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-intervals.js"></script>
 <script>
 const standalone = STRIDE.stub();
 const $ = STRIDE.$, tap = STRIDE.tap, mmss = STRIDE.mmss, nf = STRIDE.nf;
@@ -1073,6 +1115,8 @@ setInterval(() => {
   document.body.classList.toggle('still', asleep || shownPhase === 'paused');
 }, 1000);
 
+STRIDE_INTERVALS.attach({flow, card:'slab', chosen:'pick', btn:'key', keep:'key dockkey', warm:'heroNote',
+  clock: (el, text, hot) => clay(el, text, 142, hot ? 'coral' : 'ocean')});
 showScreen('scSetup');
 if (standalone) STRIDE.demo();
 </script>

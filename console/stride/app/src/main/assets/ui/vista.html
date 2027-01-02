@@ -279,6 +279,23 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
 .sleep.on{display:block}
 .sleep .t{position:absolute;left:0;top:300px;width:1280px;text-align:center;font-size:112px;font-weight:800;color:#27233f}
 .sleep .w{position:absolute;left:0;top:452px;width:1280px;text-align:center;font-size:19px;letter-spacing:.1em;color:#1d1a30}
+
+/* ---- intervals: what is asked and said is in stride-intervals.js ------------ */
+:root{--iv-hot:#ffab55;--iv-cool:#8fe0ff;--iv-on:#231f45;--iv-ink:#fff6e6;--iv-dim:#e0dbef;--iv-key:rgba(20,19,48,.9);--iv-shadow:0 2px 8px rgba(10,8,40,.85)}
+/* On a cream key the two colours have to be deeper than they are on the sky. */
+#scSetup .slab{--iv-hot:#dd6a14;--iv-cool:#3a7fa8;text-shadow:none}
+#scSetup .iv-note b{color:#ffc27d}
+.row2{left:50px;width:1180px}
+.row2 .slab{max-width:300px;margin-right:20px;padding:0 12px}
+.row2 .bl{font-size:18px}
+#stControl.fav .row2{top:290px}
+#ivFav{top:166px}
+.iv-live{top:64px;height:444px;padding-top:12px;left:312px;width:656px;border-radius:26px;background:rgba(20,19,48,.74)}
+body.iv #seg,body.iv #signpost{display:none !important}
+/* Over the stats: never over the countdown, or the two buttons of Open intervals. */
+body.iv .coach{top:554px}
+#scSummary #ivKeep{left:236px !important;width:390px !important}
+#ivKeep.show + #btnDone{left:654px !important;width:390px !important}
 </style>
 </head>
 <body>
@@ -346,6 +363,10 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
         <svg viewBox="0 0 280 112"><path d="M0 112 L70 58 L104 78 L170 14 L226 66 L280 46 V112Z" fill="#cdb79f"/>
           <path d="M0 112 L70 58 L104 78 L170 14" fill="none" stroke="#f08a35" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="nm">Guided</span><span class="bl">Pick a length and a shape. The hills are handled for you.</span></button>
+      <button class="slab" id="pickIntervals">
+        <svg viewBox="0 0 280 112"><path d="M14 104V74H62V20H110V74H158V20H206V74H266" fill="none" stroke="#cdb79f" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M62 20H110M158 20H206" fill="none" stroke="#f08a35" stroke-width="13" stroke-linecap="round"/></svg>
+        <span class="nm">Intervals</span><span class="bl">Hard, easy, repeat. Timed, or by heart rate.</span></button>
     </div>
   </div>
 
@@ -449,6 +470,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;outline:non
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-intervals.js"></script>
 <script>
 const standalone = STRIDE.stub();
 const $ = STRIDE.$, tap = STRIDE.tap, mmss = STRIDE.mmss, nf = STRIDE.nf;
@@ -1127,6 +1149,7 @@ setInterval(() => {
   visitors();
 }, 1000);
 
+STRIDE_INTERVALS.attach({flow, card:'slab', chosen:'pick', btn:'key', keep:'key dockkey'});
 showScreen('scSetup');
 if (standalone) STRIDE.demo();
 </script>

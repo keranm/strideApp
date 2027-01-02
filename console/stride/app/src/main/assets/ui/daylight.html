@@ -372,6 +372,27 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .stop.long .lab{display:inline-block;white-space:nowrap;transform:scale(.8)}
 .sum .foot .effort{margin-left:40px;flex:1;height:92px}
 .effd{color:var(--dim)}
+
+/* ---- intervals: what is asked and said is in stride-intervals.js ------------ */
+:root{--iv-hot:#c2452f;--iv-cool:#2f6f95;--iv-ok:#3f7350;--iv-on:#fffaf0;--iv-ink:#22304a;--iv-dim:#4d5769;--iv-big:700;--iv-text:600;--iv-clock:700;--iv-round:10px;--iv-key:#f7f1e4}
+#scSetup .card.pick{--iv-hot:#ffd9a0;--iv-cool:#bfe0cb}
+.row2,.row2.three{left:50px;width:1180px}
+.row2 .card{margin-right:28px}
+.row2 .nm,.row2.three .nm{left:26px;width:auto;font-size:34px;white-space:nowrap}
+.row2 .bl,.row2.three .bl{left:28px;top:116px;width:calc(100% - 54px);font-size:19px}
+.row2 .card:nth-child(4):before{border-image-source:url(daylight/torn-coral.webp)}
+#stControl.fav #controlAsk{top:54px !important}
+#stControl.fav .row2{top:322px}
+#ivFav{top:172px}
+#ivKinds button,#ivPlans button,#ivDrive button{color:var(--ink)}
+#ivKinds .pick,#ivPlans .pick,#ivDrive .pick,#ivFavGo{color:#fff}
+/* A sheet of the same paper, so the countdown never has hills behind it. */
+.iv-live{left:330px;top:28px;width:620px;height:424px;padding-top:12px;border-radius:9px;background:#f9f4e8;box-shadow:3px 6px 12px rgba(70,50,20,.34)}
+.iv-live .keys button{width:280px}
+body.iv #heroPath,body.iv #heroLaps{visibility:hidden}
+#scSummary #ivKeep{order:1;width:300px;margin-left:20px}
+#ivKeep.show + #btnDone{width:300px}
+#sumEffort,#sumNote{order:2}
 </style>
 </head>
 <body>
@@ -402,6 +423,9 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
       <button class="card pick" id="pickGuided">
         <span class="nm">Guided</span>
         <span class="bl">Hills set out in advance. The incline follows them; the speed stays yours.</span></button>
+      <button class="card" id="pickIntervals">
+        <span class="nm">Intervals</span>
+        <span class="bl">Hard, easy, repeat. Timed, or by heart rate.</span></button>
       <button class="card gone" id="pickRoutes">
         <span class="nm">My routes</span>
         <span class="bl">Real hills. Yours, or a friend's by code.</span></button>
@@ -553,6 +577,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-intervals.js"></script>
 <script>
 const standalone = STRIDE.stub();
 
@@ -1117,6 +1142,7 @@ setInterval(() => {
     h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.';
 }, 1000);
 
+STRIDE_INTERVALS.attach({flow, card:'card', chosen:'pick', btn:'card', keep:'card'});
 showScreen('scSetup');
 if (standalone) STRIDE.demo();
 </script>

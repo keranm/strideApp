@@ -440,6 +440,29 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 .stop.long .lab{display:inline-block;white-space:nowrap;transform:scale(.8)}
 .sum .foot .effort{margin-left:40px;flex:1;height:112px;padding-top:10px}
 .effd{color:var(--dim)}
+
+/* ---- intervals: what is asked and said is in stride-intervals.js ------------ */
+:root{--iv-hot:#ffb347;--iv-cool:#c6f24e;--iv-on:#1a2405;--iv-ink:#f7f4ff;--iv-dim:#cfc4e6;--iv-text:700;--iv-key:#2b2340;--iv-shadow:0 0 16px #16121f,0 0 6px #16121f}
+#scSetup .slab{text-shadow:none}
+/* A picked slab is lime all over, so what is drawn on it goes dark. */
+#scSetup .slab.pick{--iv-hot:#8a4a00;--iv-cool:#3d520c}
+.row2{left:36px;width:1208px}
+.row2 .slab{margin-right:20px}
+.row2 .nm{font-size:42px}
+.row2 .bl{left:26px;width:calc(100% - 52px)}
+#stControl.fav #controlAsk{top:52px !important}
+#stControl.fav .row2{top:300px}
+#ivFav{top:168px}
+.iv-h{font-size:42px}
+.iv-note{font-size:20px}
+.iv-live{left:300px;top:74px;width:680px}
+/* Short enough that WORK and RECOVER end above the coach. */
+.iv-live .c{font-size:156px;line-height:148px}
+body.iv #midPlan{display:none}
+body.iv #heroLane,body.iv #heroLaps{opacity:.22}
+#scSummary #ivKeep{order:1;width:300px;margin-left:20px}
+#ivKeep.show + #btnDone{width:300px}
+#sumEffort,#sumNote{order:2}
 </style>
 </head>
 <body>
@@ -467,6 +490,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
         <span class="nm">Free</span><span class="bl">Flat lane, your pace. Laps stack up as you go.</span></button>
       <button class="slab pick" id="pickGuided">
         <span class="nm">Route</span><span class="bl">Hills in the lane ahead, and a coach in your ear.</span></button>
+      <button class="slab" id="pickIntervals">
+        <span class="nm">Intervals</span><span class="bl">Flat out, ease off, go again. Timed, or by heart rate.</span></button>
       <button class="slab gone" id="pickRoutes">
         <span class="nm">My routes</span><span class="bl">Real hills. Yours, or a friend's by code.</span></button>
     </div>
@@ -654,6 +679,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;text-align:
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-intervals.js"></script>
 <script>
 const standalone = STRIDE.stub();
 
@@ -1145,6 +1171,7 @@ setInterval(() => {
     (h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening') + '! Who’s up?';
 }, 1000);
 
+STRIDE_INTERVALS.attach({flow, card:'slab', chosen:'pick', btn:'slab', keep:'slab', meta:'warmMeta'});
 showScreen('scSetup');
 if (standalone) STRIDE.demo();
 </script>

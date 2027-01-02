@@ -432,6 +432,27 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 .sum .effort{position:absolute;left:240px;top:532px;width:800px;text-align:center}
 .effort b{font-weight:400}
 .effd{color:var(--dim)}
+
+/* ---- intervals: what is asked and said is in stride-intervals.js ------------ */
+:root{--iv-hot:#ff9a45;--iv-cool:#c9b79c;--iv-on:#140e08;--iv-ink:#f4efe6;--iv-dim:#b5a998;--iv-big:300;--iv-text:400;--iv-clock:200;--iv-round:56px}
+.row2{left:60px;width:1160px}
+.row2 .card{margin-right:20px}
+.row2 .card .big{font-size:46px}
+.row2 .card .sub{left:26px;width:calc(100% - 52px)}
+#stControl.fav .ask{top:84px}
+#stControl.fav .row2{top:300px}
+#ivFav{top:166px}
+#ivFavGo{border-radius:48px;padding:0 40px}
+#ivStar{border-radius:48px}
+.iv-live{left:344px;top:66px;width:592px}
+.iv-live .keys button{width:276px}
+body.iv #seghead{display:none}
+body.iv #heroPath,body.iv #heroLaps{opacity:.16}
+/* Over the stats: never over the countdown, or the two buttons of Open intervals. */
+body.iv .coach{top:516px;height:92px;background:#14100d;z-index:3}
+body.iv .gauge .v{font-size:132px}
+#scSummary #ivKeep{left:270px;width:360px}
+#ivKeep.show + #btnDone{left:650px;width:360px}
 </style>
 </head>
 <body>
@@ -454,6 +475,8 @@ button{font-family:inherit;color:inherit;background:none;border:none;
         <span class="big">Casual</span><span class="sub">Nothing planned. Laps count themselves.</span></button>
       <button class="card pick" id="pickGuided">
         <span class="big">Guided</span><span class="sub">A shape of hills, and a voice to go with it.</span></button>
+      <button class="card" id="pickIntervals">
+        <span class="big">Intervals</span><span class="sub">Hard, easy, repeat. Timed, or by heart rate.</span></button>
       <button class="card gone" id="pickRoutes">
         <span class="big">My routes</span><span class="sub">Real hills. Yours, or a friend's by code.</span></button>
     </div>
@@ -635,6 +658,7 @@ button{font-family:inherit;color:inherit;background:none;border:none;
 
 <script src="stride-core.js"></script>
 <script src="stride-settings.js"></script>
+<script src="stride-intervals.js"></script>
 <script>
 /* Kotlin calls window.render(state) at 5 Hz and window.plan(p) once per walk.
    Everything that is not this UI's look — the track maths, the elevation
@@ -1171,6 +1195,7 @@ setInterval(() => {
     (t + ' · ' + d.toLocaleDateString([], {weekday:'long'})).toUpperCase();
 }, 1000);
 
+STRIDE_INTERVALS.attach({flow, card:'card', chosen:'pick', btn:'card', meta:'segMeta'});
 showScreen('scSetup');
 if (standalone) STRIDE.demo();
 </script>
