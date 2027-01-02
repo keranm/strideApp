@@ -76,6 +76,9 @@ Enter your MQTT broker in **Settings → Home Assistant** and a Treadmill device
 The scripts in [`homeassistant/`](homeassistant) are extras: a spoken coach, reminders, a health dashboard, and weekly and monthly totals. [Part 2 of the install guide](docs/INSTALL.md#part-2-home-assistant-optional) sets them up.
 
 ## iPhone
+
+![Stride Form on three iPhones: your form, how you land and your routes](docs/screenshots/stride-form.webp)
+
 Stride Form is the iPhone app for STRIDE, and it's open for testing. It watches your running form through the camera and sends tips to the coach on your treadmill. It also shares your Apple Health details with the coach, saves your workouts and turns your outdoor runs and walks into routes.
 
 To try it, turn on Phone link in Settings, under Who works out, then join on TestFlight (https://testflight.apple.com/join/NYpts8Wn).

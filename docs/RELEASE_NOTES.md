@@ -1,14 +1,13 @@
 # STRIDE 1.1.0
 
-Happy New Year! This one is all about intervals.
+🎉 Happy New Year! This release is all about giving STRIDE interval training.
 
 ## Intervals
-
-- **Speed, Hills or Both**, from a gentle start to Norwegian 4x4, or set your own.
+- **Speed, Hills or Both**, start gently or push yourself with a Norwegian 4x4, or customise your own.
 - **Open.** You press WORK and RECOVER whenever you like.
-- **Heart rate.** Your heart rate sets the speed, the incline or both. You need a strap for this one.
+- **Heart rate.** Your heart rate drives this one ... the speed, the incline or both. You will need a heart rate strap connected for this one.
 
-They're in all seven interfaces.
+And yes these modes are in all seven interfaces.
 
 ![A heart rate interval in the Original interface, with 1:49 of work left](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/intervals-work.webp)
 
@@ -21,9 +20,11 @@ They're in all seven interfaces.
 ## Also new
 
 - **My favourite.** Save a workout from its summary and start it again with one tap.
-- **A spoken coach.** Charlotte or Tom count you in and cheer you on, with no Home Assistant needed. It's on to begin with. Choose a voice or turn it off in Settings, under Coach.
-- **New version notices.** STRIDE tells you on the first screen when there's a new release. You can dismiss it, or turn it off in Settings, under About.
-- **Stride Form**, my iPhone app, is open for testing. [Find out more](https://github.com/keranm/strideApp/discussions/45).
+- **A spoken coach.** Introducing Charlotte and Tom. These two will count you in and cheer you on, with no Home Assistant or outside service needed. It's on to begin with but of course you can choose which voice or turn it off in Settings, under Coach.
+- **New version notices.** STRIDE will now inform you on the first screen when there's a new release. We're not auto updating (_yet?_) so it's purely informational. You can dismiss it, or turn it off in Settings, under About.
+- **Stride Form | iOS Companion app**, the brand new iPhone companion app, is **open** for testing. [Find out more](https://github.com/keranm/strideApp/discussions/45).
+
+![Stride Form on three iPhones: your form, how you land and your routes](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/stride-form.webp)
 
 ## Fixed
 
