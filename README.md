@@ -71,7 +71,7 @@ To try it, turn on Phone link in Settings, under Who works out, then join on Tes
 
 ## Support STRIDE
 
-STRIDE is free. If it's saved you a subscription and you'd like to say thanks, you can buy me [a coffee](https://paypal.me/keranmckenzie/5USD), [a beer](https://paypal.me/keranmckenzie/10USD) or [some AI tokens](https://paypal.me/keranmckenzie/20USD).
+STRIDE is free. If you'd like to support this project you can [Sponsor it via GitHub](https://github.com/sponsors/keranm) or shout me [a coffee](https://paypal.me/keranmckenzie/5USD), [a beer](https://paypal.me/keranmckenzie/10USD) or [some AI Tokens](https://paypal.me/keranmckenzie/20USD) via PayPal. Any support is greatly appreciated.
 
 ## What's in this repo
 
