@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/0b8fd0aa-ee65-4d66-b722-a7cb2e337014
 - **Heart rate** from a Bluetooth chest strap, with your time in each zone.
 - **Zwift and other fitness apps** over Bluetooth.
 - **Home Assistant**, if you use it - opens up more features like a voice for your coach.
-- **Coming Soon**, iOS Companion app with Visual Coach to help you better understand your running form and offer real-time form tips and advice.
+- **Looking for Testers**, Stride Form an iOS companion app that syncs (bi-directionally) with Apple Health and can use your iPhone camera to analyse and track your form, giving real time tips for display on your treadmill screen. (see below)
 
 **[Install it](docs/INSTALL.md)** · **[Use it](docs/USING.md)** ·
 **[Download the latest release](https://github.com/keranm/strideApp/releases/latest)**
@@ -65,7 +65,9 @@ Enter your MQTT broker in **Settings → Home Assistant** and a Treadmill device
 The scripts in [`homeassistant/`](homeassistant) are extras: a spoken coach, reminders, a health dashboard, and weekly and monthly totals. [Part 2 of the install guide](docs/INSTALL.md#part-2-home-assistant-optional) sets them up.
 
 ## iPhone
-An iPhone app, **Stride Companion**, will be released via the App Store soon. In preparation for this the console already has its half of the connection. This is off for now. This iOS app allows you to set the phone up using the camera to see you in frame while on the treadmill. It then monitors and analyses your workout form, sending this information over Wifi or Bluetooth to the treadmill coach, allowing it to provide you near real-time form coaching. The App also gives the coach additional Apple Health data (eg: weight) for more rounded coaching advice, and finally it allows you to convert any Apple Fitness work out (outdoor run/walk) into a Route for use on the treadmill, with no GPX file or code to type.
+Stride Form is the iPhone app for STRIDE, and it's open for testing. It watches your running form through the camera and sends tips to the coach on your treadmill. It also shares your Apple Health details with the coach, saves your workouts and turns your outdoor runs and walks into routes.
+
+To try it, turn on Phone link in Settings, under Who works out, then join on TestFlight (https://testflight.apple.com/join/NYpts8Wn).
 
 ## What's in this repo
 
