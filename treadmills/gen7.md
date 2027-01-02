@@ -53,9 +53,8 @@ From the hardware, belt empty. Details in the [protocol notes](../protocol/FITPR
   bring the belt back at the old pace.
 - **The belt-speed reading freezes** at its last value instead of reading 0.
 - **Errors repeat** with everything else, every ~1.5 s.
-- **If the console app dies, the belt stops at once.** If it hangs while
-  holding the board, the belt runs on. STRIDE has a watchdog for that, which
-  releases the board after 3 s.
+- **If the console app dies, the belt may keep running.** An X22i stopped at once. A C 2450 ran on for about 8 s, until STRIDE reopened and sent a stop. Use the safety key.
+- **If the app hangs while holding the board, the belt runs on.** STRIDE has a watchdog that releases the board after 3 s. That stopped the X22i, but it hasn't been tested on a C 2450.
 - **The board moves itself PAUSED → RESULTS after 10 minutes.**
 - **The safety key** reads as `SYSTEM_MODE` 2, and the contact bounces for a
   few seconds on the way back in.

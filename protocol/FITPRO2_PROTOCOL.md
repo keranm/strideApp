@@ -367,18 +367,18 @@ What this means for anything driving it:
   type and feature id), not to whatever was sent last.
 - **`DISTANCE` (252) is metres.** 33 m was reported for about a minute at
   1.5–2 km/h.
-- **If the host app dies, the belt stops at once**, but the board's state
-  does not say so. STRIDE was force-closed with the belt running at 2 km/h: the
+- **If the host app dies, don't count on the belt stopping.** On a C 2450 (`ETNT19125-INT`, board software 1.19.2e177c9e6) it ran on for about 8 s after a force-close, until STRIDE reopened and wrote `PAUSED`. An X22i did stop, but the board's state
+  did not say so. STRIDE was force-closed with the belt running at 2 km/h: the
   belt stopped immediately, the board dropped off USB and re-attached about
   5 s later, and the relaunched app found it still reporting `RUNNING` with
-  `CURRENT_KPH` 2.13. So releasing the interface stops the motor, but whoever
+  `CURRENT_KPH` 2.13. So releasing the interface stops the motor on that board only, and whoever
   connects next must not trust `WORKOUT_STATE`. STRIDE's unattended-belt check
   wrote `PAUSED` within a second of reconnecting.
 - **If the host hangs while still holding the interface, the belt runs on.**
   With STRIDE's process frozen, the belt kept going at 2 km/h until the safety
   key was pulled. Nothing in what STRIDE sends acts as a keep-alive. STRIDE now
   watches its own poll loop and releases the interface after 3 s of silence
-  mid-workout, which stops the belt (tested). `HEART_BEAT_INTERVAL` (161) may be
+  mid-workout, which stops the belt on the X22i (tested there only). `HEART_BEAT_INTERVAL` (161) may be
   the board's own answer to a fully frozen host. It is unexplored.
 - **The board leaves `PAUSED` for `RESULTS` by itself after 10 minutes**,
   presumably its `PAUSE_TIMEOUT` (619).
