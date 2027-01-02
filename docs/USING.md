@@ -12,9 +12,32 @@ Everything here is on the treadmill's own screen.
 |---|---|
 | **Manual** | You set the speed and incline. It opens with a warm-up; press SKIP to go straight in. The screen counts 400 m laps. |
 | **Guided** | STRIDE moves the incline and suggests a pace. Choose Steady, Rolling hills, Pyramid or The long climb, for 5 to 45 minutes, or OPEN to keep going until you stop. |
+| **Intervals** | Hard, easy, repeat. Timed, or by heart rate. [More about intervals](#intervals). |
 | **My routes** | Real hills, from a run you've recorded or one somebody shared. [How to add one](#routes). |
 
 Guest workouts get a summary and aren't recorded.
+
+**My favourite:** press **FAVOURITE** on a summary and that workout waits at the top of the screen next time, ready to start with one tap. Tap the star to take it off.
+
+## Intervals
+
+**The belt changes speed by itself in most of these.** The first time, STRIDE asks the fastest you want it to go. It won't go past that by itself. Your SPEED buttons still can.
+
+| | |
+|---|---|
+| **Speed** | The belt speeds up to work and slows down to recover. |
+| **Hills** | The deck climbs and you set the speed. |
+| **Both** | Faster and steeper together. |
+| **Open** | You press WORK and RECOVER whenever you like, for as many rounds as you like. |
+| **Heart rate** | Your heart rate sets the speed, the incline or both. You need a strap on to begin. |
+
+1. Tap your name, then **Intervals**, then choose one.
+2. Pick a program, or **Custom** to set your own times and rounds.
+3. Press **BEGIN**. **The belt starts moving straight away**, with your warm-up first.
+
+The screen counts down before work starts and shows what's next. After a pause you get a short recovery before work starts again.
+
+For **Heart rate**, add your age in Settings and STRIDE works out your targets, or set them yourself. It makes small changes during each round. If you change the speed yourself, it leaves that round alone unless your heart rate gets too high. If your strap drops out, it eases off until your heart rate is back.
 
 ## Routes
 
@@ -66,7 +89,7 @@ The summary shows your time, distance, calories and climb. If you wore a heart r
 
 ### Who works out
 
-Add everyone who uses the treadmill. Each person has their own history, and chooses whether they're coached and whether their workouts go to Home Assistant. Add your age to get heart rate zones.
+Add everyone who uses the treadmill. Each person has their own history, and chooses whether they're coached and whether their workouts go to Home Assistant. Add your age to get heart rate zones. **Top speed** is the fastest intervals can take the belt by itself.
 
 ![Who works out](screenshots/settings-people.webp)
 
@@ -85,6 +108,7 @@ Press SCAN and pick your chest strap. Any strap that uses the standard Bluetooth
 | **How it stops** | Quick, Gentle or Very gentle. See [SAFETY.md](../SAFETY.md#stopping). |
 | **Incline changes** | How quickly the deck moves in a guided workout. |
 | **Open circuit lap** | How long before the hills repeat in an OPEN workout. |
+| **Countdown sound** | Counts down out loud in intervals. |
 
 ![Treadmill settings](screenshots/settings-treadmill.webp)
 
@@ -92,7 +116,9 @@ Press SCAN and pick your chest strap. Any strap that uses the standard Bluetooth
 
 The coach runs on the console and needs no internet. It tells you what hill is coming and how long it lasts, marks each kilometre or mile, notices how your heart rate recovers, and compares you with the last time you did the same workout. It never changes your speed.
 
-Choose how much it talks (Sparing, Normal or Chatty) and how it sounds (Supportive, Drill sergeant, Data nerd or Zen). To hear it out loud, set up [the Home Assistant voice](INSTALL.md#part-2-home-assistant-optional).
+**Spoken coach** is a recorded voice, Charlotte or Tom, for the countdown, encouragement and changes. It works without Home Assistant.
+
+Choose how much it talks (Sparing, Normal or Chatty) and how it sounds (Supportive, Drill sergeant, Data nerd or Zen). For it to say everything out loud, set up [the Home Assistant voice](INSTALL.md#part-2-home-assistant-optional).
 
 ![Coach settings](screenshots/settings-coach.webp)
 

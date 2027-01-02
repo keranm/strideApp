@@ -33,6 +33,7 @@ has been Gen 6, `VKX1_…` Gen 7.
 | ProForm `PFTL79720` (MP10-ARGON) | Android 7.0 | Treadmill (`0x04`, 0..12 %) | Walked on (#16) | — |
 | NordicTrack EXP 7i | Android 7.0 (`argon_20180915`) | Treadmill (0..12 %, 0.5..12 mph) | Several workouts done (#37) | — |
 | NordicTrack X22i (`ETNT39225-INT`) | Gen 7 (Android 13) | Incline trainer (FitPro 2) | Walked on, October 2026 | [nordictrack-x22i-gen7.md](nordictrack-x22i-gen7.md) |
+| NordicTrack T10 (`ETNT15425`) | Gen 7 (Android 13) | Treadmill (FitPro 2, 0..12 %) | Works, tested with an empty belt (#42) | — |
 | NordicTrack C 2450 | Gen 7 (Android 13) | Treadmill (FitPro 2) | Connects; belt not confirmed yet (#5) | — |
 
 ## Add yours

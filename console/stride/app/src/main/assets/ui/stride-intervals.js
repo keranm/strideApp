@@ -22,7 +22,7 @@
        clock: optional (el, text, hot) for an interface that draws its digits
      });
 
-   Chromium 83: no `inset`, no flexbox `gap`, no `:has()`, no CSS nesting.
+   Chromium 51, on Android 7: no `inset`, no grid, no flexbox `gap`, no `??`.
    =========================================================================== */
 (function (global) {
 'use strict';

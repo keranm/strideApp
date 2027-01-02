@@ -42,7 +42,7 @@ They have to run on Chromium 51, the web engine on Android 7 consoles. Avoid `??
 
 Someone is standing on it.
 
-- **The person sets the speed.** STRIDE moves the incline by itself. It changes the belt speed by itself only to warm up, resume, cool down and stop.
+- **The person sets the speed.** STRIDE moves the incline by itself. It changes the belt speed by itself only in intervals, never past the top speed that person set, and to warm up, resume, cool down and stop.
 - **Limit every command in Kotlin**, using the range the board reports. The HTML is never the only check.
 - **The safety key is the emergency stop.** Don't build anything that relies on software instead.
 - **Say what you tested it on** in your pull request: "Elite 900, empty belt" or "compiled only".

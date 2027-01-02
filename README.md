@@ -1,4 +1,4 @@
-# STRIDE v1.0
+# STRIDE v1.1
 
 **Use your NordicTrack or ProForm treadmill without the bundled iFit subscription.**
 
@@ -9,6 +9,7 @@ https://github.com/user-attachments/assets/0b8fd0aa-ee65-4d66-b722-a7cb2e337014
 - **Seven new interfaces**, from an instrument panel to torn paper to a painted trail
   that lights up as you go. [See them all](docs/GALLERY.md).
 - **Manual and guided workouts.** Guided workouts adjust the incline for you.
+- **Intervals** by speed, hills or both, at the press of a button, or steered by your heart rate.
 - **Run your own routes.** Drop a GPX file from Strava or Garmin into [theidea.works/stride/routes](https://theidea.works/stride/routes/), type the code it gives you into the treadmill, and the deck follows the hills.
 - **A customisable cool-down** that brings your pace down over 2, 3 or 5 minutes and gracefully stops the belt.
 - **A coach on the console** for when you need a little extra encouragement. It calls the next hill, marks your splits, monitors your heart rate and compares you with your last workout.
@@ -40,7 +41,7 @@ If it's a NordicTrack or ProForm with an Android screen, probably. Thanks to our
 |---|---|
 | **Android 9** (Gen 6) | <ul><li>NordicTrack C 1750</li><li>NordicTrack T 8.5 S</li><li>NordicTrack T 7.5 S</li><li>NordicTrack Elite 1000</li><li>NordicTrack X22i</li></ul> |
 | **Android 7** | <ul><li>NordicTrack Elite 900</li><li>NordicTrack X22i</li><li>NordicTrack C 1750 (Gen 5)</li><li>ProForm City T7</li><li>ProForm 600i</li><li>ProForm PFTL79720</li></ul> |
-| **Android 13** (Gen 7) | <ul><li>NordicTrack X22i</li></ul> |
+| **Android 13** (Gen 7) | <ul><li>NordicTrack X22i</li><li>NordicTrack T10</li></ul> |
 
 [treadmills/](treadmills/README.md) has the details for each one. If yours isn't there, [`usbprobe`](docs/INSTALL.md#16-identify-your-motor-board) tells you which motor board you have without moving anything. Please [send me what it says](https://github.com/keranm/strideApp/issues/new/choose), whether STRIDE works or not.
 
@@ -99,6 +100,7 @@ STRIDE started on one treadmill. These people got it running on the rest.
 - @[SpencerBaker](https://github.com/SpencerBaker): safety catches, safer handling of names, and the ProForm 600i.
 - @[ivanbusquets](https://github.com/ivanbusquets): older web engines, and the 2021 C 1750.
 - @[akaroth](https://github.com/akaroth): the T 7.5 S and its page, and asking for a gentler stop.
+- @[iamernie](https://github.com/iamernie): the fix for Gen 7 belts that wouldn't start after a power cut, and the T10.
 
 **Testing, reports and answers**
 

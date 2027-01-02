@@ -1,21 +1,35 @@
-# STRIDE 1.0.3
+# STRIDE 1.1.0
 
-A small fix for smaller screens.
+Happy New Year! This one is all about intervals.
+
+## Intervals
+
+- **Speed, Hills or Both**, from a gentle start to Norwegian 4x4, or set your own.
+- **Open.** You press WORK and RECOVER whenever you like.
+- **Heart rate.** Your heart rate sets the speed, the incline or both. You need a strap for this one.
+
+They're in all seven interfaces.
+
+**The belt changes speed by itself in most of these.** STRIDE asks for your top speed the first time and won't go past it by itself. Please read the [safety notes](https://github.com/keranm/strideApp/blob/main/SAFETY.md) before your first one.
+
+## Also new
+
+- **My favourite.** Save a workout from its summary and start it again with one tap.
+- **A spoken coach.** Charlotte or Tom count you in and cheer you on, with no Home Assistant needed. It's on to begin with. Choose a voice or turn it off in Settings, under Coach.
+- **Stride Form**, my iPhone app, is open for testing. [Find out more](https://github.com/keranm/strideApp/discussions/45).
 
 ## Fixed
 
-- On a 1024x600 screen STRIDE could open zoomed in and partly off the edge, until you switched interface and back. It now measures the screen again once it's open. Thank you @jakouback for the report.
-
-If yours still opens zoomed, please tell us in [#39](https://github.com/keranm/strideApp/issues/39).
-
-## Install guide
-
-If iFit keeps taking over as soon as you join Wi-Fi, the [install guide](https://github.com/keranm/strideApp/blob/main/docs/INSTALL.md) has a new way to get in first.
+- Some Gen 7 treadmills wouldn't start the belt after being switched off at the wall. Thank you @iamernie for finding it and fixing it.
+- STRIDE could close the USB question itself when the treadmill started up. Thank you @AdamJWood and @mindstormmaster1 for the reports.
+- RESUME works after a second press of the red button.
+- A button pressed at just the wrong moment is no longer missed.
+- Pulling the safety key while paused now means you start again from slow.
 
 ## Install
 
 ```sh
-adb install -r stride-v1.0.3.apk
+adb install -r stride-v1.1.0.apk
 adb shell am start -n dev.stride.hud/.MainActivity
 ```
 

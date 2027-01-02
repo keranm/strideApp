@@ -6,7 +6,8 @@ STRIDE sets the belt speed and moves the deck while you're standing on it. Read 
 
 - **Clip on the safety key.** Pulling it cuts the motor, whatever STRIDE is doing.
 - **Expect the belt to move when you start.** Choosing a workout starts it.
-- **Expect the deck to move** in guided workouts and routes.
+- **Expect the deck to move** in guided workouts, routes and hill intervals.
+- **Expect the belt to change speed by itself** in intervals. There's a countdown before each work round. Heart rate intervals also make small changes during a round, without one.
 - **Test with nobody on the belt** after you first install STRIDE: start, change speed, pause, resume, stop, and pull the safety key.
 
 ## If something goes wrong
@@ -40,7 +41,9 @@ This depends on your motor board, so know which you have.
 
 ## What STRIDE does to keep you safe
 
-- **You set the speed.** Guided workouts suggest a pace; they never change it. The belt changes speed by itself only to warm up, resume, cool down and stop.
+- **You set the speed.** Guided workouts suggest a pace; they never change it. Outside intervals, the belt changes speed by itself only to warm up, resume, cool down and stop.
+- **Intervals stay under your top speed.** You choose it the first time, and STRIDE won't go past it by itself. The SPEED buttons still can.
+- **Heart rate intervals need a pulse.** They won't start without one, and ease off if the signal drops out or your heart rate gets too high.
 - **It stays inside your treadmill's limits.** It reads the speed and incline range from the motor board and keeps every command inside it. If the board doesn't report a range, STRIDE uses the C 1750's: 1.6 to 19 km/h, −3 to 12%. **Settings → Treadmill** shows the range in use.
 - **It won't start a treadmill it can't reach.** A press made before the board connects is dropped.
 - **The deck moves gradually**, by 1% every 3 seconds unless you change it.
