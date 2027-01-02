@@ -41,7 +41,7 @@ If it's a NordicTrack or ProForm with an Android screen, probably. Thanks to our
 |---|---|
 | **Android 9** (Gen 6) | <ul><li>NordicTrack C 1750</li><li>NordicTrack T 8.5 S</li><li>NordicTrack T 7.5 S</li><li>NordicTrack Elite 1000</li><li>NordicTrack X22i</li></ul> |
 | **Android 7** | <ul><li>NordicTrack Elite 900</li><li>NordicTrack X22i</li><li>NordicTrack C 1750 (Gen 5)</li><li>ProForm City T7</li><li>ProForm 600i</li><li>ProForm PFTL79720</li></ul> |
-| **Android 13** (Gen 7) | <ul><li>NordicTrack X22i</li><li>NordicTrack T10</li></ul> |
+| **Android 13** (Gen 7) | <ul><li>NordicTrack X22i</li><li>NordicTrack T10</li><li>NordicTrack T Series 9</li></ul> |
 
 [treadmills/](treadmills/README.md) has the details for each one. If yours isn't there, [`usbprobe`](docs/INSTALL.md#16-identify-your-motor-board) tells you which motor board you have without moving anything. Please [send me what it says](https://github.com/keranm/strideApp/issues/new/choose), whether STRIDE works or not.
 
@@ -112,6 +112,7 @@ STRIDE started on one treadmill. These people got it running on the rest.
 - @[gregaiello](https://github.com/gregaiello): the Gen 6 X22i, and gauges that fit its range.
 - @[thufer2002](https://github.com/thufer2002): patient testing on a Gen 7 C 2450.
 - @[jackxuhong](https://github.com/jackxuhong): the first Elite 900 report.
+- @[Stack9000](https://github.com/Stack9000): the T Series 9, and testing the Gen 7 power cut fix on it.
 - @[hotmonster](https://github.com/hotmonster): help tracking down USB write failures.
 - @[Hamishsw](https://github.com/Hamishsw): looking into the X24.
 
