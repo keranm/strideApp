@@ -28,6 +28,7 @@ class FitProConnection(private val context: Context) {
         val PIDS = listOf(PID, FitPro2.PID)
         private const val READ_TIMEOUT_MS = 1000   // ResponseTimeoutMs in iFit
         private const val WRITE_TIMEOUT_MS = 200
+        private const val LAST_STOP_GAP_MS = 400L
     }
 
     private var connection: UsbDeviceConnection? = null
@@ -88,6 +89,44 @@ class FitProConnection(private val context: Context) {
         connection?.close()
         connection = null; iface = null; epIn = null; epOut = null
         productId = 0
+    }
+
+    /**
+     * Tell the board to stop, from any thread, when the poll loop can't. See [LastStop].
+     *
+     * Not synchronised with anything, on purpose: whatever holds a lock may be what broke.
+     * It runs on a thread of its own so a stuck transfer can't keep the caller past [waitMs].
+     */
+    fun lastStop(deviceId: Byte, waitMs: Long): Boolean {
+        val conn = connection ?: return false
+        val out = epOut ?: return false
+        val inn = epIn
+        val fp2 = isFitPro2
+        val sent = java.util.concurrent.atomic.AtomicBoolean(false)
+        val t = Thread {
+            try {
+                val frame = LastStop.frame(fp2, deviceId)
+                LastStop.send {
+                    val ok = conn.bulkTransfer(out, frame, frame.size, WRITE_TIMEOUT_MS) >= 0
+                    val first = ok && sent.compareAndSet(false, true)
+                    // A FitPro 1 board answers each frame before it listens to the next.
+                    if (!fp2 && inn != null) {
+                        val buf = ByteArray(FitPro.MAX_MSG)
+                        conn.bulkTransfer(inn, buf, buf.size, WRITE_TIMEOUT_MS)
+                    }
+                    // Longer than one poll, so the second stop lands after anything the
+                    // poll loop was already sending.
+                    if (first) Thread.sleep(LAST_STOP_GAP_MS)
+                    ok
+                }
+            } catch (e: Throwable) {
+                // Closed under us, or the board has gone. Nothing left to try.
+            }
+        }
+        t.isDaemon = true
+        t.start()
+        try { t.join(waitMs) } catch (e: InterruptedException) {}
+        return sent.get()
     }
 
     /**

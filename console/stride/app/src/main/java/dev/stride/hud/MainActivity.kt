@@ -188,6 +188,8 @@ class MainActivity : Activity() {
         const val FP2_STOP_SETTLE_MS = 6_000L
         /** Poll loop silent this long mid-workout: release the board. See watchdog(). */
         const val WATCHDOG_MS = 3_000L
+        /** The longest a crash or the watchdog waits for the board to be told to stop. */
+        const val LAST_STOP_MS = 1_500L
 
         /** How long to leave between two attempts at rebuilding the transport.
          *  Nothing about a silent board is urgent enough to retry at poll rate. */
@@ -3479,6 +3481,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        stopOnCrash()
 
         // Lets the HUD be inspected and driven from a laptop over adb, so
         // layout can be checked against fake state without arming the belt.
@@ -3700,8 +3703,9 @@ class MainActivity : Activity() {
      *
      * On a Gen 7 board, if the poll loop stalls mid-workout while still
      * holding the USB interface, the belt runs on until the safety key is
-     * pulled; releasing the USB interface stops the belt immediately. This
-     * separate thread watches pollBeat and releases the board after WATCHDOG_MS.
+     * pulled. This separate thread watches pollBeat, and after WATCHDOG_MS
+     * tells the board to stop and then releases it. Releasing it stops an
+     * X22i by itself, but not a C 2450.
      */
     @Volatile private var pollBeat = 0L
     @Volatile private var debugStallMs = 0L
@@ -3732,6 +3736,8 @@ class MainActivity : Activity() {
                 when (i.action) {
                     "dev.stride.hud.DEBUG_STALL_POLL" ->
                         debugStallMs = i.getLongExtra("ms", 8000L).coerceIn(0L, 30_000L)
+                    "dev.stride.hud.DEBUG_CRASH" ->
+                        throw IllegalStateException("debug: crash asked for")
                     "dev.stride.hud.DEBUG_UPDATE" -> {
                         debugUpdate = i.getStringExtra("version") ?: ""
                         cfg.updateHidden = ""
@@ -3774,6 +3780,7 @@ class MainActivity : Activity() {
             addAction("dev.stride.hud.DEBUG_STALL_POLL")
             addAction("dev.stride.hud.DEBUG_SLEEP")
             addAction("dev.stride.hud.DEBUG_UPDATE")
+            addAction("dev.stride.hud.DEBUG_CRASH")
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(r, f)
@@ -3787,11 +3794,42 @@ class MainActivity : Activity() {
             if (!Session.isMoving(session)) continue
             val stalled = SystemClock.elapsedRealtime() - pollBeat
             if (stalled < WATCHDOG_MS) continue
-            Log.e(TAG, "watchdog: poll loop silent for ${stalled} ms mid-workout — releasing the board to stop the belt")
-            recordIncident("WATCHDOG: poll loop silent ${stalled} ms in ${Session.name(session)} — board released, belt stopped")
+            // Before the stop, so a loop that wakes up now pauses instead of carrying on.
             watchdogTripped = true
+            val told = conn.lastStop(deviceId, LAST_STOP_MS)
             conn.close()
+            Log.e(TAG, "watchdog: poll loop silent for ${stalled} ms mid-workout — stop ${if (told) "sent" else "NOT sent"}, board released")
+            recordIncident("WATCHDOG: poll loop silent ${stalled} ms in ${Session.name(session)} — stop ${if (told) "sent" else "NOT sent"}, board released")
         }
+    }
+
+    /** Could the belt be turning? Yes, if that can't be worked out. */
+    private fun beltMayMove(): Boolean =
+        runCatching { Session.isMoving(session) || stopping || beltStillKph() >= STOPPED_KPH }.getOrDefault(true)
+
+    private var crashBefore: Thread.UncaughtExceptionHandler? = null
+    private var crashStop: Thread.UncaughtExceptionHandler? = null
+
+    /** Stop the belt before a crash takes the process down, then let it crash as usual. */
+    private fun stopOnCrash() {
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        val ours = Thread.UncaughtExceptionHandler { t, e ->
+            try {
+                val mayMove = beltMayMove()
+                // First: a speed still on its way out after the stop would start the belt again.
+                running = false
+                if (mayMove) {
+                    val told = conn.lastStop(deviceId, LAST_STOP_MS)
+                    recordIncident("CRASH in ${Session.name(session)} — stop ${if (told) "sent" else "NOT sent"}: $e")
+                }
+            } catch (_: Throwable) {
+            } finally {
+                before?.uncaughtException(t, e)
+            }
+        }
+        crashBefore = before
+        crashStop = ours
+        Thread.setDefaultUncaughtExceptionHandler(ours)
     }
 
     private fun afterWatchdog() {
@@ -5410,7 +5448,12 @@ class MainActivity : Activity() {
         if (clipsMade.isInitialized()) clips.close()
         if (beeperMade.isInitialized()) beeper?.release()
         mqtt.close()
+        // Nobody is left to stop it after this.
+        if (beltMayMove()) conn.lastStop(deviceId, LAST_STOP_MS)
         conn.close()
+        if (Thread.getDefaultUncaughtExceptionHandler() === crashStop) {
+            Thread.setDefaultUncaughtExceptionHandler(crashBefore)
+        }
         unregisterReceiver(timeChanged)
         try { unregisterReceiver(permissionReceiver) } catch (_: IllegalArgumentException) {}
         try { unregisterReceiver(usbWitness) } catch (_: IllegalArgumentException) {}
