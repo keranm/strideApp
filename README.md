@@ -24,6 +24,16 @@ https://github.com/user-attachments/assets/0b8fd0aa-ee65-4d66-b722-a7cb2e337014
 > ⚠️ **STRIDE drives a motorised treadmill.** Clip on the safety key and read
 > [SAFETY.md](SAFETY.md) first.
 
+## Intervals
+
+![A heart rate interval in the Original interface, with 1:49 of work left](docs/screenshots/intervals-work.webp)
+
+| Choose what changes | Pick a program | Or let your heart rate set it |
+|---|---|---|
+| ![Speed, Hills, Both, Open or Heart rate](docs/screenshots/intervals-kinds.webp) | ![Interval walking, One on one off, Norwegian 4x4 or Custom](docs/screenshots/intervals-programs.webp) | ![Heart rate targets, speeds, times and rounds](docs/screenshots/intervals-heart.webp) |
+
+[How intervals work](docs/USING.md#intervals)
+
 ---
 
 ## Why I built it

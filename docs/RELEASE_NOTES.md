@@ -10,6 +10,12 @@ Happy New Year! This one is all about intervals.
 
 They're in all seven interfaces.
 
+![A heart rate interval in the Original interface, with 1:49 of work left](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/intervals-work.webp)
+
+| Choose what changes | Let your heart rate set it |
+|---|---|
+| ![Speed, Hills, Both, Open or Heart rate](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/intervals-kinds.webp) | ![Heart rate targets, speeds, times and rounds](https://raw.githubusercontent.com/keranm/strideApp/main/docs/screenshots/intervals-heart.webp) |
+
 **The belt changes speed by itself in most of these.** STRIDE asks for your top speed the first time and won't go past it by itself. Please read the [safety notes](https://github.com/keranm/strideApp/blob/main/SAFETY.md) before your first one.
 
 ## Also new
