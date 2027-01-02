@@ -34,10 +34,10 @@ In **Settings → Treadmill** you can make the red button STOP all the time, and
 
 ## If STRIDE crashes
 
-This depends on your motor board, so know which you have.
+**The belt can keep running, on any treadmill.** Pull the safety key straight away if the screen freezes or closes. Don't wait for STRIDE to come back.
 
-- **Gen 7 (FitPro 2):** the board stops the belt. If STRIDE freezes for 3 seconds, it lets go of the board and the belt stops.
-- **Gen 6 and earlier (FitPro 1):** the belt can keep running. On a Gen 5 C 1750 it held its speed until the console's Stop button was pressed. Use the safety key, or that button.
+- **Gen 7 (FitPro 2):** some stop by themselves and some don't. An X22i stopped at once. A C 2450 kept going for about 8 seconds, until STRIDE reopened and stopped it.
+- **Gen 6 and earlier (FitPro 1):** a Gen 5 C 1750 held its speed until the console's Stop button was pressed.
 
 ## What STRIDE does to keep you safe
 
