@@ -28,6 +28,9 @@ console/*/.gradle/
 # come out of the code, which rather defeats the point of taking them out.
 docs/journal/
 
+# --- marketing images, video and audio --------------------------------------
+/marketing/
+
 # --- anything archived out of the public tree -------------------------------
 archive/
 
